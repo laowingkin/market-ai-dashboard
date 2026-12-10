@@ -2656,22 +2656,26 @@ async function fetchDashboardData(isManual = false) {
     if (encResp.ok) {
       IS_ENCRYPTED_MODE = true;
       PENDING_ENC_ENVELOPE = await encResp.json();
-      const savedPwd = ACTIVE_PWD || localStorage.getItem(PWD_STORAGE_KEY) || "";
+      let savedPwd = "";
+      try { savedPwd = ACTIVE_PWD || localStorage.getItem(PWD_STORAGE_KEY) || ""; } catch (_) {}
       if (savedPwd) {
+        let decrypted = null;
         try {
-          DATA = await decryptDashboardEnvelope(PENDING_ENC_ENVELOPE, savedPwd);
-          ACTIVE_PWD = savedPwd;
-          hideLockscreen();
-          if (!ACTIVE_ETFS.length) loadActiveEtfs();
-          renderAll();
-          if (isManual) showToast(`已解密並載入最新數據（${DATA.meta.last_updated_date}）`);
-          return;
-        } catch (_) {
-          localStorage.removeItem(PWD_STORAGE_KEY);
+          decrypted = await decryptDashboardEnvelope(PENDING_ENC_ENVELOPE, savedPwd);
+        } catch (decErr) {
+          console.warn("Saved password decryption failed:", decErr);
+          try { localStorage.removeItem(PWD_STORAGE_KEY); } catch (_) {}
           ACTIVE_PWD = "";
           showLockscreen("本機記憶的密碼已失效（或主密碼已變更），請重新輸入");
           return;
         }
+        DATA = decrypted;
+        ACTIVE_PWD = savedPwd;
+        hideLockscreen();
+        if (!ACTIVE_ETFS.length) loadActiveEtfs();
+        renderAll();
+        if (isManual) showToast(`已解密並載入最新數據（${DATA.meta.last_updated_date}）`);
+        return;
       }
       showLockscreen("");
       return;
@@ -3065,26 +3069,33 @@ document.getElementById("unlock-form").addEventListener("submit", async e => {
   btn.disabled = true;
   btn.textContent = "⏳ 正在本機 AES-256 解密…";
   errEl.classList.add("hidden");
+  let decrypted = null;
   try {
-    DATA = await decryptDashboardEnvelope(PENDING_ENC_ENVELOPE, pwd);
-    ACTIVE_PWD = pwd;
+    decrypted = await decryptDashboardEnvelope(PENDING_ENC_ENVELOPE, pwd);
+  } catch (_) {
+    errEl.textContent = "❌ 密碼錯誤，AES-256-GCM 驗證失敗，請確認輸入與 GitHub Secrets 的 DASHBOARD_PASSWORD 一致。";
+    errEl.classList.remove("hidden");
+    inp.select();
+    btn.disabled = false;
+    btn.textContent = "🔓 解密並進入儀表板";
+    return;
+  }
+
+  DATA = decrypted;
+  ACTIVE_PWD = pwd;
+  try {
     if (remember) {
       localStorage.setItem(PWD_STORAGE_KEY, pwd);
     } else {
       localStorage.removeItem(PWD_STORAGE_KEY);
     }
-    hideLockscreen();
-    if (!ACTIVE_ETFS.length) loadActiveEtfs();
-    renderAll();
-    showToast(`🔓 解密成功！已載入最新數據（${DATA.meta.last_updated_date}）`);
-  } catch (_) {
-    errEl.textContent = "❌ 密碼錯誤，AES-256-GCM 驗證失敗，請確認輸入與 GitHub Secrets 的 DASHBOARD_PASSWORD 一致。";
-    errEl.classList.remove("hidden");
-    inp.select();
-  } finally {
-    btn.disabled = false;
-    btn.textContent = "🔓 解密並進入儀表板";
-  }
+  } catch (_) {}
+  hideLockscreen();
+  if (!ACTIVE_ETFS.length) loadActiveEtfs();
+  renderAll();
+  showToast(`🔓 解密成功！已載入最新數據（${DATA.meta.last_updated_date}）`);
+  btn.disabled = false;
+  btn.textContent = "🔓 解密並進入儀表板";
 });
 
 fetchDashboardData(false);
