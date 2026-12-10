@@ -1,13 +1,13 @@
 {
   "meta": {
-    "last_updated_utc": "2026-12-10T08:06:17Z",
+    "last_updated_utc": "2026-12-10T08:25:29Z",
     "last_updated_date": "2026-12-10",
     "schedule_note": "每日美股盤後 22:30 UTC（香港時間翌晨 06:30）自動更新",
     "repo_url": "https://github.com/laowingkin/market-ai-dashboard",
     "workflow_url": "https://github.com/laowingkin/market-ai-dashboard/actions/workflows/daily-update.yml",
     "feed_status": {
-      "yfinance_prices": "ok (13/13 tickers, 2026-12-10)",
-      "historyofmarket_pe": "ok (qqq,usd,voo, 2026-12-10)",
+      "yfinance_prices": "ok (4/4 ETFs, 2026-12-10) | ok (4/4 indices)",
+      "historyofmarket_pe": "ok (QQQ,USD,VOO, 2026-12-10)",
       "vix_volatility": "ok (20.73, 2026-12-09)",
       "cnn_fear_greed": "ok (29 Fear, 2026-12-10)",
       "aaii_sentiment": "ok (22 weeks, latest 2026-12-09)",
@@ -22,7 +22,7 @@
     ]
   },
   "executive_summary": {
-    "as_of": "2026-12-10（美股 12/09 盤後）",
+    "as_of": "2026-12-10（追蹤 4 檔：QQQ / SPMO / USD / VOO）",
     "regime_badge": "高利率壓估值 × AI 盈利高增",
     "regime_tone": "warning",
     "headline": "估值已殺至近十年低位，但 Fed 轉鷹與 VIX > 20 令短線高波動未完；AI 算力現貨仍緊缺、持倉半導體集中度須控風險。",
@@ -31,7 +31,7 @@
         "section": "sec-etf",
         "label": "持倉 ETF 估值",
         "tone": "primary",
-        "text": "QQQ 18.5×（低 10 年均值 23%）、SPMO 14.9×、USD 底層 SOX 12.3×，對比基準 VOO 17.5× 皆處折價；QQQ/VOO 溢價僅 1.06×（2007 來新低）。留意 SPMO 重倉 MU/AMD/設備股約 20%，疊加 USD 與 QQQ 形成高晶片曝險。"
+        "text": "目前分析範圍：QQQ 18.1×（對均值 -25%）、SPMO 22.8×（對均值 +11%）、USD 12.9×（對均值 -26%）、VOO 17.1×（對均值 -10%）。組合最大板塊為資訊科技（均權約 67.2%），跨 ETF 重疊核心股為 MU、AMD、NVDA、AAPL。"
       },
       {
         "section": "sec-ai",
@@ -75,83 +75,87 @@
       "holdings": [
         {
           "symbol": "AAPL",
-          "name": "Apple",
-          "weight_pct": 8.9
+          "name": "Apple Inc",
+          "weight_pct": 8.8
         },
         {
           "symbol": "NVDA",
-          "name": "NVIDIA",
-          "weight_pct": 8.6
+          "name": "NVIDIA Corp",
+          "weight_pct": 6.26
         },
         {
           "symbol": "MSFT",
-          "name": "Microsoft",
-          "weight_pct": 7.9
-        },
-        {
-          "symbol": "AVGO",
-          "name": "Broadcom",
-          "weight_pct": 5.2
+          "name": "Microsoft Corp",
+          "weight_pct": 6.16
         },
         {
           "symbol": "AMZN",
-          "name": "Amazon",
-          "weight_pct": 5.1
-        },
-        {
-          "symbol": "META",
-          "name": "Meta Platforms",
-          "weight_pct": 4.5
+          "name": "Amazon.com Inc",
+          "weight_pct": 4.76
         },
         {
           "symbol": "TSLA",
-          "name": "Tesla",
-          "weight_pct": 3.4
-        },
-        {
-          "symbol": "GOOGL",
-          "name": "Alphabet A",
-          "weight_pct": 2.9
-        },
-        {
-          "symbol": "COST",
-          "name": "Costco",
-          "weight_pct": 2.7
+          "name": "Tesla Inc",
+          "weight_pct": 3.7
         },
         {
           "symbol": "MU",
-          "name": "Micron Technology",
-          "weight_pct": 2.4
+          "name": "Micron Technology Inc",
+          "weight_pct": 3.67
+        },
+        {
+          "symbol": "AMD",
+          "name": "Advanced Micro Devices Inc",
+          "weight_pct": 3.29
+        },
+        {
+          "symbol": "META",
+          "name": "Meta Platforms Inc Class A",
+          "weight_pct": 3.21
+        },
+        {
+          "symbol": "WMT",
+          "name": "Walmart Inc",
+          "weight_pct": 2.97
+        },
+        {
+          "symbol": "GOOGL",
+          "name": "Alphabet Inc Class A",
+          "weight_pct": 2.95
         }
       ],
       "sectors": [
         {
           "sector": "資訊科技",
-          "weight_pct": 51.2
+          "weight_pct": 54.3
         },
         {
           "sector": "通訊服務",
-          "weight_pct": 16.0
+          "weight_pct": 12.3
         },
         {
           "sector": "非必需消費",
-          "weight_pct": 13.1
-        },
-        {
-          "sector": "醫療保健",
-          "weight_pct": 6.1
+          "weight_pct": 12.1
         },
         {
           "sector": "必需消費",
-          "weight_pct": 5.8
+          "weight_pct": 7.4
+        },
+        {
+          "sector": "工業",
+          "weight_pct": 5.6
+        },
+        {
+          "sector": "醫療保健",
+          "weight_pct": 5.2
         }
       ],
-      "top_holdings": "AAPL 8.9% · NVDA 8.6% · MSFT 7.9% · AVGO 5.2% · AMZN 5.1%",
-      "sector_focus": "資訊科技 51%、通訊服務 16%、非必需消費 13%"
+      "top_holdings": "AAPL 8.8% · NVDA 6.3% · MSFT 6.2% · AMZN 4.8% · TSLA 3.7%",
+      "sector_focus": "資訊科技 54%、通訊服務 12%、非必需消費 12%"
     },
     "SPMO": {
       "symbol": "SPMO",
-      "name": "Invesco S&P 500 Momentum",
+      "name": "Invesco S&P 500 Momentum ETF",
       "zh_name": "標普 500 動能",
       "role": "持倉動能",
       "is_benchmark": false,
@@ -164,79 +168,83 @@
       "holdings": [
         {
           "symbol": "AAPL",
-          "name": "Apple",
-          "weight_pct": 11.9
+          "name": "Apple Inc",
+          "weight_pct": 11.44
         },
         {
           "symbol": "MU",
-          "name": "Micron Technology",
-          "weight_pct": 7.9
+          "name": "Micron Technology Inc",
+          "weight_pct": 7.37
         },
         {
           "symbol": "JNJ",
           "name": "Johnson & Johnson",
-          "weight_pct": 5.9
-        },
-        {
-          "symbol": "AMD",
-          "name": "AMD",
-          "weight_pct": 5.4
+          "weight_pct": 5.52
         },
         {
           "symbol": "GOOGL",
-          "name": "Alphabet A",
-          "weight_pct": 4.9
+          "name": "Alphabet Inc Class A",
+          "weight_pct": 4.94
+        },
+        {
+          "symbol": "AMD",
+          "name": "Advanced Micro Devices Inc",
+          "weight_pct": 4.71
+        },
+        {
+          "symbol": "GOOG",
+          "name": "Alphabet Inc Class C",
+          "weight_pct": 3.97
         },
         {
           "symbol": "XOM",
-          "name": "Exxon Mobil",
-          "weight_pct": 3.7
+          "name": "ExxonMobil Holdings Corp",
+          "weight_pct": 3.61
         },
         {
           "symbol": "INTC",
-          "name": "Intel",
-          "weight_pct": 3.1
+          "name": "Intel Corp",
+          "weight_pct": 3.27
         },
         {
-          "symbol": "LRCX",
-          "name": "Lam Research",
-          "weight_pct": 2.8
+          "symbol": "MRK",
+          "name": "Merck & Co Inc",
+          "weight_pct": 2.51
         },
         {
-          "symbol": "AMAT",
-          "name": "Applied Materials",
-          "weight_pct": 2.5
-        },
-        {
-          "symbol": "KLAC",
-          "name": "KLA Corp",
-          "weight_pct": 2.3
+          "symbol": "CSCO",
+          "name": "Cisco Systems Inc",
+          "weight_pct": 2.51
         }
       ],
       "sectors": [
         {
           "sector": "資訊科技",
-          "weight_pct": 38.5
+          "weight_pct": 47.4
         },
         {
           "sector": "醫療保健",
-          "weight_pct": 14.2
-        },
-        {
-          "sector": "能源",
-          "weight_pct": 10.4
-        },
-        {
-          "sector": "工業",
-          "weight_pct": 10.1
+          "weight_pct": 12.6
         },
         {
           "sector": "通訊服務",
-          "weight_pct": 9.8
+          "weight_pct": 9.0
+        },
+        {
+          "sector": "工業",
+          "weight_pct": 8.2
+        },
+        {
+          "sector": "金融",
+          "weight_pct": 7.7
+        },
+        {
+          "sector": "能源",
+          "weight_pct": 6.6
         }
       ],
-      "top_holdings": "AAPL 11.9% · MU 7.9% · JNJ 5.9% · AMD 5.4% · GOOGL 4.9%",
-      "sector_focus": "資訊科技 38%、醫療保健 14%、能源 10%"
+      "top_holdings": "AAPL 11.4% · MU 7.4% · JNJ 5.5% · GOOGL 4.9% · AMD 4.7%",
+      "sector_focus": "資訊科技 47%、醫療保健 13%、通訊服務 9%"
     },
     "USD": {
       "symbol": "USD",
@@ -252,54 +260,29 @@
       "pe_source": "consensus_10y",
       "holdings": [
         {
+          "symbol": "IQMM",
+          "name": "ProShares GENIUS Money Market ET",
+          "weight_pct": 37.3
+        },
+        {
           "symbol": "NVDA",
-          "name": "NVIDIA",
-          "weight_pct": 24.5
+          "name": "NVIDIA Corp",
+          "weight_pct": 29.2
         },
         {
           "symbol": "AVGO",
-          "name": "Broadcom",
-          "weight_pct": 18.2
-        },
-        {
-          "symbol": "AMD",
-          "name": "AMD",
-          "weight_pct": 8.8
+          "name": "Broadcom Inc",
+          "weight_pct": 12.2
         },
         {
           "symbol": "MU",
-          "name": "Micron Technology",
-          "weight_pct": 7.6
+          "name": "Micron Technology Inc",
+          "weight_pct": 6.17
         },
         {
-          "symbol": "TXN",
-          "name": "Texas Instruments",
-          "weight_pct": 5.4
-        },
-        {
-          "symbol": "QCOM",
-          "name": "Qualcomm",
-          "weight_pct": 5.2
-        },
-        {
-          "symbol": "LRCX",
-          "name": "Lam Research",
-          "weight_pct": 4.9
-        },
-        {
-          "symbol": "AMAT",
-          "name": "Applied Materials",
-          "weight_pct": 4.8
-        },
-        {
-          "symbol": "KLAC",
-          "name": "KLA Corp",
-          "weight_pct": 4.4
-        },
-        {
-          "symbol": "INTC",
-          "name": "Intel",
-          "weight_pct": 3.8
+          "symbol": "AMD",
+          "name": "Advanced Micro Devices Inc",
+          "weight_pct": 5.52
         }
       ],
       "sectors": [
@@ -308,7 +291,7 @@
           "weight_pct": 100.0
         }
       ],
-      "top_holdings": "NVDA 24.5% · AVGO 18.2% · AMD 8.8% · MU 7.6% · TXN 5.4%",
+      "top_holdings": "IQMM 37.3% · NVDA 29.2% · AVGO 12.2% · MU 6.2% · AMD 5.5%",
       "sector_focus": "資訊科技 100%"
     },
     "VOO": {
@@ -326,79 +309,83 @@
       "holdings": [
         {
           "symbol": "AAPL",
-          "name": "Apple",
+          "name": "Apple Inc",
           "weight_pct": 7.7
         },
         {
           "symbol": "NVDA",
-          "name": "NVIDIA",
-          "weight_pct": 7.6
+          "name": "NVIDIA Corp",
+          "weight_pct": 7.58
         },
         {
           "symbol": "MSFT",
-          "name": "Microsoft",
-          "weight_pct": 5.9
+          "name": "Microsoft Corp",
+          "weight_pct": 5.93
         },
         {
           "symbol": "AMZN",
-          "name": "Amazon",
-          "weight_pct": 3.6
-        },
-        {
-          "symbol": "AVGO",
-          "name": "Broadcom",
-          "weight_pct": 2.4
-        },
-        {
-          "symbol": "META",
-          "name": "Meta Platforms",
-          "weight_pct": 2.3
+          "name": "Amazon.com Inc",
+          "weight_pct": 3.61
         },
         {
           "symbol": "GOOGL",
-          "name": "Alphabet A",
-          "weight_pct": 2.2
+          "name": "Alphabet Inc Class A",
+          "weight_pct": 2.52
+        },
+        {
+          "symbol": "AVGO",
+          "name": "Broadcom Inc",
+          "weight_pct": 2.37
+        },
+        {
+          "symbol": "META",
+          "name": "Meta Platforms Inc Class A",
+          "weight_pct": 2.08
+        },
+        {
+          "symbol": "GOOG",
+          "name": "Alphabet Inc Class C",
+          "weight_pct": 2.02
+        },
+        {
+          "symbol": "LLY",
+          "name": "Eli Lilly and Co",
+          "weight_pct": 1.74
         },
         {
           "symbol": "TSLA",
-          "name": "Tesla",
-          "weight_pct": 1.9
-        },
-        {
-          "symbol": "BRK.B",
-          "name": "Berkshire Hathaway",
-          "weight_pct": 1.7
-        },
-        {
-          "symbol": "JPM",
-          "name": "JPMorgan Chase",
-          "weight_pct": 1.6
+          "name": "Tesla Inc",
+          "weight_pct": 1.72
         }
       ],
       "sectors": [
         {
           "sector": "資訊科技",
-          "weight_pct": 32.4
+          "weight_pct": 38.2
         },
         {
           "sector": "金融",
-          "weight_pct": 13.4
+          "weight_pct": 12.0
         },
         {
           "sector": "醫療保健",
-          "weight_pct": 11.2
+          "weight_pct": 10.3
         },
         {
           "sector": "非必需消費",
-          "weight_pct": 10.6
+          "weight_pct": 9.2
         },
         {
           "sector": "通訊服務",
-          "weight_pct": 9.3
+          "weight_pct": 8.4
+        },
+        {
+          "sector": "工業",
+          "weight_pct": 7.6
         }
       ],
-      "top_holdings": "AAPL 7.7% · NVDA 7.6% · MSFT 5.9% · AMZN 3.6% · AVGO 2.4%",
-      "sector_focus": "資訊科技 32%、金融 13%、醫療保健 11%"
+      "top_holdings": "AAPL 7.7% · NVDA 7.6% · MSFT 5.9% · AMZN 3.6% · GOOGL 2.5%",
+      "sector_focus": "資訊科技 38%、金融 12%、醫療保健 10%"
     }
   },
   "market_quotes": {
@@ -423,15 +410,16 @@
       "chg_pct": 0.61,
       "ntm_pe": 18.1,
       "mean_10y": 24.0,
-      "from_52w_high_pct": -14.3
+      "from_52w_high_pct": -13.9,
+      "vol_60d": 32.4
     },
     "SPMO": {
       "price": 127.56,
       "chg_pct": 1.52,
-      "ntm_pe": 14.9,
+      "ntm_pe": 22.8,
       "mean_10y": 20.5,
-      "from_52w_high_pct": -21.4,
-      "vol_60d": 34.5
+      "from_52w_high_pct": -21.0,
+      "vol_60d": 34.3
     },
     "USD": {
       "price": 38.74,
@@ -440,14 +428,16 @@
       "mean_10y": 17.5,
       "ret_1m_pct": -37.5,
       "ret_3m_pct": -48.3,
-      "from_52w_high_pct": -66.7
+      "from_52w_high_pct": -65.8,
+      "vol_60d": 135.3
     },
     "VOO": {
       "price": 666.08,
       "chg_pct": 0.03,
       "ntm_pe": 17.1,
       "mean_10y": 19.1,
-      "from_52w_high_pct": -7.3
+      "from_52w_high_pct": -7.0,
+      "vol_60d": 20.0
     }
   },
   "etf_ntm_pe_history": [
@@ -934,7 +924,7 @@
     {
       "d": "2026-12-10",
       "qqq": 18.1,
-      "spmo": 14.9,
+      "spmo": 22.8,
       "usd": 12.9,
       "voo": 17.1,
       "era": "2026-12-10 每日自動追蹤"
@@ -2038,241 +2028,255 @@
     "overlap_stocks": [
       {
         "ticker": "MU",
-        "name": "Micron Technology",
+        "name": "Micron Technology Inc",
         "etfs": [
           {
             "etf": "QQQ",
-            "weight_pct": 2.4
+            "weight_pct": 3.67
           },
           {
             "etf": "SPMO",
-            "weight_pct": 7.9
+            "weight_pct": 7.37
           },
           {
             "etf": "USD",
-            "weight_pct": 7.6
+            "weight_pct": 6.17
           }
         ],
-        "sum_weight": 17.9,
+        "sum_weight": 17.2,
+        "held_count": 3
+      },
+      {
+        "ticker": "AMD",
+        "name": "Advanced Micro Devices Inc",
+        "etfs": [
+          {
+            "etf": "QQQ",
+            "weight_pct": 3.29
+          },
+          {
+            "etf": "SPMO",
+            "weight_pct": 4.71
+          },
+          {
+            "etf": "USD",
+            "weight_pct": 5.52
+          }
+        ],
+        "sum_weight": 13.5,
         "held_count": 3
       },
       {
         "ticker": "NVDA",
-        "name": "NVIDIA",
+        "name": "NVIDIA Corp",
         "etfs": [
           {
             "etf": "QQQ",
-            "weight_pct": 8.6
+            "weight_pct": 6.26
           },
           {
             "etf": "USD",
-            "weight_pct": 24.5
+            "weight_pct": 29.2
           },
           {
             "etf": "VOO",
-            "weight_pct": 7.6
+            "weight_pct": 7.58
           }
         ],
-        "sum_weight": 33.1,
-        "held_count": 2
-      },
-      {
-        "ticker": "AVGO",
-        "name": "Broadcom",
-        "etfs": [
-          {
-            "etf": "QQQ",
-            "weight_pct": 5.2
-          },
-          {
-            "etf": "USD",
-            "weight_pct": 18.2
-          },
-          {
-            "etf": "VOO",
-            "weight_pct": 2.4
-          }
-        ],
-        "sum_weight": 23.4,
+        "sum_weight": 35.5,
         "held_count": 2
       },
       {
         "ticker": "AAPL",
-        "name": "Apple",
+        "name": "Apple Inc",
         "etfs": [
           {
             "etf": "QQQ",
-            "weight_pct": 8.9
+            "weight_pct": 8.8
           },
           {
             "etf": "SPMO",
-            "weight_pct": 11.9
+            "weight_pct": 11.44
           },
           {
             "etf": "VOO",
             "weight_pct": 7.7
           }
         ],
-        "sum_weight": 20.8,
+        "sum_weight": 20.2,
         "held_count": 2
       },
       {
         "ticker": "GOOGL",
-        "name": "Alphabet A",
+        "name": "Alphabet Inc Class A",
         "etfs": [
           {
             "etf": "QQQ",
-            "weight_pct": 2.9
+            "weight_pct": 2.95
           },
           {
             "etf": "SPMO",
-            "weight_pct": 4.9
+            "weight_pct": 4.94
           },
           {
             "etf": "VOO",
-            "weight_pct": 2.2
-          }
-        ],
-        "sum_weight": 7.8,
-        "held_count": 2
-      },
-      {
-        "ticker": "AMD",
-        "name": "AMD",
-        "etfs": [
-          {
-            "etf": "SPMO",
-            "weight_pct": 5.4
-          },
-          {
-            "etf": "USD",
-            "weight_pct": 8.8
-          }
-        ],
-        "sum_weight": 14.2,
-        "held_count": 2
-      },
-      {
-        "ticker": "LRCX",
-        "name": "Lam Research",
-        "etfs": [
-          {
-            "etf": "SPMO",
-            "weight_pct": 2.8
-          },
-          {
-            "etf": "USD",
-            "weight_pct": 4.9
-          }
-        ],
-        "sum_weight": 7.7,
-        "held_count": 2
-      },
-      {
-        "ticker": "AMAT",
-        "name": "Applied Materials",
-        "etfs": [
-          {
-            "etf": "SPMO",
-            "weight_pct": 2.5
-          },
-          {
-            "etf": "USD",
-            "weight_pct": 4.8
-          }
-        ],
-        "sum_weight": 7.3,
-        "held_count": 2
-      },
-      {
-        "ticker": "INTC",
-        "name": "Intel",
-        "etfs": [
-          {
-            "etf": "SPMO",
-            "weight_pct": 3.1
-          },
-          {
-            "etf": "USD",
-            "weight_pct": 3.8
-          }
-        ],
-        "sum_weight": 6.9,
-        "held_count": 2
-      },
-      {
-        "ticker": "KLAC",
-        "name": "KLA Corp",
-        "etfs": [
-          {
-            "etf": "SPMO",
-            "weight_pct": 2.3
-          },
-          {
-            "etf": "USD",
-            "weight_pct": 4.4
-          }
-        ],
-        "sum_weight": 6.7,
-        "held_count": 2
-      },
-      {
-        "ticker": "MSFT",
-        "name": "Microsoft",
-        "etfs": [
-          {
-            "etf": "QQQ",
-            "weight_pct": 7.9
-          },
-          {
-            "etf": "VOO",
-            "weight_pct": 5.9
+            "weight_pct": 2.52
           }
         ],
         "sum_weight": 7.9,
+        "held_count": 2
+      },
+      {
+        "ticker": "AVGO",
+        "name": "Broadcom Inc",
+        "etfs": [
+          {
+            "etf": "USD",
+            "weight_pct": 12.2
+          },
+          {
+            "etf": "VOO",
+            "weight_pct": 2.37
+          }
+        ],
+        "sum_weight": 12.2,
+        "held_count": 1
+      },
+      {
+        "ticker": "MSFT",
+        "name": "Microsoft Corp",
+        "etfs": [
+          {
+            "etf": "QQQ",
+            "weight_pct": 6.16
+          },
+          {
+            "etf": "VOO",
+            "weight_pct": 5.93
+          }
+        ],
+        "sum_weight": 6.2,
         "held_count": 1
       },
       {
         "ticker": "AMZN",
-        "name": "Amazon",
+        "name": "Amazon.com Inc",
         "etfs": [
           {
             "etf": "QQQ",
-            "weight_pct": 5.1
+            "weight_pct": 4.76
           },
           {
             "etf": "VOO",
-            "weight_pct": 3.6
+            "weight_pct": 3.61
           }
         ],
-        "sum_weight": 5.1,
+        "sum_weight": 4.8,
+        "held_count": 1
+      },
+      {
+        "ticker": "GOOG",
+        "name": "Alphabet Inc Class C",
+        "etfs": [
+          {
+            "etf": "SPMO",
+            "weight_pct": 3.97
+          },
+          {
+            "etf": "VOO",
+            "weight_pct": 2.02
+          }
+        ],
+        "sum_weight": 4.0,
+        "held_count": 1
+      },
+      {
+        "ticker": "TSLA",
+        "name": "Tesla Inc",
+        "etfs": [
+          {
+            "etf": "QQQ",
+            "weight_pct": 3.7
+          },
+          {
+            "etf": "VOO",
+            "weight_pct": 1.72
+          }
+        ],
+        "sum_weight": 3.7,
+        "held_count": 1
+      },
+      {
+        "ticker": "META",
+        "name": "Meta Platforms Inc Class A",
+        "etfs": [
+          {
+            "etf": "QQQ",
+            "weight_pct": 3.21
+          },
+          {
+            "etf": "VOO",
+            "weight_pct": 2.08
+          }
+        ],
+        "sum_weight": 3.2,
         "held_count": 1
       }
     ],
     "aggregate_sectors": [
       {
         "sector": "資訊科技",
-        "avg_weight_pct": 63.2
+        "avg_weight_pct": 67.2
       },
       {
         "sector": "通訊服務",
-        "avg_weight_pct": 8.6
+        "avg_weight_pct": 7.1
       },
       {
         "sector": "醫療保健",
-        "avg_weight_pct": 6.8
-      },
-      {
-        "sector": "非必需消費",
-        "avg_weight_pct": 4.4
-      },
-      {
-        "sector": "能源",
-        "avg_weight_pct": 3.5
+        "avg_weight_pct": 5.9
       },
       {
         "sector": "工業",
-        "avg_weight_pct": 3.4
+        "avg_weight_pct": 4.6
+      },
+      {
+        "sector": "非必需消費",
+        "avg_weight_pct": 4.0
+      },
+      {
+        "sector": "金融",
+        "avg_weight_pct": 2.6
+      }
+    ],
+    "relative_valuations": [
+      {
+        "symbol": "QQQ",
+        "ntm_pe": 18.1,
+        "mean_10y": 24.0,
+        "vs_mean_pct": -24.6,
+        "vs_benchmark_ratio": 1.06
+      },
+      {
+        "symbol": "SPMO",
+        "ntm_pe": 22.8,
+        "mean_10y": 20.5,
+        "vs_mean_pct": 11.2,
+        "vs_benchmark_ratio": 1.33
+      },
+      {
+        "symbol": "USD",
+        "ntm_pe": 12.9,
+        "mean_10y": 17.5,
+        "vs_mean_pct": -26.3,
+        "vs_benchmark_ratio": 0.75
+      },
+      {
+        "symbol": "VOO",
+        "ntm_pe": 17.1,
+        "mean_10y": 19.1,
+        "vs_mean_pct": -10.5,
+        "vs_benchmark_ratio": null
       }
     ]
   }
