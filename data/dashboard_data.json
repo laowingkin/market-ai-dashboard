@@ -1,6 +1,6 @@
 {
   "meta": {
-    "last_updated_utc": "2026-12-10T08:27:46Z",
+    "last_updated_utc": "2026-12-10T08:44:45Z",
     "last_updated_date": "2026-12-10",
     "schedule_note": "每日美股盤後 22:30 UTC（香港時間翌晨 06:30）自動更新",
     "repo_url": "https://github.com/laowingkin/market-ai-dashboard",
@@ -8,11 +8,15 @@
     "feed_status": {
       "yfinance_prices": "ok (4/4 ETFs, 2026-12-10) | ok (4/4 indices)",
       "historyofmarket_pe": "ok (QQQ,USD,VOO, 2026-12-10)",
-      "vix_volatility": "ok (20.73, 2026-12-09)",
+      "vix_volatility": "ok (21.94, 2026-12-10)",
       "cnn_fear_greed": "ok (29 Fear, 2026-12-10)",
       "aaii_sentiment": "ok (22 weeks, latest 2026-12-09)",
       "silicon_data_gpu": "carried (2026-12-10)",
-      "tokens_per_day": "ok (360.4T baseline, 2026-12-10)"
+      "tokens_per_day": "ok (360.4T baseline, 2026-12-10)",
+      "factset_rss": "ok (5 articles, latest 2026-12-07)",
+      "openrouter_api": "ok (474 models, open $0.66 vs closed $4.5/M)",
+      "live_news_calendar": "ok (8 live news, 3 upcoming earnings, 2026-12-10)",
+      "ai_synthesis": "disabled (live-feeds mode, $0)"
     },
     "active_etfs": [
       "QQQ",
@@ -23,7 +27,7 @@
   },
   "executive_summary": {
     "as_of": "2026-12-10（追蹤 4 檔：QQQ / SPMO / USD / VOO）",
-    "regime_badge": "高利率壓估值 × AI 盈利高增",
+    "regime_badge": "每日即時同步 × VIX 21.9（高波動警戒）",
     "regime_tone": "warning",
     "headline": "估值已殺至近十年低位，但 Fed 轉鷹與 VIX > 20 令短線高波動未完；AI 算力現貨仍緊缺、持倉半導體集中度須控風險。",
     "bullets": [
@@ -37,19 +41,19 @@
         "section": "sec-ai",
         "label": "AI 算力需求",
         "tone": "success",
-        "text": "算力供需未見降溫：B200 現貨飆至 $7.68/hr（+12.3%/7D 創高）、H100 升至 $3.19；全球日耗 ~494.7T Tokens（Agent 佔 OpenRouter 79%）；開源佔 78% 用量但閉源仍拿 ~75% 付費支出。"
+        "text": "B200 現貨租金 $7.68/hr（7D +2.7%）、H100 $3.19/hr；全球日耗 ~494.7T Tokens（實測基準 360.4T），OpenRouter 年化 3.13Q、Agent 佔 79%。"
       },
       {
         "section": "sec-events",
         "label": "重點新聞催化",
         "tone": "warning",
-        "text": "剛落地：FOMC 鷹派升息至 4.00%–4.25%（2027 點陣圖 4.6%），但 Broadcom AI 營收暴增 245% 與 MU 回購解禁點燃晶片反彈。未來一週緊盯 12/10 美國 CPI、12/14 ORCL、12/17 MU 財報。"
+        "text": "最新焦點：博通（AVGO）財報超預期，AI 晶片撐起下季營收成長 - 口袋證券。下一關鍵催化：12/10（週四） 美國 11 月 CPI 與核心 CPI（08:30 ET）＋ 初請失業金。"
       },
       {
         "section": "sec-sentiment",
         "label": "市場情緒＋VIX",
         "tone": "error",
-        "text": "CNN 恐懼貪婪 29（恐懼）、AAII 散戶牛熊差 +5.7%（-2.3pp）、VIX 收 20.73（高於 1990 年以來 72% 交易日）。恐懼區有利分批佈局 QQQ/VOO，惟 VIX > 20 環境對 2× 槓桿 USD 極易產生震盪耗損。"
+        "text": "CNN 恐懼貪婪 29（恐懼）、AAII 散戶牛熊差 +5.7%（看多 41.5% / 看空 35.8%）、VIX 收 21.94（+5.84%）。VIX > 20 偏高警戒，槓桿 ETF 須防震盪耗損。"
       }
     ]
   },
@@ -397,8 +401,8 @@
       "chg_pct": 3.29
     },
     "VIX": {
-      "price": 20.73,
-      "chg_pct": -5.04
+      "price": 21.94,
+      "chg_pct": 5.84
     },
     "QQQ": {
       "price": 653.69,
@@ -1269,7 +1273,40 @@
         "cy27_normal_implied": 425.3,
         "note": "即使扣除 25 年平均高估幅度 5.9%，CY27 EPS 仍達 $402.64（排除 2001/08/09/20 危機年則達 $425.30），皆創 1996 年以來新高。"
       }
-    }
+    },
+    "latest_articles": [
+      {
+        "date": "2026-12-07",
+        "title": "Analysts Continue to Increase EPS Estimates for S&P 500 Companies for Q4",
+        "summary": "Have analysts lowered EPS estimates for S&amp;P 500 companies over the first two months of the fourth quarter?",
+        "url": "https://insight.factset.com/analysts-continue-to-increase-eps-estimates-for-sp-500-companies-for-q4"
+      },
+      {
+        "date": "2026-12-04",
+        "title": "Are Industry Analysts Overestimating S&P 500 EPS For 2027?",
+        "summary": "For 2027, the bottom-up EPS estimate for the S&amp;P 500 (which reflects an aggregation of the median EPS estimates for CY 2027 for all of the companies in the index) is $427.70. If $427.70 is the final number for the year, it will mark the",
+        "url": "https://insight.factset.com/are-industry-analysts-overestimating-sp-500-eps-for-2027"
+      },
+      {
+        "date": "2026-11-26",
+        "title": "Podcast: S&P 500 Q3 Earnings Update",
+        "summary": "Listen to highlights of the S&amp;P 500 Q3 earnings season from VP Senior Earnings Analyst John Butters on the FactSet Insight podcast, recorded Nov. 2 at 12:00 pm ET. He discusses EPS surprises and market reactions, sector earnings growth,",
+        "url": "https://insight.factset.com/podcast-sp-500-q3-earnings-update-1"
+      },
+      {
+        "date": "2026-11-26",
+        "title": "“Mag 7” Reported Lower Earnings Growth Than Other 493 S&P 500 Companies for Q3",
+        "summary": "With NVIDIA reporting actual results for Q3 on November 17, all companies in the “Magnificent 7” have now reported earnings for the third quarter. How did the earnings reported by the seven companies perform relative to analyst expectations",
+        "url": "https://insight.factset.com/mag-7-reported-lower-earnings-growth-than-other-493-sp-500-companies-for-q3"
+      },
+      {
+        "date": "2026-11-26",
+        "title": "Analysts Increasing Quarterly EPS Estimates for S&P 500 for 3rd Straight Quarter",
+        "summary": "Given concerns in the market about higher oil prices, have analysts lowered EPS estimates more than normal for S&amp;P 500 companies for the fourth quarter?",
+        "url": "https://insight.factset.com/analysts-increasing-quarterly-eps-estimates-for-sp-500-for-3rd-straight-quarter"
+      }
+    ],
+    "latest_rss_date": "2026-12-07"
   },
   "ai_compute": {
     "tokens_per_day_t": 494.7,
@@ -1597,122 +1634,197 @@
         "vast": "$0.52 (A100)",
         "runpod": "$1.39 (A100)"
       }
-    ]
+    ],
+    "openrouter_live": {
+      "date": "2026-12-10",
+      "total_models": 474,
+      "median_open_per_m": 0.66,
+      "median_closed_per_m": 4.5
+    }
   },
   "events": {
     "past": [
       {
+        "date": "12/10（週四）",
+        "date_iso": "2026-12-10",
+        "cat": "tech",
+        "tag": "持倉／科技要聞",
+        "impact": "追蹤 QQQ/SPMO/USD",
+        "tone": "primary",
+        "title": "博通（AVGO）財報超預期，AI 晶片撐起下季營收成長 - 口袋證券",
+        "desc": "來源：口袋證券（每日自動抓取最新新聞，點擊標題可檢視原文）。",
+        "url": "https://news.google.com/rss/articles/CBMiZkFVX3lxTFBIUmFSa2E5NVpsX01ESzRVcXJEdks0VUZlekVVY051VDdmMUpFZjdVUU9EVU4zZ0RQeV9vYWJtTnk3MXlhZFhjUmJBUzcwZ0hYWkk0SEVxVGpoY1Nuc2s2Z2ZCUFk0Zw?oc=5"
+      },
+      {
         "date": "12/09（週三）",
+        "date_iso": "2026-12-09",
         "cat": "macro",
-        "tag": "聯準會利率",
-        "impact": "全盤 VOO/QQQ",
+        "tag": "宏觀／聯準會",
+        "impact": "宏觀影響 QQQ/SPMO/USD",
         "tone": "error",
-        "title": "FOMC 鷹派升息 1 碼至 4.00%–4.25%，點陣圖暗示 2027 再升 2 碼",
-        "desc": "主席 Kevin Warsh 主持一致決議升息 25 bps 抗擊 3.8% PCE 通膨；2027 利率中位數由 4.1% 上調至 4.6%，長期中性利率升至 3.4%，2026 GDP 預估上調至 2.9%。"
+        "title": "【美股盤前1209】聯準會(FOMC)即將展開！點陣圖將成今晚重點！｜豐雲學堂 2026 年 12 月 - 永豐金證券",
+        "desc": "來源：永豐金證券（每日自動抓取最新新聞，點擊標題可檢視原文）。",
+        "url": "https://news.google.com/rss/articles/CBMihwNBVV95cUxNd25YMlQ3X2FNVG9IZFVhRkNXNmtHQWtMWUtISTNRdVRsdUZkWmVCRklEZTVydWF6aHoxX2VSc1Q2dzAwcG9ITzlETGVoSzFPUVZYYXY3MFZNencwUUczUW9NSDE0QnlCRnhBbEk5d1ViMDlMRnVndWU4VEpiU2NjQUxOWTdJaTN5VHBEMzZaSUgyc1pSeWpMNjd6aWg1Z3pabXNfS21oNmEydXEzWGUyalRmdGpILUp1NFA1UjM1WTV4RU5hcDIzeUpNbVlGZWp5TDFLNnFBUV9sTk9pRjR6NWYya3lZd3J1ckpzS0haNHZmN29RdjA0eUlUQlIyYjFDVHJZQk5sLUVUckt4S0ViR2YtcmgyUk9HbDNsY3ZUSmg5V0FmdzBmSXNzTGdIc2pwWG5VeWdaMGFMY0NZSTlocTJiZ2hxUDN1dXlIY2Vya3FwS2d5WFFYbmcxN3p5MzdqSlUxdkhWZ2lnbm9DM1d3MEZZcnhPWF9Jb2Rzb1Izbk9yMFBxcHNj?oc=5"
       },
       {
         "date": "12/09（週三）",
-        "cat": "tech",
-        "tag": "晶片財報",
-        "impact": "利多 USD/QQQ",
-        "tone": "success",
-        "title": "Broadcom（AVGO）財報輾壓：AI 晶片營收暴增 245% 至 $223 億",
-        "desc": "Q4 總營收 $354.4 億（+97% YoY）、EPS $3.91 均勝預期；Q1 指引 $387 億（AI 佔 $260 億），FY27 AI 展望上調至 $1,250 億並宣布 $200 億回購；惟 XPU/記憶體結構令毛利率略降至 ~71%。"
+        "date_iso": "2026-12-09",
+        "cat": "macro",
+        "tag": "宏觀／聯準會",
+        "impact": "宏觀影響 QQQ/SPMO/USD",
+        "tone": "error",
+        "title": "聯準會一如預期升息1碼！美股震盪收平、費半逆勢飆漲逾3％ - Yahoo股市",
+        "desc": "來源：Yahoo股市（每日自動抓取最新新聞，點擊標題可檢視原文）。",
+        "url": "https://news.google.com/rss/articles/CBMi6gJBVV95cUxNMkVZWi15MktqS3IwdUR6czJHNi0wR1FteUxSdXJsN1RXekJrZzFtdklmZVhpa2dreTNlRXdsVDdsY0RPX1dZajI0LWJ0bFgwejV3dVp5dmRiYXJIUVBScnI5V1RzVjF2S0pUaTJ0Q1NwSUU5Nm04Q1dtUEs1LS1yTnBVQWJrczlrTUZEMW1ya2dIQ2JibnhPX3VOQXhCVnVqbFBNQnZtRk10WGJfa2xSMXhRQW1rOF9BOFM2WWNiZ2ozNXZTUF9OejVJS2toM2Y3RmR5Qlo4MC1WenRDakc4YmswaE9MUS1SZjBzZWpmcFZ3UHZScW9aTVQ1LWpvTWxqWFBvb04tZkx4b2Nob2wySE9tYzF5MlBVWEJ4djA1OW51bE1LckYwYXpFZmlRZnNMaFh2ZlhPNDR5ZFRubGp4YjZ0TlpiN2VHOUpIMjllamVRZHNEdTJ4R2JRY09uX2pIUTlsYVY3aDl3QQ?oc=5"
       },
       {
         "date": "12/09（週三）",
+        "date_iso": "2026-12-09",
         "cat": "tech",
-        "tag": "半導體催化",
-        "impact": "利多 SPMO/USD",
-        "tone": "success",
-        "title": "Micron（MU）飆漲 +11.11%，引爆費半單日大漲 +3.29%",
-        "desc": "CHIPS 法案兩年股票回購禁令到期，分析師估算 FY27 潛在回購力道逾 $1,300 億（佔市值約 15%），帶動費半 30 檔成分股中 29 檔收紅；MU 為 SPMO 第二大持倉（~7.9%）。"
+        "tag": "持倉／科技要聞",
+        "impact": "追蹤 QQQ/SPMO/USD",
+        "tone": "primary",
+        "title": "博通第四季業績勝預期受AI晶片銷售急升帶動美股US Stocks Quote - 外圍新聞內容Golbal News Content - AAstocks",
+        "desc": "來源：AAstocks（每日自動抓取最新新聞，點擊標題可檢視原文）。",
+        "url": "https://news.google.com/rss/articles/CBMiiwFBVV95cUxQTjZxTWFRZ0xYMGxzS0VGaWVmWUdMb3J5STFhaDVwRUJ5YWFaUVdrekJnSEw4MjdXQ0dRZzNhaGJHWXFwWExaRTNnUVEzTmk0NmZYQ05HNmt5TDVPU2RablVHdTVQWnNGRmV4Wlo5OWJnRWswQ0x3cGhGWmhvb0ZGVmFSRUl1anZjN3JJ?oc=5"
       },
       {
-        "date": "12/09（週三）",
+        "date": "12/08（週二）",
+        "date_iso": "2026-12-08",
+        "cat": "macro",
+        "tag": "宏觀／聯準會",
+        "impact": "宏觀影響 QQQ/SPMO/USD",
+        "tone": "error",
+        "title": "聯準會公布利率決策前夕美股多收高| 證券 - 中央社 CNA",
+        "desc": "來源：中央社 CNA（每日自動抓取最新新聞，點擊標題可檢視原文）。",
+        "url": "https://news.google.com/rss/articles/CBMiXkFVX3lxTFBENHJ3MVRHcnJ5UWVHOFdVNk5QLTdDQml5MVVTc3VsaWNRMXZxOE9TY3dQakFHc0ZzVl9uSDhNdXNmNjc4WUpyRXdLLXRjUmE1NlBXY2NPQzhqNWlhTUE?oc=5"
+      },
+      {
+        "date": "12/08（週二）",
+        "date_iso": "2026-12-08",
+        "cat": "macro",
+        "tag": "宏觀／聯準會",
+        "impact": "宏觀影響 QQQ/SPMO/USD",
+        "tone": "error",
+        "title": "摩根士丹利策略師看好美股年底反彈 預計聯準會會議將提振市場 | 美股動態 | 國際 - 經濟日報",
+        "desc": "來源：經濟日報（每日自動抓取最新新聞，點擊標題可檢視原文）。",
+        "url": "https://news.google.com/rss/articles/CBMiXEFVX3lxTFBPYXYwb3NJVTdrOGQ0eGVvQ2RVS01QR2RwaGNTVFh2c1I1SFh0dFJZdEpqZTRmTlNrczVJcWdkd08yeXhMTkltQnh6cUJfQ2FXcTk0c05HTWFWRkR4?oc=5"
+      },
+      {
+        "date": "12/07（週一）",
+        "date_iso": "2026-12-07",
         "cat": "tech",
-        "tag": "監管／財報",
-        "impact": "影響 QQQ/USD",
-        "tone": "warning",
-        "title": "NVIDIA 盤後補交 10-Q 揭露內控缺失與傳票；Adobe 指引偏淡",
-        "desc": "NVDA 日內反彈 +2.28% 終結五連跌，補交季報數字未改，但確認內控缺失與 2025/12 Megaspeed 傳票及出口管制風險。Adobe Q4 營收 $68.7 億創高，但 FY27 創意雲成長指引偏平淡。MSFT 跌 3.98%、TSLA 跌 4.30%。"
+        "tag": "持倉／科技要聞",
+        "impact": "追蹤 QQQ/SPMO/USD",
+        "tone": "primary",
+        "title": "《美股主題週報》邊緣運算—QCOM、AAPL、TSM - 台視全球資訊網",
+        "desc": "來源：台視全球資訊網（每日自動抓取最新新聞，點擊標題可檢視原文）。",
+        "url": "https://news.google.com/rss/articles/CBMinAFBVV95cUxOQmNTelhTMVIya1FzdFh5ZkFpZHlXU0s0aFR2WVlGeEZZMmRzcWNBUGs4YUZXT1AyOWFwMXZyc1JGS1B6aWVxUldzVEI3enBZRUVqcU82R3JzS29KRmgwNzVzTzYxV0YxRVdwOXJGM1d6RUlaV0Y1YWtFcGVsVHk5cUc1WWxxOWduTGNPclJTckRIVVh3ZFhkemNmNEk?oc=5"
       },
       {
         "date": "12/04（週五）",
-        "cat": "macro",
-        "tag": "非農／AI 消息",
-        "impact": "衝擊全盤",
-        "tone": "error",
-        "title": "美國 11 月非農意外轉負（-6,000 人），OpenAI 營收傳聞衝擊 AI 股",
-        "desc": "非農遠低於預期（+8.6–9 萬），但失業率降至 4.0%、10 年債息站上 5.02%。同日 WSJ 稱 OpenAI 年化營收約 $500 億低於內部目標約 20%，疊加 NVDA 延遲季報，當日 NVDA 重挫 7.8%。"
+        "date_iso": "2026-12-04",
+        "cat": "tech",
+        "tag": "持倉／科技要聞",
+        "impact": "追蹤 QQQ/SPMO/USD",
+        "tone": "primary",
+        "title": "【美股盤前1204】費半逆勢大漲！資安類股大幅走強？｜豐雲學堂 2026 年 12 月 - 永豐金證券",
+        "desc": "來源：永豐金證券（每日自動抓取最新新聞，點擊標題可檢視原文）。",
+        "url": "https://news.google.com/rss/articles/CBMi5wJBVV95cUxPZWlpcE9FM2docmExSDVWeExGckFuS1I0SHIzZnJhT082RE11b2pMamRSMkZWUkc0clFwVzRsak0wQVVHc2JaNjZoUlNEeUtpdHJCUzJQVFpLcTdzZG00ZVNzMS1UVmtPc0VMemlaUmhTR1hPMDhuWWlSZDR6RlBYWGZfWUx4c1B0bmVRcUZCM2F4YmRobDFHS2RsdDBjUmFzWnJWc1VWa1c3QWNNMm1naklwNHdyOTA2X3JWVTJ3WWduUktPZXdNZlVYeU91UW9fZHU2NGFWLWgyRWo0eXNPaDZRMUVRUHFIX2R3YzJTV1JoR1ZyUnJVM3JzMXdfUDVXeHpCNVR1SnAzYmF4alhaN3JfMGowY251WDdZTXptOGpTTkE3ek1VN1kxQTZNUWRPWnY5blNSdzFDYU1RVC1CUEk0ajJreUxNZFd6VVZYb2dRbk5TRDlzNDRIQU9fSk4yd1BJVHNRdw?oc=5"
       }
     ],
     "next": [
       {
         "date": "12/10（週四）",
+        "date_iso": "2026-12-10",
         "cat": "macro",
         "tag": "重磅通膨",
-        "impact": "全盤高波動",
+        "impact": "宏觀影響 QQQ/SPMO/USD",
         "tone": "error",
         "title": "美國 11 月 CPI 與核心 CPI（08:30 ET）＋ 初請失業金",
-        "desc": "市場預估整體 CPI 月增 0.0%（年增 3.7%）、核心 CPI 月增 +0.2%（年增 2.9%）。若高於預期將強化 2027 鷹派升息定價並推高 VIX。同日 Ciena（CIEN）盤前及 Costco（COST）公布財報。"
+        "desc": "市場預估整體 CPI 年增 3.7%、核心年增 2.9%，左右 2027 鷹派升息定價與 VIX。"
+      },
+      {
+        "date": "12/10（週四）",
+        "date_iso": "2026-12-10",
+        "cat": "tech",
+        "tag": "重磅財報",
+        "impact": "市場焦點",
+        "tone": "warning",
+        "title": "COST 季度財報發布",
+        "desc": "市場預期：共識 EPS $4.93、預估營收 $75.0B。"
       },
       {
         "date": "12/14（週一）",
+        "date_iso": "2026-12-14",
         "cat": "tech",
-        "tag": "雲端 AI 財報",
-        "impact": "觀察 QQQ/AI",
-        "tone": "primary",
-        "title": "Oracle（ORCL）Q2 FY27 盤後財報",
-        "desc": "檢驗超大規模 AI 基礎設施（OCI）訂單積壓（RPO）、雲端算力交付進度及高利率下的資本支出融資節奏。"
+        "tag": "重磅財報",
+        "impact": "市場焦點",
+        "tone": "warning",
+        "title": "ORCL 季度財報發布",
+        "desc": "市場預期：共識 EPS $1.89、預估營收 $21.3B。"
       },
       {
         "date": "12/15（週二）",
+        "date_iso": "2026-12-15",
         "cat": "macro",
         "tag": "通膨前瞻",
-        "impact": "利率／債息",
+        "impact": "宏觀影響 QQQ/SPMO/USD",
         "tone": "warning",
         "title": "美國 11 月 PPI 生產者物價指數（08:30 ET）",
-        "desc": "追蹤企業端批發物價走勢，為 12/23 PCE 通膨提供關鍵領先線索。"
+        "desc": "追蹤企業端批發物價走勢，為 12/23 PCE 提供關鍵領先線索。"
       },
       {
         "date": "12/16（週三）",
+        "date_iso": "2026-12-16",
         "cat": "macro",
         "tag": "消費動能",
-        "impact": "大盤 VOO",
+        "impact": "宏觀影響 QQQ/SPMO/USD",
         "tone": "warning",
         "title": "美國 11 月零售銷售（Retail Sales，08:30 ET）",
-        "desc": "檢視高利率與 5% 債息環境下年底假期消費韌性（前值 10 月為 +0.2%）。"
+        "desc": "檢視高利率與 5% 債息環境下年底假期消費韌性。"
       },
       {
         "date": "12/17（週四）",
+        "date_iso": "2026-12-17",
         "cat": "tech",
-        "tag": "核心晶片財報",
-        "impact": "重擊 USD/SPMO/QQQ",
+        "tag": "持倉財報",
+        "impact": "影響 QQQ/SPMO/USD",
         "tone": "primary",
-        "title": "Micron（MU）Q1 FY27 盤後財報 ＋ Accenture（ACN）",
-        "desc": "你持倉最關鍵單一催化劑！市場共識預期 MU 營收 ~$619 億、EPS $37.94，聚焦 HBM 供需、記憶體定價及回購解禁後資本配置；ACN 揭示企業 AI IT 服務預算動能。"
+        "title": "MU 季度財報發布",
+        "desc": "市場預期：共識 EPS $38.26、預估營收 $61.9B。"
       },
       {
-        "date": "12/23 & 01/26–27",
+        "date": "12/23（週三）",
+        "date_iso": "2026-12-23",
         "cat": "macro",
-        "tag": "後續焦點",
-        "impact": "中線利率",
-        "tone": "muted",
-        "title": "11 月 PCE 通膨 / Q3 GDP 終值（12/23）＆ 下次 FOMC 議息（2027/01/26–27）",
-        "desc": "留意美國國會對 AI 資料中心建設限制提案與對中晶片出口執法動向。"
+        "tag": "核心通膨",
+        "impact": "宏觀影響 QQQ/SPMO/USD",
+        "tone": "error",
+        "title": "美國 11 月 PCE 通膨 ＆ Q3 GDP 終值（08:30 ET）",
+        "desc": "聯準會最關注的通膨指標，檢驗 3.8% PCE 黏性是否緩解。"
+      },
+      {
+        "date": "01/08（週五）",
+        "date_iso": "2027-01-08",
+        "cat": "macro",
+        "tag": "就業數據",
+        "impact": "宏觀影響 QQQ/SPMO/USD",
+        "tone": "error",
+        "title": "美國 12 月非農就業報告（NFP，08:30 ET）",
+        "desc": "驗證 11 月非農轉負是否為短期雜訊或勞動市場實質降溫。"
       }
     ]
   },
   "sentiment": {
     "vix": {
-      "latest": 20.73,
-      "date": "2026-12-09",
-      "prev_close": 21.83,
-      "chg_pts": -1.1,
-      "chg_pct": -5.04,
-      "intraday_high": 23.33,
-      "intraday_low": 20.47,
+      "latest": 21.94,
+      "date": "2026-12-10",
+      "prev_close": 20.73,
+      "chg_pts": 1.21,
+      "chg_pct": 5.84,
+      "intraday_high": 21.97,
+      "intraday_low": 21.6,
       "status_zh": "偏高警戒",
       "avg_2026": 18.64,
       "avg_2025": 18.93,
@@ -1830,6 +1942,10 @@
           "d": "2026-12-09",
           "v": 20.73,
           "note": "FOMC 落地回落 -5.04%"
+        },
+        {
+          "d": "2026-12-10",
+          "v": 21.94
         }
       ]
     },
@@ -1971,10 +2087,10 @@
       "score": 29,
       "rating": "Fear",
       "rating_zh": "恐懼",
-      "prev_close": 31,
-      "one_week_ago": 43,
-      "one_month_ago": 32,
-      "one_year_ago": 41,
+      "prev_close": 29,
+      "one_week_ago": 42,
+      "one_month_ago": 37,
+      "one_year_ago": 36,
       "daily_history": [
         {
           "d": "2026-11-09",
