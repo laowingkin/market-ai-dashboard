@@ -1298,13 +1298,13 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
         '  "etf_commentary_100": "嚴格 95 字以內的極簡點評，涵蓋目前 active_etfs 估值與波動風險，結尾必須包含（非投資建議）",\n'
         '  "factset_ai_summary": "110字內繁體中文總結 FactSet 最新週報與盈利預估上修/下修趨勢",\n'
         '  "past_events": [\n'
-        '    {"date":"MM/DD（週X）","cat":"macro 或 tech","tag":"4字標籤","impact":"影響哪些 active_etfs","tone":"error|success|warning|primary","title":"32字內精煉繁中標題","desc":"65-95字深度分析事件數據與對持倉的影響","url":"對應 zh_news 原文連結或空字串"}\n'
+        '    {"date":"MM/DD（週X）","cat":"macro 或 tech","tag":"4字標籤","impact":"影響哪些 active_etfs","tone":"error|success|warning|primary","title":"28字內精煉繁中標題","desc":"45-70字精煉分析事件數據與對持倉影響","url":"對應 zh_news 原文連結或空字串"}\n'
         "  ],\n"
         '  "next_events": [\n'
-        '    {"date":"MM/DD（週X）","cat":"macro 或 tech","tag":"4字標籤","impact":"影響哪些 active_etfs","tone":"error|warning|primary|muted","title":"32字內催化標題","desc":"55-85字說明市場共識預期與觀察重點"}\n'
+        '    {"date":"MM/DD（週X）","cat":"macro 或 tech","tag":"4字標籤","impact":"影響哪些 active_etfs","tone":"error|warning|primary|muted","title":"28字內催化標題","desc":"40-65字說明市場共識預期與觀察重點"}\n'
         "  ],\n"
         '  "etf_insights": [\n'
-        '    {"symbol":"ETF代號","title":"ETF 標題與定位","metrics":"關鍵估值與風險指標一行","body":"85-110字針對此 ETF 成分股、估值與在組合中角色的深度短評"}\n'
+        '    {"symbol":"ETF代號","title":"ETF 標題與定位","metrics":"關鍵估值與風險指標一行","body":"65-90字針對此 ETF 成分股、估值與在組合中角色的深度短評"}\n'
         "  ]\n"
         "}\n"
         "規則：past_events 輸出 5 則、next_events 輸出 5 則（保留 upcoming 真實日期）、etf_insights 必須為 active_etfs 中「每一檔」都生成一張深度分析卡！\n\n"
@@ -1341,7 +1341,7 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
                 {"role": "user", "content": user_msg},
             ],
             "temperature": 0.3,
-            "max_tokens": 3000,
+            "max_tokens": 2400,
         }
         if "openrouter.ai" in endpoint and (model_id.endswith(":free") or model_id == "openrouter/free"):
             # Turn off hidden reasoning tokens so Nemotron/Qwen free models respond directly into content
@@ -1428,10 +1428,30 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
         except Exception as exc:
             print(f"[WARN] DeepSeek: {exc}", flush=True)
 
-    # 3. OpenRouter (HK-direct: tries ultra-cheap paid models first if user has balance — 0.2s HTTP 402 skip if $0 —
-    #    then openrouter/free router + fast non-congested :free models capped strictly at 28s total so refresh never stalls!)
+    # 3. OpenRouter (HK-direct): detect key tier in 0.2s via /api/v1/key so we never waste time on wrong tier!
     if or_key and not parsed:
-        or_candidates: list[str] = ["openai/gpt-4o-mini", "deepseek/deepseek-chat", "openrouter/free"]
+        or_is_free_tier = True
+        try:
+            kr = requests.get(
+                "https://openrouter.ai/api/v1/key",
+                headers={"Authorization": f"Bearer {or_key}"},
+                timeout=6,
+            )
+            if kr.status_code == 200:
+                kd = kr.json().get("data") or {}
+                or_is_free_tier = bool(kd.get("is_free_tier", True))
+                print(f"[INFO] OpenRouter key tier: is_free_tier={or_is_free_tier}", flush=True)
+            else:
+                print(f"[WARN] OpenRouter /api/v1/key HTTP {kr.status_code}", flush=True)
+        except Exception as exc:
+            print(f"[WARN] OpenRouter key check: {exc}", flush=True)
+
+        or_candidates: list[str] = []
+        if not or_is_free_tier:
+            # Paid balance detected: use ultra-fast flagship low-cost models first (~6-15s)
+            or_candidates.extend(["google/gemini-2.5-flash", "openai/gpt-4o-mini", "deepseek/deepseek-chat"])
+        or_candidates.append("openrouter/free")
+
         slow_keywords = ("r1", "thinking", "reasoner", "qwq", "o1", "o3", "deep-research", "toolcall", "1.7b", "muse-ember", "ultra-550b")
         m_resp = safe_get("https://openrouter.ai/api/v1/models", timeout=8)
         if m_resp:
@@ -1454,9 +1474,10 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
                 print(f"[WARN] OpenRouter model list: {exc}", flush=True)
 
         t_budget = time.monotonic()
+        budget_limit = 50 if not or_is_free_tier else 38
         for m_id in list(dict.fromkeys(or_candidates))[:6]:
-            if time.monotonic() - t_budget > 28:
-                print("[WARN] OpenRouter AI budget (28s) reached", flush=True)
+            if time.monotonic() - t_budget > budget_limit:
+                print(f"[WARN] OpenRouter AI budget ({budget_limit}s) reached", flush=True)
                 break
             is_free = m_id.endswith(":free") or m_id == "openrouter/free"
             try:
@@ -1466,7 +1487,7 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
                     m_id,
                     {"HTTP-Referer": "https://laowingkin.github.io/market-ai-dashboard/", "X-Title": "Market AI Dashboard"},
                     use_json_mode=not is_free,
-                    wall_sec=18,
+                    wall_sec=32 if not is_free else 20,
                 )
                 cand_obj = parse_ai_json(cand_txt)
                 if cand_obj:
