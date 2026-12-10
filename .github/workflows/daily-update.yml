@@ -43,9 +43,10 @@ jobs:
           python -m pip install --upgrade pip
           pip install requests beautifulsoup4 yfinance
 
-      - name: Fetch latest market, holdings, P/E & AI data
+      - name: Fetch latest market, holdings, P/E, FactSet, news & AI data
         env:
           INPUT_TICKERS: ${{ github.event.inputs.tickers }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           if [ -n "$INPUT_TICKERS" ]; then
             python scripts/update_data.py --tickers "$INPUT_TICKERS"

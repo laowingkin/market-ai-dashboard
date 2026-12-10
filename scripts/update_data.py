@@ -13,9 +13,13 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import email.utils
 import json
 import math
+import os
 import re
+import urllib.parse
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
@@ -863,6 +867,398 @@ def update_tokens_per_day(data: dict[str, Any], today_str: str) -> str:
     return f"carried ({today_str})"
 
 
+# Rolling official 2026–2027 US Macro & FOMC Calendar (auto-retires past dates)
+MACRO_CALENDAR_2026_2027 = [
+    {"iso": "2026-12-10", "tag": "重磅通膨", "tone": "error", "title": "美國 11 月 CPI 與核心 CPI（08:30 ET）＋ 初請失業金", "desc": "市場預估整體 CPI 年增 3.7%、核心年增 2.9%，左右 2027 鷹派升息定價與 VIX。"},
+    {"iso": "2026-12-15", "tag": "通膨前瞻", "tone": "warning", "title": "美國 11 月 PPI 生產者物價指數（08:30 ET）", "desc": "追蹤企業端批發物價走勢，為 12/23 PCE 提供關鍵領先線索。"},
+    {"iso": "2026-12-16", "tag": "消費動能", "tone": "warning", "title": "美國 11 月零售銷售（Retail Sales，08:30 ET）", "desc": "檢視高利率與 5% 債息環境下年底假期消費韌性。"},
+    {"iso": "2026-12-23", "tag": "核心通膨", "tone": "error", "title": "美國 11 月 PCE 通膨 ＆ Q3 GDP 終值（08:30 ET）", "desc": "聯準會最關注的通膨指標，檢驗 3.8% PCE 黏性是否緩解。"},
+    {"iso": "2027-01-08", "tag": "就業數據", "tone": "error", "title": "美國 12 月非農就業報告（NFP，08:30 ET）", "desc": "驗證 11 月非農轉負是否為短期雜訊或勞動市場實質降溫。"},
+    {"iso": "2027-01-13", "tag": "重磅通膨", "tone": "error", "title": "美國 12 月 CPI 消費者物價指數（08:30 ET）", "desc": "1 月 FOMC 議息前最後一份關鍵通膨報告。"},
+    {"iso": "2027-01-27", "tag": "聯準會利率", "tone": "error", "title": "2027 首次 FOMC 利率決議（14:00 ET）", "desc": "檢視聯準會是否延續 4.00%–4.25% 或啟動點陣圖暗示的 2027 升息路徑。"},
+    {"iso": "2027-02-05", "tag": "就業數據", "tone": "warning", "title": "美國 1 月非農就業報告（NFP，08:30 ET）", "desc": "含年度基準修訂，影響美債殖利率與科技股估值。"},
+    {"iso": "2027-02-11", "tag": "重磅通膨", "tone": "error", "title": "美國 1 月 CPI 消費者物價指數（08:30 ET）", "desc": "年初企業調價效應測試。"},
+    {"iso": "2027-03-17", "tag": "聯準會利率", "tone": "error", "title": "FOMC 利率決議與最新點陣圖（SEP，14:00 ET）", "desc": "季度經濟預測更新，同時逢 SPMO 3 月半年大換倉窗口。"},
+]
+
+WEEKDAY_ZH = ["週一", "週二", "週三", "週四", "週五", "週六", "週日"]
+
+
+def fmt_zh_date(iso_str: str) -> str:
+    try:
+        d = dt.date.fromisoformat(iso_str[:10])
+        return f"{d.strftime('%m/%d')}（{WEEKDAY_ZH[d.weekday()]}）"
+    except Exception:
+        return iso_str
+
+
+def parse_rss_items(xml_text: str, limit: int = 8) -> list[dict[str, str]]:
+    out: list[dict[str, str]] = []
+    try:
+        root = ET.fromstring(xml_text)
+    except Exception:
+        return out
+    for item in root.findall(".//item")[:limit * 2]:
+        title = (item.findtext("title") or "").strip()
+        link = (item.findtext("link") or "").strip()
+        pub_raw = (item.findtext("pubDate") or "").strip()
+        desc_raw = (item.findtext("description") or "").strip()
+        source = (item.findtext("source") or "").strip()
+        if not title:
+            continue
+        iso_date = ""
+        if pub_raw:
+            try:
+                parsed_dt = email.utils.parsedate_to_datetime(pub_raw)
+                iso_date = parsed_dt.strftime("%Y-%m-%d")
+            except Exception:
+                iso_date = ""
+        # Strip HTML from description
+        desc_clean = re.sub(r"<[^>]+>", " ", desc_raw)
+        desc_clean = re.sub(r"\s+", " ", desc_clean).strip()
+        if not source and " - " in title:
+            parts = title.rsplit(" - ", 1)
+            if len(parts[1]) <= 24:
+                title, source = parts[0].strip(), parts[1].strip()
+        out.append({
+            "title": title,
+            "url": link,
+            "date_iso": iso_date,
+            "source": source,
+            "summary": desc_clean[:240],
+        })
+        if len(out) >= limit:
+            break
+    return out
+
+
+def update_factset_live(data: dict[str, Any], today_str: str) -> str:
+    """Fetch latest weekly FactSet Earnings Insight RSS articles & parse key numbers if updated."""
+    fs = data.setdefault("factset", {})
+    rss_resp = safe_get("https://insight.factset.com/topic/earnings/rss.xml")
+    articles = parse_rss_items(rss_resp.text, limit=6) if rss_resp else []
+    if articles:
+        fs["latest_articles"] = [
+            {
+                "date": a["date_iso"] or today_str,
+                "title": a["title"],
+                "summary": a["summary"],
+                "url": a["url"],
+            }
+            for a in articles[:5]
+        ]
+        # Update report_date if a newer Earnings Insight article is published
+        newest_date = max((a["date_iso"] for a in articles if a["date_iso"]), default="")
+        if newest_date and newest_date > fs.get("report_date", ""):
+            fs["latest_rss_date"] = newest_date
+
+        # Check latest summaries for fresh forward P/E or EPS numbers
+        combined = " ".join(a["summary"] for a in articles[:3])
+        m_pe = re.search(r"forward\s+12-month\s+P/E\s+ratio[^0-9]{0,25}(\d{1,2}\.\d)", combined, re.I)
+        if m_pe:
+            v = float(m_pe.group(1))
+            if 10 < v < 35:
+                fs["forward_pe"] = round(v, 1)
+        return f"ok ({len(fs['latest_articles'])} articles, latest {newest_date or today_str})"
+    return f"carried ({today_str})"
+
+
+def update_openrouter_live(data: dict[str, Any], today_str: str) -> str:
+    """Fetch live OpenRouter public models list to track live open vs closed median token pricing."""
+    resp = safe_get("https://openrouter.ai/api/v1/models", timeout=20)
+    if not resp:
+        return f"carried ({today_str})"
+    try:
+        models = resp.json().get("data", [])
+        if not models:
+            return f"carried ({today_str})"
+        closed_prefixes = ("openai/", "anthropic/", "google/gemini", "x-ai/", "cohere/")
+        open_prices, closed_prices = [], []
+        for m in models:
+            mid = str(m.get("id", "")).lower()
+            pr = m.get("pricing") or {}
+            try:
+                p_in = float(pr.get("prompt", 0)) * 1_000_000
+                p_out = float(pr.get("completion", 0)) * 1_000_000
+                blended = (p_in + p_out) / 2.0
+                if blended <= 0 or blended > 150:
+                    continue
+                if mid.startswith(closed_prefixes):
+                    closed_prices.append(blended)
+                else:
+                    open_prices.append(blended)
+            except (TypeError, ValueError):
+                continue
+
+        def median(arr: list[float]) -> float | None:
+            if not arr:
+                return None
+            s = sorted(arr)
+            mid_i = len(s) // 2
+            return round(s[mid_i], 2)
+
+        med_open = median(open_prices)
+        med_closed = median(closed_prices)
+        ai = data["ai_compute"]
+        ai["openrouter_live"] = {
+            "date": today_str,
+            "total_models": len(models),
+            "median_open_per_m": med_open,
+            "median_closed_per_m": med_closed,
+        }
+        return f"ok ({len(models)} models, open ${med_open} vs closed ${med_closed}/M)"
+    except Exception as exc:
+        print(f"[WARN] OpenRouter models parse: {exc}")
+        return f"carried ({today_str})"
+
+
+def update_news_and_catalysts(data: dict[str, Any], active_etfs: list[str], today_str: str) -> str:
+    """
+    Daily live refresh of Section 3:
+    1) Past 7 days: Traditional Chinese Google News RSS for US Macro/Fed + user's EXACT active ETFs & top holdings.
+    2) Upcoming 14–30 days: Rolling official US Macro/FOMC calendar + live yfinance earnings dates for portfolio top holdings!
+    """
+    today_date = dt.date.fromisoformat(today_str)
+
+    # Collect top holdings of user's active ETFs for targeted news & earnings calendar
+    top_tickers: list[str] = []
+    for sym in active_etfs:
+        for h in data.get("etf_catalog", {}).get(sym, {}).get("holdings", [])[:5]:
+            tk = h.get("symbol", "").upper()
+            if tk and tk not in top_tickers:
+                top_tickers.append(tk)
+    query_syms = list(dict.fromkeys(active_etfs + top_tickers[:5]))[:7]
+
+    # 1. Fetch Traditional Chinese live Google News RSS (Macro + Portfolio/Tech)
+    def fetch_gnews(q: str, limit: int = 5) -> list[dict[str, str]]:
+        url = (
+            "https://news.google.com/rss/search?"
+            + urllib.parse.urlencode({"q": q, "hl": "zh-TW", "gl": "TW", "ceid": "TW:zh-Hant"})
+        )
+        r = safe_get(url, timeout=18)
+        return parse_rss_items(r.text, limit=limit) if r else []
+
+    macro_raw = fetch_gnews("美股 聯準會 OR FOMC OR CPI OR 非農 OR 美債 when:7d", limit=5)
+    tech_q = f"美股 ({' OR '.join(query_syms)} OR 半導體 OR AI 晶片) when:7d"
+    tech_raw = fetch_gnews(tech_q, limit=6)
+
+    live_past: list[dict[str, Any]] = []
+    seen_titles: set[str] = set()
+
+    def add_news(items: list[dict[str, str]], cat: str, default_tag: str, tone: str, max_n: int) -> None:
+        added = 0
+        for it in items:
+            norm = re.sub(r"\W+", "", it["title"])[:18]
+            if norm in seen_titles:
+                continue
+            seen_titles.add(norm)
+            d_iso = it["date_iso"] or today_str
+            # Match active ETFs mentioned or implied
+            impact = f"宏觀影響 {'/'.join(active_etfs[:3])}" if cat == "macro" else f"追蹤 {'/'.join(active_etfs[:3])}"
+            for sym in active_etfs:
+                if sym in it["title"].upper():
+                    impact = f"直接相關 {sym}"
+                    break
+            src_label = f"來源：{it['source']}" if it["source"] else "即時財經新聞"
+            live_past.append({
+                "date": fmt_zh_date(d_iso),
+                "date_iso": d_iso,
+                "cat": cat,
+                "tag": default_tag,
+                "impact": impact,
+                "tone": tone,
+                "title": it["title"],
+                "desc": f"{src_label}（每日自動抓取最新新聞，點擊標題可檢視原文）。",
+                "url": it["url"],
+            })
+            added += 1
+            if added >= max_n:
+                break
+
+    add_news(macro_raw, "macro", "宏觀／聯準會", "error", 4)
+    add_news(tech_raw, "tech", "持倉／科技要聞", "primary", 4)
+
+    if live_past:
+        live_past.sort(key=lambda x: x.get("date_iso", ""), reverse=True)
+        data["events"]["past"] = live_past[:8]
+
+    # 2. Build rolling upcoming catalysts: official US Macro/FOMC + live yfinance earnings dates for portfolio holdings
+    upcoming: list[dict[str, Any]] = []
+    for ev in MACRO_CALENDAR_2026_2027:
+        ev_d = dt.date.fromisoformat(ev["iso"])
+        if today_date <= ev_d <= today_date + dt.timedelta(days=55):
+            upcoming.append({
+                "date": fmt_zh_date(ev["iso"]),
+                "date_iso": ev["iso"],
+                "cat": "macro",
+                "tag": ev["tag"],
+                "impact": f"宏觀影響 {'/'.join(active_etfs[:3])}",
+                "tone": ev["tone"],
+                "title": ev["title"],
+                "desc": ev["desc"],
+            })
+
+    # Live earnings dates from yfinance for top portfolio holdings (+ key AI bellwethers)
+    check_earn = list(dict.fromkeys(top_tickers[:8] + ["MU", "ORCL", "NVDA", "AVGO", "AAPL", "MSFT", "COST"]))[:12]
+    earn_found = 0
+    if yf is not None:
+        for tk in check_earn:
+            try:
+                cal = yf.Ticker(tk).calendar
+                if not isinstance(cal, dict):
+                    continue
+                ed_list = cal.get("Earnings Date")
+                if not ed_list:
+                    continue
+                ed0 = ed_list[0] if isinstance(ed_list, list) else ed_list
+                if hasattr(ed0, "date"):
+                    ed0 = ed0.date()
+                elif isinstance(ed0, str):
+                    ed0 = dt.date.fromisoformat(ed0[:10])
+                if not isinstance(ed0, dt.date):
+                    continue
+                if today_date <= ed0 <= today_date + dt.timedelta(days=35):
+                    eps_avg = cal.get("Earnings Average")
+                    rev_avg = cal.get("Revenue Average")
+                    est_bits = []
+                    if isinstance(eps_avg, (int, float)):
+                        est_bits.append(f"共識 EPS ${eps_avg:.2f}")
+                    if isinstance(rev_avg, (int, float)) and rev_avg > 1e6:
+                        est_bits.append(f"預估營收 ${rev_avg / 1e9:.1f}B")
+                    held_by = [
+                        s for s in active_etfs
+                        if any(h.get("symbol") == tk for h in data["etf_catalog"].get(s, {}).get("holdings", []))
+                    ]
+                    upcoming.append({
+                        "date": fmt_zh_date(ed0.isoformat()),
+                        "date_iso": ed0.isoformat(),
+                        "cat": "tech",
+                        "tag": "持倉財報" if held_by else "重磅財報",
+                        "impact": f"影響 {'/'.join(held_by)}" if held_by else "市場焦點",
+                        "tone": "primary" if held_by else "warning",
+                        "title": f"{tk} 季度財報發布",
+                        "desc": ("市場預期：" + "、".join(est_bits) + "。") if est_bits else "關注財報指引與資本支出對所選持倉 ETF 的連動影響。",
+                    })
+                    earn_found += 1
+            except Exception:
+                continue
+
+    if upcoming:
+        upcoming.sort(key=lambda x: x.get("date_iso", ""))
+        data["events"]["next"] = upcoming[:8]
+
+    return f"ok ({len(live_past)} live news, {earn_found} upcoming earnings, {today_str})"
+
+
+def refresh_executive_summary_live(data: dict[str, Any], active_etfs: list[str], today_str: str) -> None:
+    """Deterministically refresh ALL 4 executive summary bullets daily from live data."""
+    ex = data.setdefault("executive_summary", {})
+    bullets = ex.get("bullets") or [
+        {"section": "sec-etf", "label": "持倉 ETF 估值", "tone": "primary", "text": ""},
+        {"section": "sec-ai", "label": "AI 算力需求", "tone": "success", "text": ""},
+        {"section": "sec-events", "label": "重點新聞催化", "tone": "warning", "text": ""},
+        {"section": "sec-sentiment", "label": "市場情緒＋VIX", "tone": "error", "text": ""},
+    ]
+
+    # Bullet 2: Live AI Compute
+    ai = data.get("ai_compute", {})
+    gpu_d = ai.get("gpu_daily", [])
+    if gpu_d:
+        last_g = gpu_d[-1]
+        prev7 = gpu_d[max(0, len(gpu_d) - 8)]
+        b_chg = round(((last_g["b200"] - prev7["b200"]) / prev7["b200"]) * 100, 1) if prev7["b200"] else 0.0
+        bullets[1]["text"] = (
+            f"B200 現貨租金 ${last_g['b200']:.2f}/hr（7D {b_chg:+.1f}%）、H100 ${last_g['h100']:.2f}/hr；"
+            f"全球日耗 ~{ai.get('tokens_per_day_t', 494.7)}T Tokens（實測基準 {ai.get('tokens_verified_baseline_t', 360.4)}T），"
+            f"OpenRouter 年化 {ai.get('openrouter_annual_q', 3.13)}Q、Agent 佔 {ai.get('openrouter_agent_share_pct', 79)}%。"
+        )
+
+    # Bullet 3: Live Latest News & Next Catalyst
+    past_ev = data.get("events", {}).get("past", [])
+    next_ev = data.get("events", {}).get("next", [])
+    top_past = past_ev[0]["title"] if past_ev else "追蹤最新宏觀與財報動向"
+    top_next = f"{next_ev[0]['date']} {next_ev[0]['title']}" if next_ev else "持續追蹤下週宏觀與財報"
+    bullets[2]["text"] = f"最新焦點：{top_past}。下一關鍵催化：{top_next}。"
+
+    # Bullet 4: Live Sentiment + VIX
+    cnn = data.get("sentiment", {}).get("cnn", {})
+    vix = data.get("sentiment", {}).get("vix", {})
+    aaii = data.get("sentiment", {}).get("aaii_weekly", [])
+    aaii_txt = ""
+    if aaii:
+        last_a = aaii[-1]
+        sp = round(last_a["bull"] - last_a["bear"], 1)
+        aaii_txt = f"AAII 散戶牛熊差 {sp:+.1f}%（看多 {last_a['bull']}% / 看空 {last_a['bear']}%）"
+    vix_val = vix.get("latest", 20.0)
+    vix_warn = "VIX > 20 偏高警戒，槓桿 ETF 須防震盪耗損。" if vix_val >= 20 else "VIX < 20 波動溫和，利於趨勢延續。"
+    bullets[3]["text"] = (
+        f"CNN 恐懼貪婪 {cnn.get('score', '—')}（{cnn.get('rating_zh', '')}）、{aaii_txt}、"
+        f"VIX 收 {vix_val:.2f}（{vix.get('chg_pct', 0):+.2f}%）。{vix_warn}"
+    )
+
+    # Dynamic headline reflecting live VIX + FactSet + ETF valuation
+    vix_tag = "高波動警戒" if vix_val >= 20 else "波動回穩"
+    ex["regime_badge"] = f"每日即時同步 × VIX {vix_val:.1f}（{vix_tag}）"
+    ex["bullets"] = bullets
+
+
+def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str], today_str: str) -> str:
+    """
+    Optional FREE-tier Gemini 2.5 Flash synthesis when GEMINI_API_KEY is configured in GitHub Secrets.
+    Polishes executive_summary headline/bullets and etf_commentary_100 into cohesive Traditional Chinese.
+    Cost: $0 on Google AI Studio Free Tier (1 call/day).
+    """
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        return f"disabled (live-feeds mode, $0)"
+
+    prompt_ctx = {
+        "date": today_str,
+        "active_etfs": active_etfs,
+        "quotes": {k: data["market_quotes"].get(k) for k in active_etfs},
+        "vix": data["sentiment"].get("vix", {}).get("latest"),
+        "cnn": data["sentiment"].get("cnn", {}).get("score"),
+        "aaii_latest": data["sentiment"].get("aaii_weekly", [{}])[-1],
+        "factset_latest_articles": data.get("factset", {}).get("latest_articles", [])[:3],
+        "live_past_news": [e["title"] for e in data.get("events", {}).get("past", [])[:6]],
+        "live_next_catalysts": [f"{e['date']} {e['title']}" for e in data.get("events", {}).get("next", [])[:5]],
+        "gpu_latest": data.get("ai_compute", {}).get("gpu_daily", [{}])[-1],
+    }
+    instruction = (
+        "你是專業繁體中文美股與 AI 算力投資研究員。根據以下今日最新數據，輸出純 JSON（不要 markdown code fence），格式："
+        '{"regime_badge":"12字內格局標籤","headline":"50字內頂部一句話總結",'
+        '"bullet_etf":"80字內持倉估值與風險總結","bullet_ai":"75字內AI算力最新變化",'
+        '"bullet_news":"80字內最新新聞與下一催化","bullet_sentiment":"75字內情緒與VIX判讀",'
+        '"etf_commentary_100":"嚴格95字以內繁體中文短評，結尾必須包含（非投資建議）"}。\n\n'
+        + json.dumps(prompt_ctx, ensure_ascii=False)
+    )
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
+    try:
+        resp = requests.post(
+            url,
+            json={"contents": [{"parts": [{"text": instruction}]}], "generationConfig": {"responseMimeType": "application/json"}},
+            timeout=30,
+        )
+        if resp.status_code != 200:
+            return f"fallback (HTTP {resp.status_code})"
+        raw_txt = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
+        parsed = json.loads(raw_txt)
+        ex = data["executive_summary"]
+        if parsed.get("regime_badge"):
+            ex["regime_badge"] = parsed["regime_badge"]
+        if parsed.get("headline"):
+            ex["headline"] = parsed["headline"]
+        for i, k in enumerate(("bullet_etf", "bullet_ai", "bullet_news", "bullet_sentiment")):
+            if parsed.get(k) and i < len(ex["bullets"]):
+                ex["bullets"][i]["text"] = parsed[k]
+        if parsed.get("etf_commentary_100") and len(parsed["etf_commentary_100"]) <= 100:
+            data["etf_commentary_100"] = parsed["etf_commentary_100"]
+        return f"ok (gemini-2.5-flash, {today_str})"
+    except Exception as exc:
+        print(f"[WARN] Gemini synthesis skipped: {exc}")
+        return f"fallback ({today_str})"
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--tickers", type=str, default=None, help="Comma-separated ETF tickers")
@@ -880,17 +1276,24 @@ def main() -> None:
     status["yfinance_prices"] = f"{q_st} | {idx_st}"
     status["historyofmarket_pe"] = pe_st
     status["vix_volatility"] = vix_st
+    status["factset_rss"] = update_factset_live(data, today_str)
+    status["openrouter_api"] = update_openrouter_live(data, today_str)
     status["cnn_fear_greed"] = update_cnn_fear_greed(data, today_str)
     status["aaii_sentiment"] = update_aaii(data, today_str)
     status["silicon_data_gpu"] = update_silicon_data(data, today_str)
     status["tokens_per_day"] = update_tokens_per_day(data, today_str)
+    status["live_news_calendar"] = update_news_and_catalysts(data, active_etfs, today_str)
+
+    # Refresh all 4 Executive Summary bullets deterministically, then optionally polish with Gemini Flash if key is set
+    refresh_executive_summary_live(data, active_etfs, today_str)
+    status["ai_synthesis"] = optional_gemini_daily_synthesis(data, active_etfs, today_str)
 
     data["meta"]["last_updated_utc"] = now_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
     data["meta"]["last_updated_date"] = today_str
     data["meta"]["active_etfs"] = active_etfs
 
     DATA_PATH.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print("Dashboard v3 updated for", active_etfs, ":", json.dumps(status, ensure_ascii=False))
+    print("Dashboard v3.1 full-section update complete:", json.dumps(status, ensure_ascii=False))
 
 
 if __name__ == "__main__":

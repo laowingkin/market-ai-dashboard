@@ -361,6 +361,7 @@
             <div id="factset-cy27-card" class="p-3.5 rounded-lg border space-y-2" style="background:var(--card);border-color:var(--border);"></div>
           </div>
         </div>
+        <div id="factset-rss-feed" class="pt-3 border-t space-y-2" style="border-color:var(--card-border);"></div>
       </div>
 
       <!-- Contextual Deep Sector Insights (Filtered to Active ETFs) -->
@@ -459,17 +460,17 @@
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div class="subcard p-4 space-y-3">
-          <div class="flex items-center justify-between">
-            <h3 class="text-sm font-bold">過去一週已落地（12/03 – 12/09）</h3>
-            <span class="text-xs px-2 py-0.5 rounded-full" style="background:color-mix(in srgb, var(--error) 16%, transparent);color:var(--error);">聯準會轉鷹 × 晶片反彈</span>
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-sm font-bold">近 7 日即時市場與持倉焦點</h3>
+            <span class="text-xs px-2 py-0.5 rounded-full" style="background:color-mix(in srgb, var(--success) 16%, transparent);color:var(--success);">每日自動抓取</span>
           </div>
           <div id="past-events-list" class="space-y-2.5"></div>
         </div>
 
         <div class="subcard p-4 space-y-3">
-          <div class="flex items-center justify-between">
-            <h3 class="text-sm font-bold">未來一週關鍵催化（12/10 – 12/23＋FOMC）</h3>
-            <span class="text-xs px-2 py-0.5 rounded-full" style="background:color-mix(in srgb, var(--primary) 16%, transparent);color:var(--primary);">CPI ＋ ORCL ＋ MU</span>
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-sm font-bold">未來關鍵宏觀與持倉財報催化</h3>
+            <span class="text-xs px-2 py-0.5 rounded-full" style="background:color-mix(in srgb, var(--primary) 16%, transparent);color:var(--primary);">自動滾動更新</span>
           </div>
           <div id="next-events-list" class="space-y-2.5"></div>
         </div>
@@ -1294,6 +1295,26 @@ function renderFactSetChart() {
     </div>
     <p class="m-0 text-[11.5px] leading-relaxed" style="color:var(--muted-foreground);">${cy27.note || ""}</p>`;
 
+  const rssEl = document.getElementById("factset-rss-feed");
+  const arts = fs.latest_articles || [];
+  if (rssEl) {
+    if (arts.length) {
+      rssEl.style.display = "";
+      rssEl.innerHTML = `<div class="flex items-center justify-between text-xs">
+        <span class="font-bold">📰 FactSet 最新週報動態（每日自動追蹤官方 RSS）</span>
+        <span class="text-[11px]" style="color:var(--muted-foreground);">點擊標題可直讀原文</span>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-2 text-xs">
+        ${arts.slice(0, 3).map(a => `<a href="${a.url}" target="_blank" rel="noopener noreferrer" class="p-2.5 rounded-lg border no-underline block hover:border-blue-500 transition" style="background:var(--card);border-color:var(--card-border);color:var(--foreground);">
+          <div class="text-[10.5px] tabular-nums mb-0.5" style="color:var(--primary);">${a.date} ↗</div>
+          <div class="font-semibold leading-snug line-clamp-2">${a.title}</div>
+        </a>`).join("")}
+      </div>`;
+    } else {
+      rssEl.style.display = "none";
+    }
+  }
+
   const container = document.getElementById("chart-factset-main");
   const subTitle = document.getElementById("factset-chart-subtitle");
 
@@ -1596,6 +1617,9 @@ function renderEvents() {
       const impactBadge = impactText
         ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold" style="background:color-mix(in srgb,var(--foreground) 10%,transparent);color:var(--foreground);">${impactText}</span>`
         : "";
+      const titleHtml = ev.url
+        ? `<a href="${ev.url}" target="_blank" rel="noopener noreferrer" class="hover:underline no-underline" style="color:var(--foreground);">${ev.title} <span style="color:var(--primary);font-size:11px;">↗</span></a>`
+        : ev.title;
       return `<div class="p-3 rounded-lg border-l-4" style="background:var(--card);border-left-color:${c};">
         <div class="flex items-center justify-between gap-2 flex-wrap mb-1">
           <div class="flex items-center gap-1.5">
@@ -1604,7 +1628,7 @@ function renderEvents() {
           </div>
           ${impactBadge}
         </div>
-        <div class="text-xs sm:text-sm font-bold leading-snug mb-1">${ev.title}</div>
+        <div class="text-xs sm:text-sm font-bold leading-snug mb-1">${titleHtml}</div>
         <p class="text-xs m-0 leading-relaxed" style="color:var(--muted-foreground);">${ev.desc}</p>
       </div>`;
     }).join("") || `<div class="text-xs p-3" style="color:var(--muted-foreground);">此篩選條件下無項目</div>`;
