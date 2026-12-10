@@ -1671,18 +1671,27 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
         "你是頂尖買方機構的繁體中文美股、ETF 投資組合與 AI 算力研究員。"
         "請嚴格輸出合法純 JSON（不可有 markdown 標記或額外說明），所有文字必須使用精煉、具數據支撐的繁體中文。"
         "JSON 字串內容內切勿使用英文雙引號 \"（改用繁體引號「」），不可有尾隨逗號。"
+        "【30 秒大總結標記規則】在 headline 與 5 個 bullet_* 欄位中，請務必站在持有 active_etfs（長線投資視角）的立場判斷利好或利空："
+        "凡對持倉 ETF 屬「利好／長線正面」（例如：較低 P/E 或低於歷史均值、盈利預估上修、AI 算力需求強勁或推理成本大降、Beta 落於 95–105% 安全帶、市場恐懼浮現長線買點）的關鍵詞句，請用 [+文字+] 包起來（前端會以粗體綠色標示）；"
+        "凡對持倉 ETF 屬「利空／風險警戒」（例如：高 P/E 溢價、盈利下修、高利率鷹派、VIX 偏高加劇 2× 槓桿耗損、Beta 超標偏離、極度貪婪過熱）的關鍵詞句，請用 [-文字-] 包起來（前端會以粗體紅色標示）。"
+        "每個 bullet_* 結尾必須用一句明確「結論：」點明對持倉 ETF 偏多或偏空！"
         "新聞分析絕對禁止只複述標題：必須從 rich_news 與 zh_news 中提煉實質數字（如業績營收/EPS 增速、指引上調或下調、聯儲局加息/減息決定與官員立場、CPI/非農預期與讀數），並逐一明確標註對 active_etfs 當中哪些 ETF 屬「利好(bullish)」或「利空(bearish)」及原因。"
     )
     user_msg = (
         "請根據以下今日最新實盤數據、CNBC/Yahoo 詳細新聞摘要、FactSet 動態與未來日程，輸出以下 JSON 結構：\n"
         "{\n"
         '  "regime_badge": "14字內市場格局標籤",\n'
-        '  "headline": "55字內頂部一句話大總結（涵蓋大盤趨勢與 Beta 組合定位）",\n'
-        '  "bullet_beta": "95字內總結目前實盤組合 Beta（P3Y vs Target Beta）、達成率是否在 95-105% 安全帶、% vs ATH 水位、有效槓桿與持倉結構觀察（切勿提及具體美金金額）",\n'
-        '  "bullet_etf": "95字內總結 active_etfs 估值定位、前十大底層持股與板塊風險",\n'
-        '  "bullet_ai": "85字內總結 AI 算力、GPU 租金與 Token 趨勢",\n'
-        '  "bullet_news": "95字內總結近一週最具數字亮點的宏觀/業績事件、對持倉利好/利空，及未來一週關鍵催化",\n'
-        '  "bullet_sentiment": "85字內總結 CNN、AAII（對比歷史均值）與 VIX 讀數及對持倉波動的意義（不要解釋指標定義）",\n'
+        '  "headline": "60字內頂部一句話大總結（用 [+利好+] 與 [-利空-] 標出對持倉 ETF 的核心正負面）",\n'
+        '  "beta_tone": "good 或 bad 或 mixed（對持倉風險控管而言）",\n'
+        '  "bullet_beta": "100字內總結實盤 Beta（P3Y vs Target）、安全帶達成率、% vs ATH 與有效槓桿（切勿提美金金額），用 [+利好+] / [-風險-] 標記並以「結論：」收尾",\n'
+        '  "etf_tone": "good 或 bad 或 mixed（對 active_etfs 長線估值與盈利而言，較低 P/E 屬利好）",\n'
+        '  "bullet_etf": "100字內總結 active_etfs 估值 vs 歷史均值、FactSet 盈利修正與前十大集中度，用 [+利好+] / [-利空-] 標記並以「結論：」收尾",\n'
+        '  "ai_tone": "good 或 bad 或 mixed（對科技/半導體持倉而言）",\n'
+        '  "bullet_ai": "95字內總結 AI 算力、GPU 租金、模型效能排行與推理成本趨勢對科技/半導體 ETF 的意義，用 [+利好+] / [-利空-] 標記並以「結論：」收尾",\n'
+        '  "news_tone": "good 或 bad 或 mixed（對 active_etfs 而言）",\n'
+        '  "bullet_news": "100字內總結近一週最具數字亮點的宏觀/業績事件及未來一週催化對持倉的影響，用 [+利好+] / [-利空-] 標記並以「結論：」收尾",\n'
+        '  "sentiment_tone": "good 或 bad 或 mixed（長線視角：極度恐懼偏向逆向機會、高 VIX 放大 2× 槓桿風險、極度貪婪屬過熱風險）",\n'
+        '  "bullet_sentiment": "95字內總結 CNN、AAII（對比均值）與 VIX 讀數對持倉波動的意義（不要解釋指標定義），用 [+利好+] / [-風險-] 標記並以「結論：」收尾",\n'
         '  "etf_commentary_100": "嚴格 95 字以內的極簡點評，涵蓋目前 active_etfs 估值與波動風險，結尾必須包含（非投資建議）",\n'
         '  "factset_ai_summary": "115字內繁體中文總結 FactSet 最新週報與盈利預估上修/下修趨勢",\n'
         '  "openrouter_ai_insight": "嚴格 70 字內精煉點評：總結當前效能榜首格局（如 Anthropic/Google/OpenAI）與推理成本持續下降對 AI 應用放量及算力股的投資含義（不要長篇討論開源 vs 閉源）",\n'
@@ -1953,9 +1962,16 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
             ex["headline"] = parsed["headline"]
         if parsed.get("bullet_beta"):
             ex["beta_summary"] = parsed["bullet_beta"]
+        if parsed.get("beta_tone") in ("good", "bad", "mixed"):
+            ex["beta_tone"] = parsed["beta_tone"]
+        tone_keys = ("etf_tone", "ai_tone", "news_tone", "sentiment_tone")
         for i, k in enumerate(("bullet_etf", "bullet_ai", "bullet_news", "bullet_sentiment")):
-            if parsed.get(k) and i < len(ex["bullets"]):
-                ex["bullets"][i]["text"] = parsed[k]
+            if i < len(ex["bullets"]):
+                if parsed.get(k):
+                    ex["bullets"][i]["text"] = parsed[k]
+                tk = parsed.get(tone_keys[i])
+                if tk in ("good", "bad", "mixed"):
+                    ex["bullets"][i]["tone"] = tk
 
         if parsed.get("etf_commentary_100"):
             c100 = parsed["etf_commentary_100"].strip()

@@ -5,6 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow" />
   <title>Beta 投資駕駛艙</title>
+  <script>
+    (function(){
+      try {
+        var t = localStorage.getItem("mkt_dash_theme");
+        if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     :root, [data-theme="dark"] {
@@ -273,7 +281,13 @@
           <span id="exec-regime-badge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold" style="background:color-mix(in srgb, var(--warning) 18%, transparent);color:var(--warning);"></span>
           <span id="exec-asof" class="text-xs tabular-nums" style="color:var(--muted-foreground);"></span>
         </div>
-        <button id="toggle-exec-btn" class="pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer">收合總結</button>
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-[11px] flex items-center gap-2" style="color:var(--muted-foreground);">
+            <span><strong style="color:var(--success);">● 綠色</strong> 利好持倉</span>
+            <span><strong style="color:var(--error);">● 紅色</strong> 利空／風險</span>
+          </span>
+          <button id="toggle-exec-btn" class="pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer">收合總結</button>
+        </div>
       </div>
       <p id="exec-headline" class="text-sm sm:text-base font-bold leading-snug mb-3.5"></p>
       <div id="exec-bullets" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
@@ -1029,7 +1043,7 @@ function renderBetaPortfolioBody() {
   const tgtBeta = ps.target_beta || 0;
   const ratio = tgtBeta > 0 ? Math.round((curBeta / tgtBeta) * 100) : (ps.beta_ratio_pct || 100);
   const inBand = ratio >= 95 && ratio <= 105;
-  const ratioCol = inBand ? "var(--success)" : (ratio > 105 ? "var(--error)" : "var(--warning)");
+  const ratioCol = inBand ? "var(--success)" : ((ratio > 105 || ratio < 90) ? "var(--error)" : "var(--warning)");
   const ratioStatus = inBand ? "✅ 安全帶內" : (ratio > 105 ? "⚠️ 偏高・宜降槓桿" : "📌 偏低・可增 Beta");
   const meterPos = Math.max(4, Math.min(96, ((ratio - 80) / 40) * 100));
 
@@ -1185,6 +1199,18 @@ function renderTopPortfolioBar() {
   }
 }
 
+function formatImpactText(raw) {
+  if (!raw) return "";
+  const esc = String(raw)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+  return esc
+    .replace(/\[\+([^\]]+?)\+\]/g, '<strong style="color:var(--success);font-weight:700;">$1</strong>')
+    .replace(/\[-([^\]]+?)-\]/g, '<strong style="color:var(--error);font-weight:700;">$1</strong>')
+    .replace(/(結論：)/g, '<strong style="color:var(--foreground);font-weight:700;">$1</strong>');
+}
+
 function renderExecutiveSummary() {
   const ex = DATA.executive_summary;
   if (!ex) return;
@@ -1194,18 +1220,21 @@ function renderExecutiveSummary() {
 
   document.getElementById("exec-regime-badge").textContent = ex.regime_badge;
   document.getElementById("exec-asof").textContent = `${DATA.meta.last_updated_date}｜Beta 試算表持倉：${ACTIVE_ETFS.join(" / ")}`;
-  document.getElementById("exec-headline").textContent = ex.headline;
+  document.getElementById("exec-headline").innerHTML = formatImpactText(ex.headline);
 
   // Build dedicated Beta Portfolio summary bullet (DeepSeek AI summary with deterministic fallback, never exposing raw $ amounts)
   const hasPs = ps && Array.isArray(ps.holdings) && ps.holdings.length > 0;
   let betaSummaryText = ex.beta_summary || "";
+  let betaTone = ex.beta_tone || "good";
   if (!betaSummaryText && hasPs) {
     const curB = ps.live_beta_p3y || ps.current_beta_p3y || 0;
     const tgtB = ps.target_beta || 0;
     const ratio = tgtB > 0 ? Math.round((curB / tgtB) * 100) : (ps.beta_ratio_pct || 100);
-    const bandNote = (ratio >= 95 && ratio <= 105) ? "精準落於 95–105% 安全帶內" : (ratio > 105 ? "高於 105% 上限，宜留意降槓桿" : "低於 95% 下限，具備增配空間");
+    const inBand = ratio >= 95 && ratio <= 105;
+    betaTone = inBand ? "good" : (ratio > 105 || ratio < 90 ? "bad" : "mixed");
+    const bandNote = inBand ? "[+精準落於 95–105% 安全帶內+]" : (ratio > 105 ? "[-高於 105% 上限，宜留意降槓桿-]" : "[-低於 95% 下限，具備增配空間-]");
     const mixStr = ps.holdings.map(h => `${h.ticker} ${(h.live_weight_pct || h.weight_pct || 0).toFixed(1)}%`).join(" · ");
-    betaSummaryText = `目前組合 Beta ${curB.toFixed(2)} vs 目標 ${tgtB.toFixed(2)}（達成率 ${ratio}%，${bandNote}）；水位 ${ps.pct_vs_ath || "—"}% ATH（勝率 ${ps.win_rate_pct || "—"}%）、有效名目槓桿 ${(ps.effective_leverage || 1).toFixed(2)}×。實盤比例：${mixStr}。`;
+    betaSummaryText = `目前組合 Beta ${curB.toFixed(2)} vs 目標 ${tgtB.toFixed(2)}（達成率 ${ratio}%，${bandNote}）；水位 ${ps.pct_vs_ath || "—"}% ATH、有效槓桿 ${(ps.effective_leverage || 1).toFixed(2)}×。實盤比例：${mixStr}。結論：${inBand ? "[+槓桿控管穩健，利好長線紀律執行+]" : "[-槓桿偏離目標，需留意再平衡-]"}`;
   }
 
   const baseBullets = ex.bullets.map((b, idx) => {
@@ -1223,29 +1252,33 @@ function renderExecutiveSummary() {
   });
 
   const bullets = betaSummaryText
-    ? [{ section: "sec-portfolio-bar", label: "🎯 Beta 實盤組合與槓桿控管", tone: "beta", fullWidth: true, text: betaSummaryText }, ...baseBullets]
+    ? [{ section: "sec-portfolio-bar", label: "🎯 Beta 實盤組合與槓桿控管", tone: betaTone, fullWidth: true, text: betaSummaryText }, ...baseBullets]
     : baseBullets;
 
-  const toneMap = {
-    beta: "var(--primary)",
-    primary: "var(--chart-1)",
-    success: "var(--chart-2)",
-    warning: "var(--chart-3)",
-    error: "var(--chart-5)"
+  const verdictMeta = {
+    good: { col: "var(--success)", pill: "利好持倉" },
+    success: { col: "var(--success)", pill: "利好持倉" },
+    bad: { col: "var(--error)", pill: "利空警戒" },
+    error: { col: "var(--error)", pill: "利空警戒" },
+    mixed: { col: "var(--warning)", pill: "多空交織" },
+    warning: { col: "var(--warning)", pill: "多空交織" },
+    primary: { col: "var(--warning)", pill: "多空交織" }
   };
+
   document.getElementById("exec-bullets").innerHTML = bullets.map(b => {
-    const col = toneMap[b.tone] || "var(--primary)";
+    const vm = verdictMeta[b.tone] || verdictMeta.mixed;
     const spanCls = b.fullWidth ? "md:col-span-2" : "";
-    const extraStyle = b.fullWidth ? `border-color:color-mix(in srgb,var(--primary) 45%,var(--border));background:color-mix(in srgb,var(--primary) 6%,var(--card));` : "";
-    return `<button type="button" data-jump="${b.section}" class="exec-jump ${spanCls} text-left subcard p-3 transition hover:border-blue-500 cursor-pointer" style="${extraStyle}">
-      <div class="flex items-center justify-between gap-2 mb-1">
+    const borderStyle = `border-left:3px solid ${vm.col};${b.fullWidth ? `border-color:color-mix(in srgb,${vm.col} 45%,var(--border));border-left-color:${vm.col};background:color-mix(in srgb,${vm.col} 5%,var(--card));` : ""}`;
+    return `<button type="button" data-jump="${b.section}" class="exec-jump ${spanCls} text-left subcard p-3 transition hover:border-blue-500 cursor-pointer" style="${borderStyle}">
+      <div class="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
         <span class="text-xs font-bold flex items-center gap-1.5">
-          <span class="w-2 h-2 rounded-full" style="background:${col};"></span>
+          <span class="w-2 h-2 rounded-full" style="background:${vm.col};"></span>
           <span>${b.label}</span>
+          <span class="px-1.5 py-0.5 rounded text-[10px] font-bold" style="background:color-mix(in srgb,${vm.col} 18%,transparent);color:${vm.col};">${vm.pill}</span>
         </span>
         <span class="text-[11px]" style="color:var(--muted-foreground);">跳轉區塊 →</span>
       </div>
-      <p class="text-xs leading-relaxed m-0" style="color:var(--muted-foreground);">${b.text}</p>
+      <p class="text-xs leading-relaxed m-0" style="color:var(--muted-foreground);">${formatImpactText(b.text)}</p>
     </button>`;
   }).join("");
 
@@ -1433,7 +1466,8 @@ function renderEtfPeChart() {
         const v = r[m.series_key];
         if (typeof v !== "number") return "";
         const diff = m.mean_10y ? (((v - m.mean_10y) / m.mean_10y) * 100).toFixed(0) : null;
-        const diffTxt = diff !== null ? ` <span style="color:${Number(diff) <= 0 ? "var(--success)" : "var(--warning)"};">(${Number(diff) > 0 ? "+" : ""}${diff}% vs均值)</span>` : "";
+        const diffCol = diff === null ? "var(--muted-foreground)" : (Number(diff) <= 0 ? "var(--success)" : (Number(diff) >= 8 ? "var(--error)" : "var(--warning)"));
+        const diffTxt = diff !== null ? ` <span style="color:${diffCol};font-weight:600;">(${Number(diff) > 0 ? "+" : ""}${diff}% vs均值)</span>` : "";
         return `<div class="flex items-center justify-between gap-3"><span style="color:${m.color};font-weight:700;">● ${sym}</span><span class="tabular-nums"><strong>${v.toFixed(1)}×</strong>${diffTxt}</span></div>`;
       }).join("");
       const eraHtml = r.era ? `<div class="text-[11px] mt-1 pt-1 border-t" style="border-color:var(--border);color:var(--muted-foreground);">${r.era}</div>` : "";
@@ -1462,11 +1496,17 @@ function renderEtfCards() {
     const pe = quote.ntm_pe;
     const mean = m.mean_10y;
     let vsMeanHtml = `<span style="color:var(--muted-foreground);">—</span>`;
+    let peCol = m.color;
     if (pe && mean) {
-      const pct = (((pe - mean) / mean) * 100).toFixed(1);
-      vsMeanHtml = `<span style="color:${Number(pct) <= 0 ? "var(--success)" : "var(--warning)"};">${Number(pct) > 0 ? "+" : ""}${pct}% vs 均值 ${mean}×</span>`;
+      const pctNum = ((pe - mean) / mean) * 100;
+      const pct = pctNum.toFixed(1);
+      const vCol = pctNum <= 0 ? "var(--success)" : (pctNum >= 8 ? "var(--error)" : "var(--warning)");
+      peCol = vCol;
+      vsMeanHtml = `<span style="color:${vCol};font-weight:600;">${pctNum > 0 ? "+" : ""}${pct}% vs 均值 ${mean}×</span>`;
     }
-    const dd = quote.from_52w_high_pct !== undefined ? `${quote.from_52w_high_pct.toFixed(1)}%` : "—";
+    const ddNum = quote.from_52w_high_pct;
+    const ddCol = ddNum === undefined ? "var(--foreground)" : (ddNum <= -15 ? "var(--error)" : (ddNum <= -5 ? "var(--warning)" : "var(--success)"));
+    const dd = ddNum !== undefined ? `${ddNum.toFixed(1)}%` : "—";
     const vol = quote.vol_60d !== undefined ? ` · 60D波 ${quote.vol_60d}%` : "";
     const holdingsList = (m.holdings || []).slice(0, 6).map(h => `${h.symbol} ${h.weight_pct.toFixed(1)}%`).join(" · ") || m.top_holdings;
 
@@ -1488,11 +1528,11 @@ function renderEtfCards() {
       <div class="flex items-baseline justify-between pt-1.5 border-t" style="border-color:var(--card-border);">
         <div>
           <div class="text-[11px]" style="color:var(--muted-foreground);">NTM P/E</div>
-          <div class="text-lg font-extrabold" style="color:${m.color};">${pe ? pe.toFixed(1) + "×" : "待抓取"}</div>
+          <div class="text-lg font-extrabold" style="color:${peCol};">${pe ? pe.toFixed(1) + "×" : "待抓取"}</div>
         </div>
         <div class="text-right text-[11px]">
           <div>${vsMeanHtml}</div>
-          <div style="color:var(--muted-foreground);">52W 回撤 <strong style="color:var(--foreground);">${dd}</strong>${vol}</div>
+          <div style="color:var(--muted-foreground);">52W 回撤 <strong style="color:${ddCol};">${dd}</strong>${vol}</div>
         </div>
       </div>
 
@@ -1587,7 +1627,7 @@ function renderDynamicOverlapAndSectors() {
   const semiList = DATA.sector_research?.semi_pe_dispersion || [];
   semiWrap.style.display = semiList.length ? "" : "none";
   document.getElementById("semi-dispersion-mini").innerHTML = semiList.map(item => {
-    const c = item.pe <= 15 ? "var(--success)" : (item.pe <= 25 ? "var(--primary)" : "var(--warning)");
+    const c = item.pe <= 18 ? "var(--success)" : (item.pe <= 28 ? "var(--warning)" : "var(--error)");
     return `<div class="p-1.5 rounded border flex items-center justify-between" style="background:var(--card);border-color:var(--card-border);">
       <span><strong>${item.ticker}</strong> <span style="color:var(--muted-foreground);">${item.name.split(" ")[0]}</span></span>
       <strong style="color:${c};">${item.pe.toFixed(1)}×</strong>
@@ -2211,7 +2251,7 @@ function filterByRangeDays(rows, rangeKey, dateField = "d") {
 function renderVix() {
   const vix = DATA.sentiment?.vix;
   if (!vix) return;
-  const col = vix.latest >= 30 ? "var(--error)" : (vix.latest >= 20 ? "var(--warning)" : "var(--success)");
+  const col = vix.latest >= 25 ? "var(--error)" : (vix.latest >= 20 ? "var(--warning)" : "var(--success)");
   document.getElementById("vix-latest-val").textContent = vix.latest.toFixed(2);
   document.getElementById("vix-latest-val").style.color = col;
 
@@ -2389,7 +2429,7 @@ function renderSentiment() {
   const cnn = DATA.sentiment.cnn;
   if (cnn) {
     const score = cnn.score;
-    const col = score < 25 ? "var(--error)" : (score < 45 ? "var(--warning)" : (score < 56 ? "var(--muted-foreground)" : "var(--success)"));
+    const col = score <= 35 ? "var(--success)" : (score >= 75 ? "var(--error)" : (score >= 56 ? "var(--warning)" : "var(--muted-foreground)"));
     const badge = document.getElementById("cnn-rating-badge");
     badge.textContent = `${cnn.rating_zh} (${cnn.rating})`;
     badge.style.background = `color-mix(in srgb, ${col} 18%, transparent)`;
@@ -2404,10 +2444,10 @@ function renderSentiment() {
     document.getElementById("cnn-gauge").innerHTML = `<svg viewBox="0 0 260 142" class="w-full h-auto">
       <defs>
         <linearGradient id="fgGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stop-color="#ef4444" />
-          <stop offset="35%" stop-color="#f59e0b" />
-          <stop offset="55%" stop-color="#94a3b8" />
-          <stop offset="100%" stop-color="#22c55e" />
+          <stop offset="0%" stop-color="#22c55e" />
+          <stop offset="45%" stop-color="#94a3b8" />
+          <stop offset="72%" stop-color="#f59e0b" />
+          <stop offset="100%" stop-color="#ef4444" />
         </linearGradient>
       </defs>
       <path d="M 44 122 A 86 86 0 0 1 216 122" fill="none" stroke="var(--border)" stroke-width="16" stroke-linecap="round" />
@@ -2415,9 +2455,9 @@ function renderSentiment() {
       <line x1="${cx}" y1="${cy}" x2="${nx.toFixed(1)}" y2="${ny.toFixed(1)}" stroke="var(--foreground)" stroke-width="3" stroke-linecap="round" />
       <circle cx="${cx}" cy="${cy}" r="5.5" fill="var(--foreground)" />
       <text x="${cx}" y="102" text-anchor="middle" fill="${col}" font-size="30" font-weight="800" class="tabular-nums">${score}</text>
-      <text x="42" y="138" text-anchor="middle" fill="var(--muted-foreground)" font-size="10">0 極恐</text>
-      <text x="${cx}" y="138" text-anchor="middle" fill="var(--muted-foreground)" font-size="10">50 中性</text>
-      <text x="218" y="138" text-anchor="middle" fill="var(--muted-foreground)" font-size="10">100 極貪</text>
+      <text x="42" y="138" text-anchor="middle" fill="var(--success)" font-size="9.5">0 極恐(機會)</text>
+      <text x="${cx}" y="138" text-anchor="middle" fill="var(--muted-foreground)" font-size="9.5">50 中性</text>
+      <text x="218" y="138" text-anchor="middle" fill="var(--error)" font-size="9.5">100 極貪(警戒)</text>
     </svg>`;
 
     const cmp = [
@@ -2430,7 +2470,7 @@ function renderSentiment() {
       const diff = score - item.v;
       return `<div class="p-2 rounded-lg border flex items-center justify-between" style="background:var(--card);border-color:var(--card-border);">
         <span style="color:var(--muted-foreground);">${item.k}</span>
-        <span><strong>${item.v}</strong> <span class="text-[11px]" style="color:${diff >= 0 ? "var(--success)" : "var(--error)"};">(${diff >= 0 ? "+" : ""}${diff})</span></span>
+        <span><strong>${item.v}</strong> <span class="text-[11px]" style="color:${diff <= 0 ? "var(--success)" : "var(--error)"};">(${diff >= 0 ? "+" : ""}${diff})</span></span>
       </div>`;
     }).join("");
 
@@ -2447,9 +2487,9 @@ function renderSentiment() {
 
       let svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto select-none">`;
       [
-        { v: 75, c: "var(--success)", lbl: "75 貪" },
+        { v: 75, c: "var(--error)", lbl: "75 貪" },
         { v: 50, c: "var(--border)", lbl: "50 中" },
-        { v: 25, c: "var(--error)", lbl: "25 恐" }
+        { v: 25, c: "var(--success)", lbl: "25 恐" }
       ].forEach(rf => {
         const y = yp(rf.v);
         svg += `<line x1="${p.l}" y1="${y.toFixed(1)}" x2="${W - p.r}" y2="${y.toFixed(1)}" stroke="${rf.c}" stroke-opacity="0.55" stroke-dasharray="3,3" />`;
@@ -2918,11 +2958,19 @@ document.getElementById("clear-token-btn").addEventListener("click", () => {
   showToast("已清除本機 Token");
 });
 
+function syncThemeButtonLabel() {
+  const cur = document.documentElement.getAttribute("data-theme") || "dark";
+  const btn = document.getElementById("theme-toggle");
+  if (btn) btn.textContent = cur === "dark" ? "☀️ 淺色" : "🌙 深色";
+}
+syncThemeButtonLabel();
+
 document.getElementById("theme-toggle").addEventListener("click", () => {
   const html = document.documentElement;
   const next = html.getAttribute("data-theme") === "dark" ? "light" : "dark";
   html.setAttribute("data-theme", next);
-  document.getElementById("theme-toggle").textContent = next === "dark" ? "☀️ 淺色" : "🌙 深色";
+  try { localStorage.setItem("mkt_dash_theme", next); } catch (e) {}
+  syncThemeButtonLabel();
   if (DATA) renderAll();
 });
 
