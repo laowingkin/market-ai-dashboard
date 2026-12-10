@@ -504,17 +504,18 @@ def update_indices_and_vix(data: dict[str, Any], today_str: str) -> tuple[str, s
     for key, sym in (("SPX", "^GSPC"), ("IXIC", "^IXIC"), ("SOX", "^SOX"), ("VIX", "^VIX")):
         try:
             t = yf.Ticker(sym)
-            hist = t.history(period="5d")
+            hist = t.history(period="5y" if key == "VIX" else "5d")
             if hist is not None and len(hist) >= 1:
-                close = float(hist["Close"].iloc[-1])
-                prev = float(hist["Close"].iloc[-2]) if len(hist) >= 2 else close
+                closes = hist["Close"].dropna()
+                close = float(closes.iloc[-1])
+                prev = float(closes.iloc[-2]) if len(closes) >= 2 else close
                 chg = round(((close - prev) / prev) * 100, 2) if prev else 0.0
                 q = data["market_quotes"].setdefault(key, {})
                 q["price"] = round(close, 2)
                 q["chg_pct"] = chg
                 ok_idx += 1
                 if key == "VIX":
-                    last_idx = hist.index[-1]
+                    last_idx = closes.index[-1]
                     vix_date = last_idx.strftime("%Y-%m-%d") if hasattr(last_idx, "strftime") else today_str
                     vix_obj = data["sentiment"].setdefault("vix", {})
                     vix_obj["latest"] = round(close, 2)
@@ -526,13 +527,39 @@ def update_indices_and_vix(data: dict[str, Any], today_str: str) -> tuple[str, s
                     if "High" in hist and "Low" in hist:
                         vix_obj["intraday_high"] = round(float(hist["High"].iloc[-1]), 2)
                         vix_obj["intraday_low"] = round(float(hist["Low"].iloc[-1]), 2)
-                    vix_hist = vix_obj.setdefault("history", [])
-                    if vix_hist and vix_hist[-1]["d"] == vix_date:
-                        vix_hist[-1]["v"] = round(close, 2)
-                    elif not vix_hist or vix_date > vix_hist[-1]["d"]:
-                        vix_hist.append({"d": vix_date, "v": round(close, 2)})
-                    vix_obj["history"] = vix_hist[-120:]
-                    vix_status = f"ok ({round(close, 2)}, {vix_date})"
+
+                    # Build compact 5Y series: weekly points older than 180d + daily points for last 180d
+                    cutoff_daily = (dt.date.fromisoformat(vix_date) - dt.timedelta(days=180)).isoformat()
+                    compact_hist: list[dict[str, Any]] = []
+                    weekly_bucket: dict[str, dict[str, Any]] = {}
+                    for ts, val in closes.items():
+                        d_s = ts.strftime("%Y-%m-%d")
+                        v_f = round(float(val), 2)
+                        if d_s < cutoff_daily:
+                            iso_y, iso_w, _ = dt.date.fromisoformat(d_s).isocalendar()
+                            weekly_bucket[f"{iso_y}-W{iso_w:02d}"] = {"d": d_s, "v": v_f}
+                        else:
+                            compact_hist.append({"d": d_s, "v": v_f})
+                    full_hist = sorted(weekly_bucket.values(), key=lambda x: x["d"]) + compact_hist
+                    if full_hist:
+                        vix_obj["history"] = full_hist
+
+                    # Recompute live 52W, YTD, 1Y ago, 5Y ago stats from 5Y series
+                    last_252 = closes.tail(252)
+                    if len(last_252) >= 20:
+                        low_idx = last_252.idxmin()
+                        vix_obj["low_52w"] = round(float(last_252.min()), 2)
+                        vix_obj["low_52w_date"] = low_idx.strftime("%Y-%m-%d")
+                        vix_obj["high_52w"] = round(float(last_252.max()), 2)
+                        if "High" in hist:
+                            vix_obj["high_52w_intraday"] = round(float(hist["High"].tail(252).max()), 2)
+                        vix_obj["one_year_ago"] = round(float(last_252.iloc[0]), 2)
+                    ytd_slice = closes[closes.index.strftime("%Y") == vix_date[:4]]
+                    if len(ytd_slice) >= 5:
+                        vix_obj["avg_2026"] = round(float(ytd_slice.mean()), 2)
+                    if len(closes) >= 250:
+                        vix_obj["five_years_ago"] = round(float(closes.iloc[0]), 2)
+                    vix_status = f"ok ({round(close, 2)}, {len(full_hist)} pts 5Y, {vix_date})"
         except Exception as exc:
             print(f"[WARN] index {sym}: {exc}")
     return f"ok ({ok_idx}/4 indices)", vix_status
@@ -741,11 +768,14 @@ def recompute_portfolio_analysis(
                 entry["effective_weight"] += float(h["weight_pct"])
                 entry["held_count"] += 1
 
-    overlaps = [v for v in stock_map.values() if len(v["etfs"]) >= 2]
+    all_stocks = list(stock_map.values())
+    all_stocks.sort(key=lambda x: (x["sum_weight"], x["effective_weight"]), reverse=True)
+    for st in all_stocks:
+        st["sum_weight"] = round(st["sum_weight"], 2 if use_real_weights else 1)
+        st["effective_weight"] = round(st["effective_weight"], 2)
+
+    overlaps = [v for v in all_stocks if len(v["etfs"]) >= 2]
     overlaps.sort(key=lambda x: (x["effective_weight"] if use_real_weights else x["held_count"], x["sum_weight"]), reverse=True)
-    for ov in overlaps:
-        ov["sum_weight"] = round(ov["sum_weight"], 2 if use_real_weights else 1)
-        ov["effective_weight"] = round(ov["effective_weight"], 2)
 
     # 2. Aggregate sector exposure (real market-value weighted when Beta sheet is connected!)
     held_etfs = active_etfs if use_real_weights else ([s for s in active_etfs if s != benchmark] or active_etfs)
@@ -787,6 +817,7 @@ def recompute_portfolio_analysis(
         "active_etfs": active_etfs,
         "benchmark": benchmark,
         "is_real_weighted": use_real_weights,
+        "top10_holdings": all_stocks[:10],
         "overlap_stocks": overlaps[:12],
         "aggregate_sectors": agg_sectors[:6],
         "relative_valuations": rel_vals,
@@ -809,7 +840,7 @@ def recompute_portfolio_analysis(
                 etf_parts.append(f"{sym}{w_tag} {pe:.1f}×")
             else:
                 etf_parts.append(f"{sym}{w_tag}")
-        top_ov = "、".join(o["ticker"] for o in overlaps[:4]) if overlaps else "低重疊"
+        top_ov = "、".join(o["ticker"] for o in all_stocks[:4]) if all_stocks else "低重疊"
         w_label = "實盤加權" if use_real_weights else "均權"
         top_sec = f"{agg_sectors[0]['sector']}（{w_label} {agg_sectors[0]['avg_weight_pct']}%）" if agg_sectors else "多元配置"
         beta_note = ""
@@ -817,13 +848,16 @@ def recompute_portfolio_analysis(
             beta_note = f"目前組合 Beta {ps['current_beta_p3y']:.2f} vs 目標 {ps['target_beta']:.2f}（達成率 {ps.get('beta_ratio_pct', 100):.0f}%）。"
         ex["as_of"] = f"{today_str}（Beta 試算表同步 {len(active_etfs)} 檔：{' / '.join(active_etfs)}）" if use_real_weights else f"{today_str}（追蹤 {len(active_etfs)} 檔：{' / '.join(active_etfs)}）"
         ex["bullets"][0]["text"] = (
-            f"{beta_note}實盤持倉：{'、'.join(etf_parts)}。最大板塊為{top_sec}，核心重疊股為 {top_ov}。"
+            f"{beta_note}實盤持倉：{'、'.join(etf_parts)}。最大板塊為{top_sec}，前四大底層持股為 {top_ov}。"
         )
 
 
 def update_cnn_fear_greed(data: dict[str, Any], today_str: str) -> str:
-    url = "https://production.dataviz.cnn.io/index/fearandgreed/graphdata"
-    resp = safe_get(url)
+    # Request multi-year history first; fallback to standard 1Y endpoint
+    start_3y = (dt.date.fromisoformat(today_str) - dt.timedelta(days=1100)).isoformat()
+    resp = safe_get(f"https://production.dataviz.cnn.io/index/fearandgreed/graphdata/{start_3y}")
+    if not resp:
+        resp = safe_get("https://production.dataviz.cnn.io/index/fearandgreed/graphdata")
     if not resp:
         return f"fallback ({today_str})"
     try:
@@ -844,19 +878,39 @@ def update_cnn_fear_greed(data: dict[str, Any], today_str: str) -> str:
             if src_k in fg and fg[src_k] is not None:
                 cnn[dst_k] = round(float(fg[src_k]))
 
-        daily = cnn.setdefault("daily_history", [])
-        if daily and daily[-1]["d"] == today_str:
-            daily[-1]["score"] = score
-        else:
-            daily.append({"d": today_str, "score": score})
-        cnn["daily_history"] = daily[-90:]
-        return f"ok ({score} {rating}, {today_str})"
+        # Merge full CNN historical series (1Y–3Y daily points) with existing saved history
+        by_date: dict[str, int] = {
+            str(x["d"]): int(x["score"])
+            for x in (cnn.get("daily_history") or [])
+            if isinstance(x, dict) and x.get("d") and x.get("score") is not None
+        }
+        for pt in (j.get("fear_and_greed_historical") or {}).get("data") or []:
+            try:
+                ts_ms = float(pt.get("x", 0))
+                val_y = float(pt.get("y"))
+                if ts_ms > 0:
+                    d_s = dt.datetime.fromtimestamp(ts_ms / 1000.0, tz=dt.timezone.utc).strftime("%Y-%m-%d")
+                    by_date[d_s] = round(val_y)
+            except Exception:
+                continue
+        by_date[today_str] = score
+        merged = [{"d": d, "score": s} for d, s in sorted(by_date.items())][-900:]
+        cnn["daily_history"] = merged
+        return f"ok ({score} {rating}, {len(merged)} pts, {today_str})"
     except Exception as exc:
         print(f"[WARN] CNN parse: {exc}")
         return f"fallback ({today_str})"
 
 
 def update_aaii(data: dict[str, Any], today_str: str) -> str:
+    # Official AAII Historical Averages (1987–present)
+    data["sentiment"]["aaii_benchmarks"] = {
+        "bull": 37.5,
+        "neut": 31.5,
+        "bear": 31.0,
+        "spread": 6.5,
+        "since": "1987",
+    }
     resp = safe_get("https://www.aaii.com/sentimentsurvey/sent_results")
     if not resp:
         return f"fallback ({today_str})"
@@ -1386,7 +1440,6 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
             "weight_pct": ph.get("live_weight_pct") or ph.get("weight_pct"),
             "p3y_beta": ph.get("p3y_beta"),
             "pct_vs_ath": ph.get("pct_vs_ath"),
-            "beta_action": ph.get("beta_action"),
             "price": q.get("price"),
             "chg_pct": q.get("chg_pct"),
             "ntm_pe": q.get("ntm_pe"),
@@ -1411,9 +1464,9 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
             "effective_leverage": ps.get("effective_leverage"),
         } if ps.get("holdings") else None,
         "etfs": etf_briefs,
-        "overlaps": [
-            {"ticker": o["ticker"], "sum_w": o["sum_weight"], "eff_w": o.get("effective_weight"), "etfs": [e["etf"] for e in o["etfs"]]}
-            for o in data.get("portfolio_analysis", {}).get("overlap_stocks", [])[:6]
+        "top10_stocks": [
+            {"ticker": o["ticker"], "net_w": o["sum_weight"], "eff_w": o.get("effective_weight"), "etfs": [e["etf"] for e in o["etfs"]]}
+            for o in (data.get("portfolio_analysis", {}).get("top10_holdings") or data.get("portfolio_analysis", {}).get("overlap_stocks", []))[:10]
         ],
         "vix": {
             "latest": data["sentiment"].get("vix", {}).get("latest"),

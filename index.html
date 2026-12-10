@@ -273,7 +273,8 @@
           <span id="scope-sync-pill" class="text-[11px] px-2 py-0.5 rounded-full tabular-nums" style="background:color-mix(in srgb,var(--success) 16%,transparent);color:var(--success);">自動同步中</span>
         </div>
         <div class="flex items-center gap-1.5 flex-wrap">
-          <a href="https://docs.google.com/spreadsheets/d/1_b0ZvlANuwgXjpwy4Nu5Gm_TVPl6VaLQl9KCJzihWZ4/edit?gid=678015991#gid=678015991" target="_blank" rel="noopener noreferrer" class="pill-btn px-2.5 py-1.5 rounded-lg text-xs no-underline">📄 開啟 Beta 試算表 ↗</a>
+          <button id="toggle-dollar-btn" class="pill-btn px-2.5 py-1.5 rounded-lg text-xs cursor-pointer" title="預設隱藏金額，點擊顯示／隱藏">👁️ 顯示金額</button>
+          <a href="https://docs.google.com/spreadsheets/d/1_b0ZvlANuwgXjpwy4Nu5Gm_TVPl6VaLQl9KCJzihWZ4/edit?gid=678015991#gid=678015991" target="_blank" rel="noopener noreferrer" class="pill-btn px-2.5 py-1.5 rounded-lg text-xs no-underline">📄 Beta 試算表 ↗</a>
           <button id="refresh-whole-btn" class="pill-btn active px-3.5 py-1.5 rounded-lg text-xs cursor-pointer flex items-center gap-1.5 shadow-sm">
             <span id="refresh-icon">🔄</span>
             <span id="refresh-btn-label">刷新整個儀表板</span>
@@ -360,11 +361,11 @@
         <p id="etf-commentary" class="text-sm sm:text-base font-medium leading-relaxed m-0"></p>
       </div>
 
-      <!-- DYNAMIC PORTFOLIO OVERLAP & SECTOR WEIGHTS (Recomputed for EXACT active ETFs) -->
+      <!-- TOP 10 UNDERLYING HOLDINGS & SECTOR WEIGHTS (Weighted by Actual Portfolio Mix) -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-2 border-t" style="border-color:var(--card-border);">
         <div class="lg:col-span-7 subcard p-4 space-y-3">
           <div class="flex items-center justify-between flex-wrap gap-2">
-            <h3 class="text-sm font-bold">🧩 動態持倉重疊診斷（依你目前所選清單即時計算）</h3>
+            <h3 class="text-sm font-bold">🏆 實盤組合前十大底層持股（依「Beta」權重加權）</h3>
             <span id="overlap-scope-label" class="text-[11px]" style="color:var(--muted-foreground);"></span>
           </div>
           <div id="dynamic-overlap-table" class="overflow-x-auto"></div>
@@ -373,8 +374,8 @@
 
         <div class="lg:col-span-5 subcard p-4 space-y-3">
           <div class="flex items-center justify-between flex-wrap gap-2">
-            <h3 class="text-sm font-bold">📊 所選持倉板塊曝險分佈（均權平均）</h3>
-            <span class="text-[11px]" style="color:var(--muted-foreground);">排除市場基準</span>
+            <h3 class="text-sm font-bold">📊 實盤組合板塊曝險分佈（市值加權）</h3>
+            <span class="text-[11px]" style="color:var(--muted-foreground);">依 Beta 實盤權重</span>
           </div>
           <div id="dynamic-sector-bars" class="space-y-2.5 text-xs"></div>
 
@@ -548,7 +549,7 @@
         </div>
       </div>
 
-      <!-- Cboe VIX Volatility Card & 2026 History Chart -->
+      <!-- Cboe VIX Volatility Card & Multi-Year History Chart -->
       <div class="subcard p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2.5 flex-wrap">
@@ -557,7 +558,16 @@
             <span id="vix-chg-badge" class="text-xs font-semibold tabular-nums px-2 py-0.5 rounded-full"></span>
             <span id="vix-status-badge" class="text-xs font-semibold px-2 py-0.5 rounded-full"></span>
           </div>
-          <span id="vix-date-note" class="text-xs tabular-nums" style="color:var(--muted-foreground);"></span>
+          <div class="flex items-center gap-2 flex-wrap">
+            <div class="flex items-center gap-1" id="vix-range-btns">
+              <button data-vix-range="3M" class="vix-range-btn pill-btn px-2 py-0.5 rounded text-[11px] cursor-pointer">3M</button>
+              <button data-vix-range="6M" class="vix-range-btn pill-btn px-2 py-0.5 rounded text-[11px] cursor-pointer">6M</button>
+              <button data-vix-range="1Y" class="vix-range-btn pill-btn active px-2 py-0.5 rounded text-[11px] cursor-pointer">1Y</button>
+              <button data-vix-range="3Y" class="vix-range-btn pill-btn px-2 py-0.5 rounded text-[11px] cursor-pointer">3Y</button>
+              <button data-vix-range="5Y" class="vix-range-btn pill-btn px-2 py-0.5 rounded text-[11px] cursor-pointer">5Y</button>
+            </div>
+            <span id="vix-date-note" class="text-xs tabular-nums" style="color:var(--muted-foreground);"></span>
+          </div>
         </div>
         <div id="vix-metrics-strip" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-xs tabular-nums"></div>
         <div id="chart-vix-history" class="w-full overflow-x-auto"></div>
@@ -575,15 +585,27 @@
         </div>
 
         <div class="lg:col-span-5 subcard p-4 space-y-3">
-          <div class="flex items-center justify-between">
+          <div class="flex items-center justify-between flex-wrap gap-2">
             <h3 class="text-sm font-bold">CNN 恐懼與貪婪指數</h3>
             <span id="cnn-rating-badge" class="text-xs font-semibold px-2 py-0.5 rounded-full"></span>
           </div>
           <div class="flex flex-col items-center">
-            <div id="cnn-gauge" class="w-full max-w-[260px]"></div>
+            <div id="cnn-gauge" class="w-full max-w-[240px]"></div>
           </div>
           <div id="cnn-compare-grid" class="grid grid-cols-2 gap-2 text-xs tabular-nums"></div>
-          <div id="chart-cnn-mini" class="w-full overflow-x-auto pt-1"></div>
+          <div class="pt-1 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-semibold" style="color:var(--muted-foreground);">歷史走勢趨勢</span>
+              <div class="flex items-center gap-1" id="cnn-range-btns">
+                <button data-cnn-range="1M" class="cnn-range-btn pill-btn px-1.5 py-0.5 rounded text-[10.5px] cursor-pointer">1M</button>
+                <button data-cnn-range="3M" class="cnn-range-btn pill-btn px-1.5 py-0.5 rounded text-[10.5px] cursor-pointer">3M</button>
+                <button data-cnn-range="6M" class="cnn-range-btn pill-btn active px-1.5 py-0.5 rounded text-[10.5px] cursor-pointer">6M</button>
+                <button data-cnn-range="1Y" class="cnn-range-btn pill-btn px-1.5 py-0.5 rounded text-[10.5px] cursor-pointer">1Y</button>
+                <button data-cnn-range="MAX" class="cnn-range-btn pill-btn px-1.5 py-0.5 rounded text-[10.5px] cursor-pointer">MAX</button>
+              </div>
+            </div>
+            <div id="chart-cnn-mini" class="w-full overflow-x-auto"></div>
+          </div>
         </div>
       </div>
     </section>
@@ -592,7 +614,7 @@
   <footer class="max-w-7xl mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-2 text-xs" style="color:var(--muted-foreground);">
     <div id="feed-status-bar" class="flex flex-wrap items-center gap-1.5"></div>
     <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t" style="border-color:var(--card-border);">
-      <span>自動更新排程：每日美股盤後 22:30 UTC（香港時間翌晨 06:30）透過 GitHub Actions 抓取並追加歷史資料。</span>
+      <span>獨立自動排程：每日美股盤後 22:30 UTC（香港時間翌晨 06:30）由 <strong>GitHub Actions × DeepSeek API</strong> 自主更新與 AES-256 加密（完全不依賴 Antigravity）。</span>
       <span>本儀表板僅供個人市場數據追蹤與研究參考，不構成任何投資建議。</span>
     </div>
   </footer>
@@ -609,6 +631,9 @@ let DATA = null;
 let ACTIVE_ETFS = [];
 let HIDDEN_SERIES = new Set();
 let ETF_RANGE = "10Y+";
+let VIX_RANGE = "1Y";
+let CNN_RANGE = "6M";
+let SHOW_DOLLARS = false;
 let SHOW_MEANS = true;
 let FACTSET_MODE = "revtrend";
 let AI_MODE = "30d";
@@ -773,7 +798,10 @@ function computeDynamicPortfolioScope() {
     });
   });
 
-  const overlaps = Object.values(stockMap)
+  const allStocks = Object.values(stockMap)
+    .sort((a, b) => (b.sum_weight - a.sum_weight) || (b.effective_weight - a.effective_weight));
+
+  const overlaps = allStocks
     .filter(x => x.etfs.length >= 2)
     .sort((a, b) => useRealWeights
       ? (b.effective_weight - a.effective_weight) || (b.sum_weight - a.sum_weight)
@@ -795,7 +823,7 @@ function computeDynamicPortfolioScope() {
     .map(([sector, sum]) => ({ sector, avg_weight_pct: +(sum / Math.max(1e-9, secWeightSum)).toFixed(1) }))
     .sort((a, b) => b.avg_weight_pct - a.avg_weight_pct);
 
-  return { bench, fetched, overlaps, aggSectors, useRealWeights, realWeights };
+  return { bench, fetched, top10: allStocks.slice(0, 10), overlaps, aggSectors, useRealWeights, realWeights };
 }
 
 function renderHeader() {
@@ -837,6 +865,7 @@ function renderHeader() {
 
 function fmtUsd(v) {
   if (v === null || v === undefined || isNaN(v)) return "—";
+  if (!SHOW_DOLLARS) return "••••••";
   return "$" + Math.round(Number(v)).toLocaleString("en-US");
 }
 
@@ -845,16 +874,17 @@ function renderBetaCurveSvg(ps) {
   const container = document.getElementById("chart-beta-curve");
   if (!container || !curve.length) return;
 
-  // Plot left-to-right from 100% ATH -> 45% (or lowest point with meaningful range)
-  const pts = [...curve].sort((a, b) => b.p_pct - a.p_pct);
-  const W = 880, H = 205;
-  const pad = { top: 20, right: 24, bottom: 32, left: 46 };
+  // Simplified compact curve focused on the practical 100% ATH -> 50% ATH range
+  const pts = [...curve].filter(p => p.p_pct >= 50).sort((a, b) => b.p_pct - a.p_pct);
+  if (pts.length < 2) return;
+  const W = 440, H = 122;
+  const pad = { top: 16, right: 16, bottom: 24, left: 36 };
   const plotW = W - pad.left - pad.right;
   const plotH = H - pad.top - pad.bottom;
 
-  const minB = 1.15;
-  const maxB = Math.max(2.15, ...pts.map(p => p.range_high || p.target_beta)) + 0.05;
-  const xPos = i => pad.left + (pts.length === 1 ? plotW / 2 : (i / (pts.length - 1)) * plotW);
+  const minB = 1.20;
+  const maxB = Math.max(1.80, ...pts.map(p => p.range_high || p.target_beta)) + 0.04;
+  const xPos = i => pad.left + (i / (pts.length - 1)) * plotW;
   const yPos = v => pad.top + ((maxB - v) / (maxB - minB)) * plotH;
 
   const gridColor = getCssVar("--border");
@@ -863,53 +893,42 @@ function renderBetaCurveSvg(ps) {
   const successCol = getCssVar("--success");
   const warnCol = getCssVar("--warning");
 
-  let svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto select-none" style="min-width:540px;">`;
-  for (let b = 1.2; b <= 2.11; b += 0.2) {
+  let svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto select-none">`;
+  [1.3, 1.5, 1.7].forEach(b => {
+    if (b > maxB) return;
     const y = yPos(b);
-    svg += `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="${gridColor}" stroke-opacity="0.45" stroke-dasharray="3,4" />`;
-    svg += `<text x="${pad.left - 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="${mutedColor}" font-size="10.5">${b.toFixed(1)}×</text>`;
-  }
-
-  // Shaded +/-5% Beta Range tolerance band
-  const upper = pts.map((p, i) => `${xPos(i).toFixed(1)},${yPos(p.range_high).toFixed(1)}`);
-  const lower = [...pts].reverse().map((p, idx) => `${xPos(pts.length - 1 - idx).toFixed(1)},${yPos(p.range_low).toFixed(1)}`);
-  svg += `<polygon points="${upper.concat(lower).join(" ")}" fill="${successCol}" fill-opacity="0.14" />`;
-
-  // Target Beta curve line
-  const linePts = pts.map((p, i) => `${xPos(i).toFixed(1)},${yPos(p.target_beta).toFixed(1)}`).join(" ");
-  svg += `<polyline fill="none" stroke="${primaryCol}" stroke-width="2.5" stroke-linejoin="round" points="${linePts}" />`;
-
-  // Horizontal dashed line for Current Portfolio Beta
-  const curBeta = ps.live_beta_p3y || ps.current_beta_p3y;
-  if (curBeta) {
-    const cy = yPos(curBeta);
-    svg += `<line x1="${pad.left}" y1="${cy.toFixed(1)}" x2="${W - pad.right}" y2="${cy.toFixed(1)}" stroke="${warnCol}" stroke-width="1.4" stroke-dasharray="5,4" />`;
-    svg += `<text x="${W - pad.right - 4}" y="${(cy - 5).toFixed(1)}" text-anchor="end" fill="${warnCol}" font-size="10.5" font-weight="bold">目前 Beta ${curBeta.toFixed(2)}</text>`;
-  }
-
-  // X-axis non-overlapping ticks
-  const tickIdxs = pickXAxisTicks(pts.length, xPos, 64);
-  tickIdxs.forEach(i => {
-    const p = pts[i];
-    const x = xPos(i);
-    const anchor = i === 0 ? "start" : (i === pts.length - 1 ? "end" : "middle");
-    svg += `<text x="${x.toFixed(1)}" y="${H - pad.bottom + 17}" text-anchor="${anchor}" fill="${mutedColor}" font-size="10">${p.p_pct}% ATH</text>`;
+    svg += `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="${gridColor}" stroke-opacity="0.4" stroke-dasharray="3,3" />`;
+    svg += `<text x="${pad.left - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end" fill="${mutedColor}" font-size="9.5">${b.toFixed(1)}</text>`;
   });
 
-  // Highlight current position on curve
+  // Shaded +/-5% tolerance band
+  const upper = pts.map((p, i) => `${xPos(i).toFixed(1)},${yPos(p.range_high).toFixed(1)}`);
+  const lower = [...pts].reverse().map((p, idx) => `${xPos(pts.length - 1 - idx).toFixed(1)},${yPos(p.range_low).toFixed(1)}`);
+  svg += `<polygon points="${upper.concat(lower).join(" ")}" fill="${successCol}" fill-opacity="0.16" />`;
+
+  // Target Beta curve
+  svg += `<polyline fill="none" stroke="${primaryCol}" stroke-width="2.2" stroke-linejoin="round" points="${pts.map((p, i) => `${xPos(i).toFixed(1)},${yPos(p.target_beta).toFixed(1)}`).join(" ")}" />`;
+
+  // Simple 3-point X-axis labels (100% ATH, ~75% ATH, 50% ATH)
+  [0, Math.floor((pts.length - 1) / 2), pts.length - 1].forEach((i, k) => {
+    const anc = k === 0 ? "start" : (k === 2 ? "end" : "middle");
+    svg += `<text x="${xPos(i).toFixed(1)}" y="${H - 6}" text-anchor="${anc}" fill="${mutedColor}" font-size="9.5">${pts[i].p_pct}% ATH</text>`;
+  });
+
+  // Current portfolio dot
+  const curBeta = ps.live_beta_p3y || ps.current_beta_p3y;
   const curIdx = pts.findIndex(p => p.is_current);
   if (curIdx >= 0 && curBeta) {
     const cx = xPos(curIdx);
     const cy = yPos(curBeta);
-    svg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="8" fill="${warnCol}" fill-opacity="0.24" />`;
-    svg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.8" fill="${warnCol}" stroke="var(--card)" stroke-width="1.8" />`;
+    svg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="7" fill="${warnCol}" fill-opacity="0.26" />`;
+    svg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.2" fill="${warnCol}" stroke="var(--card)" stroke-width="1.6" />`;
+    svg += `<text x="${Math.min(W - pad.right, cx + 8).toFixed(1)}" y="${Math.max(12, cy - 6).toFixed(1)}" fill="${warnCol}" font-size="9.5" font-weight="bold">目前 ${curBeta.toFixed(2)}</text>`;
   }
 
-  // Hover hit rects
   const colW = plotW / Math.max(1, pts.length - 1);
   pts.forEach((p, i) => {
-    const x = xPos(i);
-    svg += `<rect class="beta-hit" data-i="${i}" x="${Math.max(pad.left, x - colW / 2).toFixed(1)}" y="${pad.top}" width="${colW.toFixed(1)}" height="${plotH}" fill="transparent" />`;
+    svg += `<rect class="beta-hit" data-i="${i}" x="${Math.max(pad.left, xPos(i) - colW / 2).toFixed(1)}" y="${pad.top}" width="${colW.toFixed(1)}" height="${plotH}" fill="transparent" />`;
   });
   svg += `</svg>`;
   container.innerHTML = svg;
@@ -917,10 +936,8 @@ function renderBetaCurveSvg(ps) {
   container.querySelectorAll(".beta-hit").forEach(rect => {
     rect.addEventListener("mousemove", e => {
       const p = pts[Number(rect.dataset.i)];
-      showTip(e, `<div class="font-bold mb-1">水位 ${p.p_pct}% vs ATH ${p.is_current ? "（📍 目前區間）" : ""}</div>
-        <div>目標 Beta：<strong>${p.target_beta.toFixed(2)}</strong></div>
-        <div>±5% 安全帶：<strong style="color:var(--success);">${p.range_low.toFixed(2)} – ${p.range_high.toFixed(2)}</strong></div>
-        <div style="color:var(--muted-foreground);">歷史高於此水位機率 (W)：${p.above_w_pct}%</div>`);
+      showTip(e, `<div class="font-bold mb-0.5">水位 ${p.p_pct}% vs ATH ${p.is_current ? "（📍目前）" : ""}</div>
+        <div>目標 Beta：<strong>${p.target_beta.toFixed(2)}</strong>（安全帶 ${p.range_low.toFixed(2)}–${p.range_high.toFixed(2)}）</div>`);
     });
     rect.addEventListener("mouseleave", hideTip);
   });
@@ -931,12 +948,9 @@ function renderBetaPortfolioBody() {
   if (!wrap) return;
   const ps = DATA.portfolio_sheet;
   if (!ps || !Array.isArray(ps.holdings) || !ps.holdings.length) {
-    wrap.innerHTML = `<div class="subcard p-3.5 text-xs flex flex-wrap items-center justify-between gap-2" style="border-color:color-mix(in srgb,var(--primary) 45%,var(--border));">
-      <div>
-        <strong style="color:var(--primary);">📄 尚未連結「Beta」Google Sheet 即時同步網址：</strong>
-        <span style="color:var(--muted-foreground);">在 GitHub Secrets 加入 <code>GSHEET_SYNC_URL</code> 後按「刷新整個儀表板」，系統即每日自動抓入非零持倉、實際權重、Target Beta vs Current Beta 與動態調倉建議（全程 AES-256 加密）。</span>
-      </div>
-      <a href="https://github.com/${GH_OWNER}/${GH_REPO}/settings/secrets/actions/new" target="_blank" rel="noopener noreferrer" class="pill-btn active px-3 py-1.5 rounded-lg text-xs no-underline shrink-0">前往設定 GSHEET_SYNC_URL ↗</a>
+    wrap.innerHTML = `<div class="subcard p-3 text-xs flex flex-wrap items-center justify-between gap-2" style="border-color:color-mix(in srgb,var(--primary) 45%,var(--border));">
+      <div><strong style="color:var(--primary);">📄 尚未連結「Beta」Google Sheet：</strong><span style="color:var(--muted-foreground);">請於 GitHub Secrets 設定 <code>GSHEET_SYNC_URL</code> 後按「刷新整個儀表板」。</span></div>
+      <a href="https://github.com/${GH_OWNER}/${GH_REPO}/settings/secrets/actions/new" target="_blank" rel="noopener noreferrer" class="pill-btn active px-3 py-1 rounded-lg text-xs no-underline shrink-0">前往設定 ↗</a>
     </div>`;
     return;
   }
@@ -945,16 +959,18 @@ function renderBetaPortfolioBody() {
   const dayUsd = ps.day_pnl_usd;
   const dayPct = ps.day_pnl_pct;
   const dayCol = (dayUsd || 0) >= 0 ? "var(--success)" : "var(--error)";
-  const dayTxt = (dayUsd !== undefined && dayUsd !== null)
-    ? `<span style="color:${dayCol};">${dayUsd >= 0 ? "+" : "-"}$${Math.abs(Math.round(dayUsd)).toLocaleString("en-US")} (${dayPct >= 0 ? "+" : ""}${Number(dayPct).toFixed(2)}%)</span>`
-    : `試算表同步 ${ps.synced_date || ""}`;
+  const daySign = (dayUsd || 0) >= 0 ? "+" : "-";
+  const dayDollarStr = SHOW_DOLLARS ? `${daySign}$${Math.abs(Math.round(dayUsd || 0)).toLocaleString("en-US")} ` : "";
+  const dayTxt = (dayPct !== undefined && dayPct !== null)
+    ? `<span style="color:${dayCol};">日漲跌 ${dayDollarStr}(${dayPct >= 0 ? "+" : ""}${Number(dayPct).toFixed(2)}%)</span>`
+    : `同步 ${ps.synced_date || ""}`;
 
   const curBeta = ps.live_beta_p3y || ps.current_beta_p3y || 0;
   const tgtBeta = ps.target_beta || 0;
   const ratio = tgtBeta > 0 ? Math.round((curBeta / tgtBeta) * 100) : (ps.beta_ratio_pct || 100);
   const inBand = ratio >= 95 && ratio <= 105;
   const ratioCol = inBand ? "var(--success)" : (ratio > 105 ? "var(--error)" : "var(--warning)");
-  const ratioStatus = inBand ? "✅ 安全區間 (95–105%)" : (ratio > 105 ? "⚠️ 偏高・宜降槓桿" : "📌 偏低・可增 Beta");
+  const ratioStatus = inBand ? "✅ 安全帶內" : (ratio > 105 ? "⚠️ 偏高・宜降槓桿" : "📌 偏低・可增 Beta");
   const meterPos = Math.max(4, Math.min(96, ((ratio - 80) / 40) * 100));
 
   const kpiCards = [
@@ -965,97 +981,34 @@ function renderBetaPortfolioBody() {
       col: "var(--foreground)"
     },
     {
-      label: "目前組合 Beta (P3Y)",
-      val: curBeta ? curBeta.toFixed(2) : "—",
-      sub: `P5Y ${ps.live_beta_p5y || ps.current_beta_p5y || "—"} ｜ P10Y ${ps.live_beta_p10y || ps.current_beta_p10y || "—"}`,
+      label: "目前 / 目標 Beta (P3Y)",
+      val: `${curBeta ? curBeta.toFixed(2) : "—"} / ${tgtBeta ? tgtBeta.toFixed(2) : "—"}`,
+      sub: `P5Y ${ps.live_beta_p5y || ps.current_beta_p5y || "—"} · P10Y ${ps.live_beta_p10y || ps.current_beta_p10y || "—"}`,
       col: "var(--primary)"
     },
     {
-      label: "目標 Beta (Target)",
-      val: tgtBeta ? tgtBeta.toFixed(2) : "—",
-      sub: `安全帶 ${(tgtBeta * 0.95).toFixed(2)} – ${(tgtBeta * 1.05).toFixed(2)} (±${ps.beta_range_pct || 5}%)`,
-      col: "var(--chart-2)"
-    },
-    {
-      label: "Beta 達成率 (Ratio)",
+      label: "Beta 達成率 (95–105%)",
       val: `${ratio}%`,
-      sub: `<span style="color:${ratioCol};font-weight:700;">${ratioStatus}</span>`,
+      sub: `<span style="color:${ratioCol};font-weight:700;">${ratioStatus}</span> (${(tgtBeta * 0.95).toFixed(2)}–${(tgtBeta * 1.05).toFixed(2)})`,
       col: ratioCol
     },
     {
-      label: "組合水位 (% vs ATH)",
-      val: ps.pct_vs_ath !== null ? `${ps.pct_vs_ath}%` : "—",
-      sub: `勝率 ${ps.win_rate_pct || "—"}% ｜ 統計 ${ps.years_data || "—"} 年`,
+      label: "水位 / 勝率 / 槓桿",
+      val: `${ps.pct_vs_ath !== null ? ps.pct_vs_ath + "%" : "—"} ATH`,
+      sub: `勝率 ${ps.win_rate_pct || "—"}% · CAGR ${ps.cagr_pct || "—"}% · 槓桿 <strong>${(ps.effective_leverage || 1).toFixed(2)}×</strong>`,
       col: "var(--warning)"
-    },
-    {
-      label: "加權 CAGR ／ 有效槓桿",
-      val: ps.cagr_pct !== null ? `${ps.cagr_pct}%` : "—",
-      sub: `名目槓桿 <strong>${(ps.effective_leverage || 1).toFixed(2)}×</strong>（含 2× ETF）`,
-      col: "var(--chart-4)"
     }
   ];
 
-  // Stacked Allocation Bar
+  // Stacked Allocation Bar + compact legend pills (no bulky full table)
   const allocBar = ps.holdings.map(h => {
     const m = getEtfMeta(h.ticker);
     const w = (h.live_weight_pct !== undefined && h.live_weight_pct !== null) ? h.live_weight_pct : (h.weight_pct || 0);
-    return `<div style="width:${w}%;background:${m.color};" title="${h.ticker}: ${w.toFixed(1)}%" class="h-full flex items-center justify-center text-[10px] font-bold text-white overflow-hidden whitespace-nowrap">${w >= 9 ? `${h.ticker} ${w.toFixed(1)}%` : ""}</div>`;
-  }).join("");
-
-  // Holdings Table (Non-Zero Only)
-  const actionStyle = act => {
-    const a = String(act || "Hold").toLowerCase();
-    if (a.includes("buy")) return { bg: "color-mix(in srgb,var(--success) 16%,transparent)", col: "var(--success)", lbl: "📈 Buy" };
-    if (a.includes("sell")) return { bg: "color-mix(in srgb,var(--error) 16%,transparent)", col: "var(--error)", lbl: "📉 Sell" };
-    return { bg: "color-mix(in srgb,var(--muted-foreground) 14%,transparent)", col: "var(--muted-foreground)", lbl: "⏸ Hold" };
-  };
-
-  const rowsHtml = ps.holdings.map(h => {
-    const m = getEtfMeta(h.ticker);
-    const w = (h.live_weight_pct !== undefined && h.live_weight_pct !== null) ? h.live_weight_pct : (h.weight_pct || 0);
-    const px = h.live_price || h.sheet_price;
-    const val = h.live_value || h.sheet_value;
-    const chg = h.chg_pct;
-    const chgCol = (chg || 0) >= 0 ? "var(--success)" : "var(--error)";
-    const act = actionStyle(h.beta_action);
-    const diffSh = (h.beta_adjusted_shares !== null && h.beta_adjusted_shares !== undefined)
-      ? Math.round(h.beta_adjusted_shares - h.existing_shares)
-      : 0;
-    const adjTxt = diffSh !== 0 ? ` (${diffSh > 0 ? "+" : ""}${diffSh}股)` : "";
-
-    return `<tr class="border-b" style="border-color:var(--card-border);">
-      <td class="py-2 pr-2 font-bold">
-        <span class="inline-flex items-center gap-1.5">
-          <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${m.color};"></span>
-          <span>${h.ticker}</span>
-          ${h.leverage_mult > 1 ? `<span class="px-1 py-0.2 rounded text-[9.5px]" style="background:color-mix(in srgb,var(--error) 16%,transparent);color:var(--error);">${h.leverage_mult}×</span>` : ""}
-        </span>
-      </td>
-      <td class="py-2 px-2 text-right">${Number(h.existing_shares).toLocaleString("en-US")}</td>
-      <td class="py-2 px-2 text-right">
-        <div>${px ? `$${Number(px).toFixed(2)}` : "—"}</div>
-        ${chg !== undefined ? `<div class="text-[10px]" style="color:${chgCol};">${chg >= 0 ? "+" : ""}${Number(chg).toFixed(2)}%</div>` : ""}
-      </td>
-      <td class="py-2 px-2 text-right font-semibold">${fmtUsd(val)}</td>
-      <td class="py-2 px-2 text-right">
-        <div class="font-bold">${w.toFixed(1)}%</div>
-        <div class="w-16 h-1.5 rounded-full overflow-hidden ml-auto mt-0.5" style="background:var(--border);">
-          <div class="h-full rounded-full" style="width:${Math.min(100, w)}%;background:${m.color};"></div>
-        </div>
-      </td>
-      <td class="py-2 px-2 text-right font-semibold">${h.p3y_beta !== null ? h.p3y_beta.toFixed(2) : "—"}</td>
-      <td class="py-2 px-2 text-right">${h.p3y_sharpe !== null ? h.p3y_sharpe.toFixed(2) : "—"}</td>
-      <td class="py-2 px-2 text-right">${h.pct_vs_ath !== null ? `${h.pct_vs_ath}%` : "—"}</td>
-      <td class="py-2 px-2 text-right">${h.cagr_pct !== null ? `${h.cagr_pct}%` : "—"}</td>
-      <td class="py-2 pl-2 text-right">
-        <span class="px-1.5 py-0.5 rounded text-[10.5px] font-bold" style="background:${act.bg};color:${act.col};">${act.lbl}${adjTxt}</span>
-      </td>
-    </tr>`;
+    return `<div style="width:${w}%;background:${m.color};" title="${h.ticker}: ${w.toFixed(1)}% (Beta ${h.p3y_beta || "—"})" class="h-full flex items-center justify-center text-[10px] font-bold text-white overflow-hidden whitespace-nowrap">${w >= 10 ? `${h.ticker} ${w.toFixed(1)}%` : ""}</div>`;
   }).join("");
 
   wrap.innerHTML = `
-    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 tabular-nums">
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 tabular-nums">
       ${kpiCards.map(c => `<div class="subcard p-3">
         <div class="text-[10.5px]" style="color:var(--muted-foreground);">${c.label}</div>
         <div class="text-lg font-extrabold mt-0.5" style="color:${c.col};">${c.val}</div>
@@ -1063,76 +1016,47 @@ function renderBetaPortfolioBody() {
       </div>`).join("")}
     </div>
 
-    <!-- Beta Ratio 95%-105% Target Band Meter + Stacked Portfolio Mix -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
-      <div class="subcard p-3.5 space-y-2">
-        <div class="flex items-center justify-between text-xs">
-          <span class="font-bold">🎯 Target Beta 安全帶控管（95% – 105%）</span>
-          <span class="tabular-nums font-bold" style="color:${ratioCol};">目前 ${curBeta.toFixed(2)} / 目標 ${tgtBeta.toFixed(2)}（${ratio}%）</span>
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+      <!-- Left: Compact Portfolio Mix + Beta Target Meter -->
+      <div class="lg:col-span-7 subcard p-3.5 flex flex-col justify-between gap-3">
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-bold">🥧 實盤持倉佔比（已過濾 ${ps.zero_excluded_count || 0} 檔 0 持股）</span>
+            <span class="text-[11px] tabular-nums" style="color:var(--muted-foreground);">共 ${ps.holdings.length} 檔</span>
+          </div>
+          <div class="w-full h-4 rounded-full overflow-hidden flex gap-0.5">${allocBar}</div>
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] tabular-nums pt-0.5">
+            ${ps.holdings.map(h => {
+              const m = getEtfMeta(h.ticker);
+              const w = (h.live_weight_pct !== undefined && h.live_weight_pct !== null) ? h.live_weight_pct : (h.weight_pct || 0);
+              const valTag = SHOW_DOLLARS ? ` · ${fmtUsd(h.live_value || h.sheet_value)}` : "";
+              return `<span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full" style="background:${m.color};"></span><strong>${h.ticker}</strong> ${w.toFixed(1)}%<span style="color:var(--muted-foreground);">(β ${h.p3y_beta !== null ? h.p3y_beta.toFixed(2) : "—"}${valTag})</span></span>`;
+            }).join("")}
+          </div>
         </div>
-        <div class="relative h-4 rounded-full overflow-hidden" style="background:var(--border);">
-          <div style="position:absolute;left:37.5%;width:25%;top:0;bottom:0;background:color-mix(in srgb,var(--success) 32%,transparent);border-left:1.5px dashed var(--success);border-right:1.5px dashed var(--success);"></div>
-          <div style="position:absolute;left:${meterPos}%;top:1px;bottom:1px;width:10px;margin-left:-5px;border-radius:999px;background:${ratioCol};box-shadow:0 0 8px ${ratioCol};"></div>
-        </div>
-        <div class="flex justify-between text-[10px] tabular-nums" style="color:var(--muted-foreground);">
-          <span>80% 偏低</span>
-          <span style="color:var(--success);">95% 下限</span>
-          <span style="color:var(--success);font-weight:700;">100% 精準達標</span>
-          <span style="color:var(--success);">105% 上限</span>
-          <span>120% 過熱</span>
+
+        <div class="space-y-1 pt-2 border-t" style="border-color:var(--card-border);">
+          <div class="flex items-center justify-between text-[11px]">
+            <span class="font-semibold">🎯 Beta 目標區間（95% – 105%）</span>
+            <span class="tabular-nums font-bold" style="color:${ratioCol};">${ratio}%（${ratioStatus}）</span>
+          </div>
+          <div class="relative h-3 rounded-full overflow-hidden" style="background:var(--border);">
+            <div style="position:absolute;left:37.5%;width:25%;top:0;bottom:0;background:color-mix(in srgb,var(--success) 32%,transparent);border-left:1.5px dashed var(--success);border-right:1.5px dashed var(--success);"></div>
+            <div style="position:absolute;left:${meterPos}%;top:1px;bottom:1px;width:9px;margin-left:-4.5px;border-radius:999px;background:${ratioCol};box-shadow:0 0 6px ${ratioCol};"></div>
+          </div>
         </div>
       </div>
 
-      <div class="subcard p-3.5 space-y-2">
-        <div class="flex items-center justify-between text-xs">
-          <span class="font-bold">🥧 實盤資產配置比例（已自動排除 ${ps.zero_excluded_count || 0} 檔 0 持股）</span>
-          <span class="text-[11px] tabular-nums" style="color:var(--muted-foreground);">共 ${ps.holdings.length} 檔實盤持倉</span>
+      <!-- Right: Simplified Compact Beta Curve (100% -> 50% ATH) -->
+      ${(ps.beta_curve && ps.beta_curve.length) ? `
+      <div class="lg:col-span-5 subcard p-3 flex flex-col justify-between">
+        <div class="flex items-center justify-between gap-2 mb-1">
+          <span class="text-xs font-bold">📈 目標 Beta 曲線（±5% 安全帶）</span>
+          <span class="text-[10px]" style="color:var(--muted-foreground);">橘點＝目前位置</span>
         </div>
-        <div class="w-full h-5 rounded-full overflow-hidden flex gap-0.5">${allocBar}</div>
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] tabular-nums">
-          ${ps.holdings.map(h => {
-            const m = getEtfMeta(h.ticker);
-            const w = (h.live_weight_pct !== undefined && h.live_weight_pct !== null) ? h.live_weight_pct : (h.weight_pct || 0);
-            return `<span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full" style="background:${m.color};"></span><strong>${h.ticker}</strong> ${w.toFixed(1)}%</span>`;
-          }).join("")}
-        </div>
-      </div>
+        <div id="chart-beta-curve" class="w-full"></div>
+      </div>` : ""}
     </div>
-
-    <!-- Non-Zero Holdings Table -->
-    <div class="subcard p-3.5 overflow-x-auto">
-      <div class="flex items-center justify-between mb-2">
-        <span class="text-xs font-bold">💼 實盤持股明細（來源：Google Sheet「Beta」・每日自動同步）</span>
-        <span class="text-[11px]" style="color:var(--muted-foreground);">公式：${ps.beta_formula || "Beta = 1.3 + 0.2W + 0.5(1-P)^1.5"}</span>
-      </div>
-      <table class="w-full text-xs text-left border-collapse tabular-nums">
-        <thead>
-          <tr class="border-b" style="border-color:var(--border);color:var(--muted-foreground);">
-            <th class="py-1.5 pr-2 font-medium">ETF</th>
-            <th class="py-1.5 px-2 font-medium text-right">持有股數</th>
-            <th class="py-1.5 px-2 font-medium text-right">最新股價</th>
-            <th class="py-1.5 px-2 font-medium text-right">持倉市值</th>
-            <th class="py-1.5 px-2 font-medium text-right">實際權重</th>
-            <th class="py-1.5 px-2 font-medium text-right">P3Y Beta</th>
-            <th class="py-1.5 px-2 font-medium text-right">P3Y Sharpe</th>
-            <th class="py-1.5 px-2 font-medium text-right">% vs ATH</th>
-            <th class="py-1.5 px-2 font-medium text-right">CAGR</th>
-            <th class="py-1.5 pl-2 font-medium text-right">Beta 調倉</th>
-          </tr>
-        </thead>
-        <tbody>${rowsHtml}</tbody>
-      </table>
-    </div>
-
-    <!-- Interactive Dynamic Beta Curve -->
-    ${(ps.beta_curve && ps.beta_curve.length) ? `
-    <div class="subcard p-3.5">
-      <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-        <span class="text-xs font-bold">📈 動態目標 Beta 曲線（依組合回撤水位 % vs ATH 調整目標 Beta 與 ±${ps.beta_range_pct || 5}% 安全帶）</span>
-        <span class="text-[11px]" style="color:var(--muted-foreground);">藍線＝目標 Beta｜綠帶＝±5% 容許區間｜橘點＝目前組合位置</span>
-      </div>
-      <div id="chart-beta-curve" class="w-full overflow-x-auto"></div>
-    </div>` : ""}
   `;
 
   renderBetaCurveSvg(ps);
@@ -1517,21 +1441,23 @@ function renderDynamicOverlapAndSectors() {
   const modeTag = scope.useRealWeights ? "（實盤市值加權）" : "";
   document.getElementById("overlap-scope-label").textContent = `計算標的：${scope.fetched.join(" + ")}${modeTag}`;
 
+  const topList = (scope.top10 && scope.top10.length) ? scope.top10 : scope.overlaps;
   const tblEl = document.getElementById("dynamic-overlap-table");
-  if (!scope.overlaps.length) {
-    tblEl.innerHTML = `<div class="text-xs p-3" style="color:var(--muted-foreground);">目前實盤持倉 ETF 之間沒有前十大成分股重疊（或僅持有 1 檔 ETF）。</div>`;
+  if (!topList.length) {
+    tblEl.innerHTML = `<div class="text-xs p-3" style="color:var(--muted-foreground);">尚無可用底層持股資料。</div>`;
   } else {
-    const colHdr = scope.useRealWeights ? "組合淨曝險（含槓桿）" : "持倉合計權重";
+    const colHdr = scope.useRealWeights ? "組合淨權重（含槓桿）" : "合計權重";
     tblEl.innerHTML = `<table class="w-full text-xs text-left border-collapse tabular-nums">
       <thead>
         <tr class="border-b" style="border-color:var(--border);color:var(--muted-foreground);">
-          <th class="py-1.5 pr-2 font-medium">重疊個股</th>
-          <th class="py-1.5 px-2 font-medium">所屬 ETF 成分權重</th>
+          <th class="py-1.5 pr-1.5 font-medium w-6">#</th>
+          <th class="py-1.5 pr-2 font-medium">底層個股</th>
+          <th class="py-1.5 px-2 font-medium">來源 ETF 成分權重</th>
           <th class="py-1.5 pl-2 font-medium text-right">${colHdr}</th>
         </tr>
       </thead>
       <tbody>
-        ${scope.overlaps.slice(0, 8).map(ov => {
+        ${topList.slice(0, 10).map((ov, idx) => {
           const badges = ov.etfs.map(e => {
             const m = getEtfMeta(e.etf);
             return `<span class="inline-block mr-1 mb-0.5 px-1.5 py-0.5 rounded text-[10.5px]" style="background:color-mix(in srgb,${m.color} 18%,transparent);color:${m.color};">${e.etf} ${e.weight_pct.toFixed(1)}%</span>`;
@@ -1540,6 +1466,7 @@ function renderDynamicOverlapAndSectors() {
             ? `<strong>${ov.sum_weight.toFixed(1)}%</strong>${ov.effective_weight > ov.sum_weight + 0.05 ? ` <span class="text-[10.5px]" style="color:var(--warning);">(${ov.effective_weight.toFixed(1)}%)</span>` : ""}`
             : `<strong>${ov.sum_weight.toFixed(1)}%</strong>`;
           return `<tr class="border-b" style="border-color:var(--card-border);">
+            <td class="py-1.5 pr-1.5 font-bold" style="color:var(--muted-foreground);">${idx + 1}</td>
             <td class="py-1.5 pr-2"><strong>${ov.ticker}</strong> <span class="text-[11px]" style="color:var(--muted-foreground);">${ov.name}</span></td>
             <td class="py-1.5 px-2">${badges}</td>
             <td class="py-1.5 pl-2 text-right">${valCell}</td>
@@ -2050,6 +1977,19 @@ function renderEvents() {
   renderList(DATA.events.next || [], "next-events-list");
 }
 
+function filterByRangeDays(rows, rangeKey, dateField = "d") {
+  if (!rows || !rows.length) return [];
+  const daysMap = { "1M": 32, "3M": 95, "6M": 185, "1Y": 370, "3Y": 1100, "5Y": 1850, "MAX": 99999 };
+  const days = daysMap[rangeKey] || 370;
+  const lastD = rows[rows.length - 1][dateField];
+  if (!lastD || days >= 90000) return rows;
+  const dtLast = new Date(lastD + "T00:00:00Z");
+  if (isNaN(dtLast.getTime())) return rows;
+  const cutoff = new Date(dtLast.getTime() - days * 86400 * 1000).toISOString().slice(0, 10);
+  const sub = rows.filter(r => r[dateField] >= cutoff);
+  return sub.length >= 2 ? sub : rows;
+}
+
 function renderVix() {
   const vix = DATA.sentiment?.vix;
   if (!vix) return;
@@ -2068,7 +2008,7 @@ function renderVix() {
   stBadge.style.background = `color-mix(in srgb, ${col} 18%, transparent)`;
   stBadge.style.color = col;
 
-  document.getElementById("vix-date-note").textContent = `最新收盤 ${vix.date}｜日內區間 ${vix.intraday_low}–${vix.intraday_high}`;
+  document.getElementById("vix-date-note").textContent = `收盤 ${vix.date}｜日內 ${vix.intraday_low}–${vix.intraday_high}`;
 
   document.getElementById("vix-metrics-strip").innerHTML = [
     { k: "前交易日收盤", v: vix.prev_close.toFixed(2) },
@@ -2082,8 +2022,9 @@ function renderVix() {
     <div class="font-bold mt-0.5">${c.v}</div>
   </div>`).join("");
 
-  const hist = vix.history || [];
+  const hist = filterByRangeDays(vix.history || [], VIX_RANGE, "d");
   const container = document.getElementById("chart-vix-history");
+  if (!hist.length) return;
   const W = 940, H = 205;
   const pad = { top: 18, right: 60, bottom: 30, left: 40 };
   const plotW = W - pad.left - pad.right;
@@ -2096,7 +2037,7 @@ function renderVix() {
   const muted = getCssVar("--muted-foreground");
 
   let svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto select-none" style="min-width:600px;">`;
-  [15, 20, 25, 30, 35].forEach(lvl => {
+  [15, 20, 25, 30, 35, 45, 55].forEach(lvl => {
     if (lvl > maxV) return;
     const y = yPos(lvl);
     const is20 = lvl === 20, is30 = lvl === 30;
@@ -2110,23 +2051,18 @@ function renderVix() {
   const pts = hist.map((p, i) => `${xPos(i).toFixed(1)},${yPos(p.v).toFixed(1)}`);
   const baseY = yPos(minV).toFixed(1);
   svg += `<polygon points="${xPos(0).toFixed(1)},${baseY} ${pts.join(" ")} ${xPos(hist.length - 1).toFixed(1)},${baseY}" fill="var(--chart-4)" fill-opacity="0.16" />`;
-  svg += `<polyline fill="none" stroke="var(--chart-4)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" points="${pts.join(" ")}" />`;
+  svg += `<polyline fill="none" stroke="var(--chart-4)" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="${pts.join(" ")}" />`;
 
-  // Non-overlapping X-axis ticks (FIXED!)
   const ticks = pickXAxisTicks(hist.length, xPos, 78);
   ticks.forEach(i => {
     const anc = i === 0 ? "start" : (i === hist.length - 1 ? "end" : "middle");
     svg += `<text x="${xPos(i).toFixed(1)}" y="${H - 10}" text-anchor="${anc}" fill="${muted}" font-size="10">${hist[i].d.slice(2)}</text>`;
   });
-  hist.forEach((p, i) => {
-    if (p.note || i === hist.length - 1) {
-      svg += `<circle cx="${xPos(i).toFixed(1)}" cy="${yPos(p.v).toFixed(1)}" r="3.6" fill="var(--chart-4)" stroke="var(--card)" stroke-width="1.3" />`;
-    }
-  });
+  svg += `<circle cx="${xPos(hist.length - 1).toFixed(1)}" cy="${yPos(hist[hist.length - 1].v).toFixed(1)}" r="3.8" fill="var(--chart-4)" stroke="var(--card)" stroke-width="1.4" />`;
 
   const colW = plotW / Math.max(1, hist.length - 1);
   hist.forEach((p, i) => {
-    svg += `<rect class="vix-hit" data-idx="${i}" x="${Math.max(pad.left, xPos(i) - colW / 2).toFixed(1)}" y="${pad.top}" width="${Math.max(10, colW).toFixed(1)}" height="${plotH}" fill="transparent" style="cursor:crosshair;" />`;
+    svg += `<rect class="vix-hit" data-idx="${i}" x="${Math.max(pad.left, xPos(i) - colW / 2).toFixed(1)}" y="${pad.top}" width="${Math.max(4, colW).toFixed(1)}" height="${plotH}" fill="transparent" style="cursor:crosshair;" />`;
   });
   svg += `</svg>`;
   container.innerHTML = svg;
@@ -2145,32 +2081,41 @@ function renderSentiment() {
   renderVix();
 
   const aaii = DATA.sentiment.aaii_weekly || [];
+  const aaiiBench = DATA.sentiment.aaii_benchmarks || { bull: 37.5, neut: 31.5, bear: 31.0, spread: 6.5, since: "1987" };
   if (aaii.length >= 2) {
     const cur = aaii[aaii.length - 1];
     const prev = aaii[aaii.length - 2];
     const spread = +(cur.bull - cur.bear).toFixed(1);
     const prevSpread = +(prev.bull - prev.bear).toFixed(1);
     const dSpread = +(spread - prevSpread).toFixed(1);
+    const spreadVsMean = +(spread - aaiiBench.spread).toFixed(1);
 
-    document.getElementById("aaii-title").textContent = `AAII 散戶投資者情緒調查（最新 ${cur.date}｜近 ${aaii.length} 週）`;
+    document.getElementById("aaii-title").textContent = `AAII 散戶投資者情緒調查（${cur.date}｜近 ${aaii.length} 週）`;
     const spBadge = document.getElementById("aaii-spread-badge");
-    const spCol = spread >= 0 ? "var(--success)" : "var(--error)";
-    spBadge.textContent = `牛熊價差 ${spread >= 0 ? "+" : ""}${spread}%（週變動 ${dSpread >= 0 ? "+" : ""}${dSpread}pp）`;
+    const spCol = spread >= aaiiBench.spread ? "var(--success)" : "var(--error)";
+    spBadge.textContent = `牛熊差 ${spread >= 0 ? "+" : ""}${spread}%（週 ${dSpread >= 0 ? "+" : ""}${dSpread}pp｜歷史均值 +${aaiiBench.spread}%，${spreadVsMean >= 0 ? "高於" : "低於"} ${Math.abs(spreadVsMean).toFixed(1)}pp）`;
     spBadge.style.background = `color-mix(in srgb, ${spCol} 16%, transparent)`;
     spBadge.style.color = spCol;
 
     document.getElementById("aaii-latest-strip").innerHTML = [
-      { k: "看多 Bullish", v: cur.bull, d: +(cur.bull - prev.bull).toFixed(1), c: "var(--success)" },
-      { k: "中性 Neutral", v: cur.neut, d: +(cur.neut - prev.neut).toFixed(1), c: "var(--muted-foreground)" },
-      { k: "看空 Bearish", v: cur.bear, d: +(cur.bear - prev.bear).toFixed(1), c: "var(--error)" }
-    ].map(x => `<div class="p-2.5 rounded-lg border" style="background:var(--card);border-color:var(--card-border);">
-      <div class="text-[11px]" style="color:var(--muted-foreground);">${x.k}</div>
-      <div class="text-lg font-extrabold" style="color:${x.c};">${x.v.toFixed(1)}%</div>
-      <div class="text-[11px]" style="color:var(--muted-foreground);">較上週 ${x.d >= 0 ? "+" : ""}${x.d.toFixed(1)}pp</div>
-    </div>`).join("");
+      { k: "看多 Bullish", v: cur.bull, d: +(cur.bull - prev.bull).toFixed(1), mean: aaiiBench.bull, c: "var(--success)" },
+      { k: "中性 Neutral", v: cur.neut, d: +(cur.neut - prev.neut).toFixed(1), mean: aaiiBench.neut, c: "var(--muted-foreground)" },
+      { k: "看空 Bearish", v: cur.bear, d: +(cur.bear - prev.bear).toFixed(1), mean: aaiiBench.bear, c: "var(--error)" }
+    ].map(x => {
+      const diffM = +(x.v - x.mean).toFixed(1);
+      const isBullOrBear = x.k.includes("看多") || x.k.includes("看空");
+      const mCol = !isBullOrBear ? "var(--muted-foreground)"
+        : (x.k.includes("看多") ? (diffM >= 0 ? "var(--success)" : "var(--error)") : (diffM <= 0 ? "var(--success)" : "var(--error)"));
+      return `<div class="p-2.5 rounded-lg border" style="background:var(--card);border-color:var(--card-border);">
+        <div class="text-[11px]" style="color:var(--muted-foreground);">${x.k}</div>
+        <div class="text-lg font-extrabold" style="color:${x.c};">${x.v.toFixed(1)}%</div>
+        <div class="text-[10.5px]" style="color:var(--muted-foreground);">較上週 ${x.d >= 0 ? "+" : ""}${x.d.toFixed(1)}pp</div>
+        <div class="text-[10.5px] font-semibold mt-0.5 pt-0.5 border-t" style="border-color:color-mix(in srgb,var(--border) 60%,transparent);color:${mCol};">均值 ${x.mean}%（${diffM >= 0 ? "高於 +" : "低於 "}${diffM.toFixed(1)}pp）</div>
+      </div>`;
+    }).join("");
 
-    const W = 560, H = 195;
-    const pad = { top: 18, right: 16, bottom: 28, left: 36 };
+    const W = 560, H = 200;
+    const pad = { top: 18, right: 56, bottom: 28, left: 36 };
     const plotW = W - pad.left - pad.right;
     const plotH = H - pad.top - pad.bottom;
     const minV = 15, maxV = 60;
@@ -2182,13 +2127,20 @@ function renderSentiment() {
     let svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto select-none">`;
     [20, 30, 40, 50, 60].forEach(lvl => {
       const y = yPos(lvl);
-      svg += `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="${border}" stroke-opacity="0.38" stroke-dasharray="3,3" />`;
+      svg += `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="${border}" stroke-opacity="0.32" stroke-dasharray="3,3" />`;
       svg += `<text x="${pad.left - 6}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="${muted}" font-size="10">${lvl}%</text>`;
     });
+    // Dashed Historical Average Benchmark Lines (Bull 37.5%, Bear 31.0%)
+    const yBullM = yPos(aaiiBench.bull);
+    const yBearM = yPos(aaiiBench.bear);
+    svg += `<line x1="${pad.left}" y1="${yBullM.toFixed(1)}" x2="${W - pad.right}" y2="${yBullM.toFixed(1)}" stroke="var(--success)" stroke-opacity="0.55" stroke-width="1.2" stroke-dasharray="5,4" />`;
+    svg += `<text x="${W - pad.right + 4}" y="${(yBullM + 3).toFixed(1)}" fill="var(--success)" font-size="9.5">多均 ${aaiiBench.bull}%</text>`;
+    svg += `<line x1="${pad.left}" y1="${yBearM.toFixed(1)}" x2="${W - pad.right}" y2="${yBearM.toFixed(1)}" stroke="var(--error)" stroke-opacity="0.55" stroke-width="1.2" stroke-dasharray="5,4" />`;
+    svg += `<text x="${W - pad.right + 4}" y="${(yBearM + 3).toFixed(1)}" fill="var(--error)" font-size="9.5">空均 ${aaiiBench.bear}%</text>`;
+
     svg += `<polyline fill="none" stroke="var(--success)" stroke-width="2.3" points="${aaii.map((r, i) => `${xPos(i).toFixed(1)},${yPos(r.bull).toFixed(1)}`).join(" ")}" />`;
     svg += `<polyline fill="none" stroke="var(--error)" stroke-width="2.3" points="${aaii.map((r, i) => `${xPos(i).toFixed(1)},${yPos(r.bear).toFixed(1)}`).join(" ")}" />`;
 
-    // Non-overlapping X-axis ticks (FIXED!)
     const ticks = pickXAxisTicks(aaii.length, xPos, 72);
     ticks.forEach(i => {
       const anc = i === 0 ? "start" : (i === aaii.length - 1 ? "end" : "middle");
@@ -2207,10 +2159,10 @@ function renderSentiment() {
         const r = aaii[Number(el.dataset.idx)];
         const sp = (r.bull - r.bear).toFixed(1);
         showTip(evt, `<div class="font-bold tabular-nums mb-1">${r.date}</div>
-          <div style="color:var(--success);">看多：${r.bull}%</div>
-          <div style="color:var(--muted-foreground);">中性：${r.neut}%</div>
-          <div style="color:var(--error);">看空：${r.bear}%</div>
-          <div class="mt-0.5 font-bold">牛熊價差：${Number(sp) >= 0 ? "+" : ""}${sp}%</div>`);
+          <div style="color:var(--success);">看多：${r.bull}%（均值 ${aaiiBench.bull}%）</div>
+          <div style="color:var(--muted-foreground);">中性：${r.neut}%（均值 ${aaiiBench.neut}%）</div>
+          <div style="color:var(--error);">看空：${r.bear}%（均值 ${aaiiBench.bear}%）</div>
+          <div class="mt-0.5 font-bold">牛熊差：${Number(sp) >= 0 ? "+" : ""}${sp}%（均值 +${aaiiBench.spread}%）</div>`);
       });
       el.addEventListener("mouseleave", hideTip);
     });
@@ -2264,22 +2216,53 @@ function renderSentiment() {
       </div>`;
     }).join("");
 
-    const hist = cnn.daily_history || [];
+    const hist = filterByRangeDays(cnn.daily_history || [], CNN_RANGE, "d");
+    const cnnEl = document.getElementById("chart-cnn-mini");
     if (hist.length >= 2) {
-      const W = 360, H = 74;
-      const p = { t: 10, r: 12, b: 18, l: 26 };
+      const W = 400, H = 136;
+      const p = { t: 12, r: 34, b: 22, l: 28 };
       const pw = W - p.l - p.r, ph = H - p.t - p.b;
       const xp = i => p.l + (i / (hist.length - 1)) * pw;
       const yp = v => p.t + ((100 - v) / 100) * ph;
       const pts = hist.map((x, i) => `${xp(i).toFixed(1)},${yp(x.score).toFixed(1)}`).join(" ");
-      document.getElementById("chart-cnn-mini").innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto">
-        <line x1="${p.l}" y1="${yp(50)}" x2="${W - p.r}" y2="${yp(50)}" stroke="var(--border)" stroke-dasharray="3,3" />
-        <text x="${p.l - 4}" y="${yp(50) + 3}" text-anchor="end" fill="var(--muted-foreground)" font-size="9">50</text>
-        <polyline fill="none" stroke="${col}" stroke-width="2" points="${pts}" />
-        ${hist.map((x, i) => `<circle cx="${xp(i).toFixed(1)}" cy="${yp(x.score).toFixed(1)}" r="2.8" fill="${col}" />`).join("")}
-        <text x="${xp(0)}" y="${H - 4}" text-anchor="start" fill="var(--muted-foreground)" font-size="9">${hist[0].d.slice(5)}</text>
-        <text x="${xp(hist.length - 1)}" y="${H - 4}" text-anchor="end" fill="var(--muted-foreground)" font-size="9">${hist[hist.length - 1].d.slice(5)} (${score})</text>
-      </svg>`;
+      const muted = getCssVar("--muted-foreground");
+
+      let svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto select-none">`;
+      [
+        { v: 75, c: "var(--success)", lbl: "75 貪" },
+        { v: 50, c: "var(--border)", lbl: "50 中" },
+        { v: 25, c: "var(--error)", lbl: "25 恐" }
+      ].forEach(rf => {
+        const y = yp(rf.v);
+        svg += `<line x1="${p.l}" y1="${y.toFixed(1)}" x2="${W - p.r}" y2="${y.toFixed(1)}" stroke="${rf.c}" stroke-opacity="0.55" stroke-dasharray="3,3" />`;
+        svg += `<text x="${p.l - 4}" y="${(y + 3).toFixed(1)}" text-anchor="end" fill="${muted}" font-size="9">${rf.v}</text>`;
+        svg += `<text x="${W - p.r + 3}" y="${(y + 3).toFixed(1)}" fill="${rf.c === "var(--border)" ? muted : rf.c}" font-size="8.5">${rf.lbl}</text>`;
+      });
+      svg += `<polygon points="${xp(0).toFixed(1)},${yp(0).toFixed(1)} ${pts} ${xp(hist.length - 1).toFixed(1)},${yp(0).toFixed(1)}" fill="${col}" fill-opacity="0.12" />`;
+      svg += `<polyline fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" points="${pts}" />`;
+      svg += `<circle cx="${xp(hist.length - 1).toFixed(1)}" cy="${yp(hist[hist.length - 1].score).toFixed(1)}" r="3.4" fill="${col}" stroke="var(--card)" stroke-width="1.2" />`;
+
+      const cTicks = pickXAxisTicks(hist.length, xp, 68);
+      cTicks.forEach(i => {
+        const anc = i === 0 ? "start" : (i === hist.length - 1 ? "end" : "middle");
+        svg += `<text x="${xp(i).toFixed(1)}" y="${H - 5}" text-anchor="${anc}" fill="${muted}" font-size="9">${hist[i].d.slice(2)}</text>`;
+      });
+
+      const colW = pw / Math.max(1, hist.length - 1);
+      hist.forEach((x, i) => {
+        svg += `<rect class="cnn-hit" data-idx="${i}" x="${Math.max(p.l, xp(i) - colW / 2).toFixed(1)}" y="${p.t}" width="${Math.max(4, colW).toFixed(1)}" height="${ph}" fill="transparent" style="cursor:crosshair;" />`;
+      });
+      svg += `</svg>`;
+      cnnEl.innerHTML = svg;
+
+      cnnEl.querySelectorAll(".cnn-hit").forEach(el => {
+        el.addEventListener("mousemove", evt => {
+          const pt = hist[Number(el.dataset.idx)];
+          const st = pt.score < 25 ? "極度恐懼" : (pt.score < 45 ? "恐懼" : (pt.score < 56 ? "中性" : (pt.score < 75 ? "貪婪" : "極度貪婪")));
+          showTip(evt, `<div class="font-bold tabular-nums">${pt.d}</div><div>CNN 恐懼貪婪：<strong>${pt.score}</strong>（${st}）</div>`);
+        });
+        el.addEventListener("mouseleave", hideTip);
+      });
     }
   }
 }
@@ -2761,6 +2744,30 @@ document.querySelectorAll(".ev-filter").forEach(btn => {
     EVENT_FILTER = btn.dataset.evfilter;
     document.querySelectorAll(".ev-filter").forEach(b => b.classList.toggle("active", b === btn));
     renderEvents();
+  });
+});
+
+document.getElementById("toggle-dollar-btn").addEventListener("click", () => {
+  SHOW_DOLLARS = !SHOW_DOLLARS;
+  const btn = document.getElementById("toggle-dollar-btn");
+  btn.textContent = SHOW_DOLLARS ? "🙈 隱藏金額" : "👁️ 顯示金額";
+  btn.classList.toggle("active", SHOW_DOLLARS);
+  if (DATA) renderBetaPortfolioBody();
+});
+
+document.querySelectorAll(".vix-range-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    VIX_RANGE = btn.dataset.vixRange;
+    document.querySelectorAll(".vix-range-btn").forEach(b => b.classList.toggle("active", b === btn));
+    if (DATA) renderVix();
+  });
+});
+
+document.querySelectorAll(".cnn-range-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    CNN_RANGE = btn.dataset.cnnRange;
+    document.querySelectorAll(".cnn-range-btn").forEach(b => b.classList.toggle("active", b === btn));
+    if (DATA) renderSentiment();
   });
 });
 
