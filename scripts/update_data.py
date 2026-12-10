@@ -12,8 +12,10 @@ Daily & On-Demand Portfolio-Driven Updater for Market & AI Compute Dashboard (v3
 from __future__ import annotations
 
 import argparse
+import base64
 import datetime as dt
 import email.utils
+import hashlib
 import html
 import json
 import math
@@ -36,6 +38,7 @@ except ImportError:
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_PATH = ROOT / "data" / "dashboard_data.json"
+ENC_DATA_PATH = ROOT / "data" / "dashboard_data.enc"
 CONFIG_PATH = ROOT / "data" / "portfolio_config.json"
 
 HEADERS = {
@@ -1647,6 +1650,61 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
         return f"fallback ({today_str})"
 
 
+def encrypt_dashboard_payload(data: dict[str, Any], password: str) -> dict[str, Any]:
+    """Encrypt full dashboard JSON with PBKDF2-SHA256 (600k iterations) + AES-256-GCM (Web Crypto compatible)."""
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    iterations = 600_000
+    salt = os.urandom(16)
+    iv = os.urandom(12)
+    key = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations, dklen=32)
+    plaintext = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    ct = AESGCM(key).encrypt(iv, plaintext, None)
+    return {
+        "v": 1,
+        "alg": "AES-256-GCM",
+        "kdf": "PBKDF2-SHA256",
+        "iter": iterations,
+        "salt": base64.b64encode(salt).decode("ascii"),
+        "iv": base64.b64encode(iv).decode("ascii"),
+        "ct": base64.b64encode(ct).decode("ascii"),
+    }
+
+
+def decrypt_dashboard_payload(envelope: dict[str, Any], password: str) -> dict[str, Any]:
+    """Decrypt AES-256-GCM dashboard envelope back into Python dict."""
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    iterations = int(envelope.get("iter", 600_000))
+    salt = base64.b64decode(envelope["salt"])
+    iv = base64.b64decode(envelope["iv"])
+    ct = base64.b64decode(envelope["ct"])
+    key = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations, dklen=32)
+    plaintext = AESGCM(key).decrypt(iv, ct, None)
+    return json.loads(plaintext.decode("utf-8"))
+
+
+def load_existing_dashboard_data(dash_pwd: str) -> dict[str, Any]:
+    """Load previous dashboard state from encrypted .enc (preferred) or plaintext .json."""
+    if ENC_DATA_PATH.exists():
+        if not dash_pwd:
+            raise RuntimeError("Found encrypted data/dashboard_data.enc but DASHBOARD_PASSWORD secret is missing!")
+        env = json.loads(ENC_DATA_PATH.read_text(encoding="utf-8"))
+        try:
+            data = decrypt_dashboard_payload(env, dash_pwd)
+            print("[INFO] Loaded & decrypted previous state from data/dashboard_data.enc", flush=True)
+            return data
+        except Exception as exc:
+            if DATA_PATH.exists():
+                print(f"[WARN] Could not decrypt existing .enc ({exc}); falling back to plaintext .json", flush=True)
+                return json.loads(DATA_PATH.read_text(encoding="utf-8"))
+            raise RuntimeError(
+                "Failed to decrypt data/dashboard_data.enc with DASHBOARD_PASSWORD. "
+                "If you changed DASHBOARD_PASSWORD, please keep the prior password or restore baseline JSON."
+            ) from exc
+    return json.loads(DATA_PATH.read_text(encoding="utf-8"))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--tickers", type=str, default=None, help="Comma-separated ETF tickers")
@@ -1654,9 +1712,10 @@ def main() -> None:
 
     now_utc = dt.datetime.now(dt.timezone.utc)
     today_str = now_utc.strftime("%Y-%m-%d")
+    dash_pwd = os.environ.get("DASHBOARD_PASSWORD", "").strip()
 
     active_etfs, benchmark = load_active_etfs(args.tickers)
-    data = json.loads(DATA_PATH.read_text(encoding="utf-8"))
+    data = load_existing_dashboard_data(dash_pwd)
 
     status = data["meta"].setdefault("feed_status", {})
     idx_st, vix_st = update_indices_and_vix(data, today_str)
@@ -1672,16 +1731,26 @@ def main() -> None:
     status["tokens_per_day"] = update_tokens_per_day(data, today_str)
     status["live_news_calendar"] = update_news_and_catalysts(data, active_etfs, today_str)
 
-    # Refresh all 4 Executive Summary bullets deterministically, then optionally polish with Gemini Flash if key is set
+    # Refresh all 4 Executive Summary bullets deterministically, then polish with AI
     refresh_executive_summary_live(data, active_etfs, today_str)
     status["ai_synthesis"] = optional_gemini_daily_synthesis(data, active_etfs, today_str)
 
     data["meta"]["last_updated_utc"] = now_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
     data["meta"]["last_updated_date"] = today_str
     data["meta"]["active_etfs"] = active_etfs
+    data["meta"]["encrypted"] = bool(dash_pwd)
 
-    DATA_PATH.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print("Dashboard v3.1 full-section update complete:", json.dumps(status, ensure_ascii=False))
+    if dash_pwd:
+        envelope = encrypt_dashboard_payload(data, dash_pwd)
+        ENC_DATA_PATH.write_text(json.dumps(envelope, separators=(",", ":")) + "\n", encoding="utf-8")
+        if DATA_PATH.exists():
+            DATA_PATH.unlink()
+        print("[INFO] Encrypted dashboard payload (AES-256-GCM / PBKDF2-600k) -> data/dashboard_data.enc (plaintext removed)", flush=True)
+    else:
+        DATA_PATH.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print("[WARN] DASHBOARD_PASSWORD not set; wrote plaintext data/dashboard_data.json", flush=True)
+
+    print("Dashboard v3.2 full-section update complete:", json.dumps(status, ensure_ascii=False))
 
 
 if __name__ == "__main__":

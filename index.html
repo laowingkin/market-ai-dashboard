@@ -132,6 +132,18 @@
       padding: 16px;
     }
     .modal-backdrop.open { display: flex; }
+    .lockscreen-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: var(--background);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .lockscreen-overlay.open { display: flex; }
+    body.is-locked header, body.is-locked main { visibility: hidden; }
     @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
     .spinning { display: inline-block; animation: spin 0.75s linear infinite; }
     .scrollbar-thin::-webkit-scrollbar { height: 6px; width: 6px; }
@@ -139,9 +151,38 @@
     .scrollbar-thin::-webkit-scrollbar-thumb { background: var(--border); border-radius: 999px; }
   </style>
 </head>
-<body class="antialiased">
+<body class="antialiased is-locked">
   <div id="tooltip" class="tooltip-box"></div>
   <div id="toast" class="toast-box"></div>
+
+  <!-- AES-256-GCM Private Dashboard Lockscreen -->
+  <div id="auth-lockscreen" class="lockscreen-overlay">
+    <div class="card p-6 sm:p-7 w-full max-w-md space-y-5 shadow-2xl">
+      <div class="text-center space-y-1.5">
+        <div class="inline-flex items-center justify-center w-12 h-12 rounded-2xl text-2xl mb-1" style="background:color-mix(in srgb,var(--primary) 16%,transparent);color:var(--primary);">🔒</div>
+        <h2 class="text-lg font-bold m-0">私人投資儀表板解鎖</h2>
+        <p class="text-xs m-0 leading-relaxed" style="color:var(--muted-foreground);">所有持倉、AI 算力與財經數據已採 <strong style="color:var(--foreground);">AES-256-GCM</strong> 端對端加密，僅在你的瀏覽器本機解密。</p>
+      </div>
+      <form id="unlock-form" class="space-y-3.5">
+        <div class="space-y-1.5">
+          <label for="unlock-pwd-input" class="text-xs font-semibold block">主密碼（DASHBOARD_PASSWORD）</label>
+          <div class="flex items-center gap-1.5">
+            <input id="unlock-pwd-input" type="password" autocomplete="current-password" placeholder="輸入你的專屬密碼…" class="flex-1 px-3 py-2.5 rounded-lg text-sm border outline-none" style="background:var(--content);color:var(--foreground);border-color:var(--border);" required />
+            <button type="button" id="toggle-pwd-vis" class="pill-btn px-2.5 py-2.5 rounded-lg text-xs cursor-pointer" title="顯示／隱藏密碼">👁️</button>
+          </div>
+        </div>
+        <label class="flex items-center gap-2 text-xs cursor-pointer select-none" style="color:var(--muted-foreground);">
+          <input id="unlock-remember-chk" type="checkbox" checked class="rounded" />
+          <span>在此裝置記住解鎖狀態（僅存於本機瀏覽器）</span>
+        </label>
+        <div id="unlock-error-msg" class="text-xs font-semibold hidden" style="color:var(--error);"></div>
+        <button id="unlock-submit-btn" type="submit" class="pill-btn active w-full py-2.5 rounded-lg text-sm font-bold cursor-pointer">🔓 解密並進入儀表板</button>
+      </form>
+      <div class="text-[11px] text-center pt-2 border-t" style="border-color:var(--card-border);color:var(--muted-foreground);">
+        PBKDF2-SHA256 (600,000 次迭代) × Web Crypto API 本機解密
+      </div>
+    </div>
+  </div>
 
   <!-- Cloud Live Refresh Settings Modal -->
   <div id="sync-modal" class="modal-backdrop">
@@ -170,14 +211,14 @@
 
       <div class="subcard p-3 text-xs space-y-1.5">
         <div class="font-bold flex items-center justify-between">
-          <span>🤖 每日 AI 全頁深度總結（香港直連・免 VPN・可 $0 免費）</span>
+          <span>🤖 每日 AI 全頁深度總結（香港直連・免 VPN）</span>
           <span id="ai-status-modal-pill" class="text-[10.5px] px-2 py-0.5 rounded-full" style="background:color-mix(in srgb,var(--warning) 18%,transparent);color:var(--warning);">檢查中</span>
         </div>
-        <div style="color:var(--muted-foreground);">支援以下<strong>香港免 VPN 直連</strong>平台，任選其一申請 Key 並貼至 GitHub Secrets 即可每日自動用 AI 撰寫全頁繁中深度總結：</div>
+        <div style="color:var(--muted-foreground);">支援以下<strong>香港免 VPN 直連</strong>平台，已依優先順序自動呼叫（DeepSeek #1 → Groq → OpenRouter）：</div>
         <div class="flex flex-wrap items-center gap-1.5 pt-1">
-          <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener noreferrer" class="pill-btn px-2 py-1 rounded text-xs no-underline">1. OpenRouter (免費 :free) ↗</a>
+          <a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener noreferrer" class="pill-btn px-2 py-1 rounded text-xs no-underline">1. DeepSeek (繁中極強) ↗</a>
           <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer" class="pill-btn px-2 py-1 rounded text-xs no-underline">2. Groq (免費 1000次/日) ↗</a>
-          <a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener noreferrer" class="pill-btn px-2 py-1 rounded text-xs no-underline">3. DeepSeek (繁中極強) ↗</a>
+          <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener noreferrer" class="pill-btn px-2 py-1 rounded text-xs no-underline">3. OpenRouter ↗</a>
           <a href="https://github.com/laowingkin/market-ai-dashboard/settings/secrets/actions/new" target="_blank" rel="noopener noreferrer" class="pill-btn active px-2.5 py-1 rounded text-xs no-underline">貼到 GitHub Secrets ↗</a>
         </div>
       </div>
@@ -199,12 +240,14 @@
         <div class="min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
             <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold tracking-wide" style="background:var(--primary);color:var(--primary-foreground);">DAILY AUTO-UPDATE</span>
+            <span id="enc-badge" class="hidden inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-semibold" style="background:color-mix(in srgb,var(--success) 16%,transparent);color:var(--success);">🔒 AES-256 加密保護</span>
             <span id="last-updated-badge" class="text-xs tabular-nums" style="color:var(--muted-foreground);">載入最新數據中…</span>
           </div>
           <h1 class="text-base sm:text-xl font-bold tracking-tight mt-0.5">個人 ETF 持倉、AI 算力與市場趨勢儀表板</h1>
         </div>
         <div class="flex items-center gap-1.5 text-xs tabular-nums flex-wrap">
           <div id="header-quotes" class="flex items-center gap-1.5 flex-wrap"></div>
+          <button id="lock-dashboard-btn" class="hidden pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer" title="立即鎖定並清除本機記住的密碼">🔒 鎖定</button>
           <button id="open-sync-modal" class="pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer" title="設定一鍵雲端全量抓取">⚙️ 雲端設定</button>
           <button id="theme-toggle" class="pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer" title="切換深色／淺色模式">☀️ 淺色</button>
         </div>
@@ -1984,13 +2027,119 @@ function setCloudProgress(html) {
   box.innerHTML = html;
 }
 
+const PWD_STORAGE_KEY = "mkt_dash_enc_pwd_v1";
+let ACTIVE_PWD = "";
+let IS_ENCRYPTED_MODE = false;
+let PENDING_ENC_ENVELOPE = null;
+
+function b64ToBytes(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function decryptDashboardEnvelope(envelope, password) {
+  if (!window.crypto || !window.crypto.subtle) {
+    throw new Error("瀏覽器不支援 Web Crypto API（請使用 HTTPS 存取）");
+  }
+  const enc = new TextEncoder();
+  const baseKey = await window.crypto.subtle.importKey(
+    "raw",
+    enc.encode(password),
+    { name: "PBKDF2" },
+    false,
+    ["deriveKey"]
+  );
+  const aesKey = await window.crypto.subtle.deriveKey(
+    {
+      name: "PBKDF2",
+      salt: b64ToBytes(envelope.salt),
+      iterations: envelope.iter || 600000,
+      hash: "SHA-256"
+    },
+    baseKey,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["decrypt"]
+  );
+  const plainBuf = await window.crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: b64ToBytes(envelope.iv) },
+    aesKey,
+    b64ToBytes(envelope.ct)
+  );
+  return JSON.parse(new TextDecoder().decode(plainBuf));
+}
+
+function showLockscreen(errMsg = "") {
+  document.body.classList.add("is-locked");
+  const overlay = document.getElementById("auth-lockscreen");
+  const errEl = document.getElementById("unlock-error-msg");
+  const inp = document.getElementById("unlock-pwd-input");
+  if (errMsg) {
+    errEl.textContent = errMsg;
+    errEl.classList.remove("hidden");
+  } else {
+    errEl.classList.add("hidden");
+  }
+  overlay.classList.add("open");
+  setTimeout(() => inp && inp.focus(), 60);
+}
+
+function hideLockscreen() {
+  document.body.classList.remove("is-locked");
+  document.getElementById("auth-lockscreen").classList.remove("open");
+  if (IS_ENCRYPTED_MODE) {
+    document.getElementById("lock-dashboard-btn").classList.remove("hidden");
+    document.getElementById("enc-badge").classList.remove("hidden");
+  }
+}
+
+function lockDashboardNow() {
+  localStorage.removeItem(PWD_STORAGE_KEY);
+  ACTIVE_PWD = "";
+  DATA = null;
+  document.getElementById("unlock-pwd-input").value = "";
+  showLockscreen("");
+  showToast("已鎖定並清除此裝置記憶的密碼");
+}
+
 async function fetchDashboardData(isManual = false) {
   const icon = document.getElementById("refresh-icon");
   if (isManual && icon) icon.classList.add("spinning");
   try {
+    // 1. Try encrypted payload first (Option B: AES-256-GCM end-to-end encrypted data)
+    const encResp = await fetch(`./data/dashboard_data.enc?t=${Date.now()}`, { cache: "no-store" });
+    if (encResp.ok) {
+      IS_ENCRYPTED_MODE = true;
+      PENDING_ENC_ENVELOPE = await encResp.json();
+      const savedPwd = ACTIVE_PWD || localStorage.getItem(PWD_STORAGE_KEY) || "";
+      if (savedPwd) {
+        try {
+          DATA = await decryptDashboardEnvelope(PENDING_ENC_ENVELOPE, savedPwd);
+          ACTIVE_PWD = savedPwd;
+          hideLockscreen();
+          if (!ACTIVE_ETFS.length) loadActiveEtfs();
+          renderAll();
+          if (isManual) showToast(`已解密並載入最新數據（${DATA.meta.last_updated_date}）`);
+          return;
+        } catch (_) {
+          localStorage.removeItem(PWD_STORAGE_KEY);
+          ACTIVE_PWD = "";
+          showLockscreen("本機記憶的密碼已失效（或主密碼已變更），請重新輸入");
+          return;
+        }
+      }
+      showLockscreen("");
+      return;
+    }
+
+    // 2. Fallback to plaintext JSON (only if encryption hasn't been enabled yet)
+    IS_ENCRYPTED_MODE = false;
     const resp = await fetch(`./data/dashboard_data.json?t=${Date.now()}`, { cache: "no-store" });
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     DATA = await resp.json();
+    hideLockscreen();
     if (!ACTIVE_ETFS.length) loadActiveEtfs();
     renderAll();
     if (isManual) showToast(`已載入最新數據（${DATA.meta.last_updated_date}）`);
@@ -2005,9 +2154,33 @@ async function fetchDashboardData(isManual = false) {
 let LAST_CLOUD_ERROR = "";
 
 async function fetchFreshDashboardJson(expectedTickers = null) {
+  const ts = Date.now();
+  if (IS_ENCRYPTED_MODE) {
+    const encUrls = [
+      `https://raw.githubusercontent.com/${GH_OWNER}/${GH_REPO}/main/data/dashboard_data.enc?t=${ts}`,
+      `./data/dashboard_data.enc?t=${ts}`
+    ];
+    for (const url of encUrls) {
+      try {
+        const resp = await fetch(url, { cache: "no-store" });
+        if (!resp.ok) continue;
+        const env = await resp.json();
+        const json = await decryptDashboardEnvelope(env, ACTIVE_PWD);
+        if (!expectedTickers || expectedTickers.every(s => json.etf_catalog && json.etf_catalog[s])) {
+          PENDING_ENC_ENVELOPE = env;
+          return json;
+        }
+      } catch (_) {}
+    }
+    const fb = await fetch(`./data/dashboard_data.enc?t=${Date.now()}`, { cache: "no-store" });
+    const fbEnv = await fb.json();
+    PENDING_ENC_ENVELOPE = fbEnv;
+    return await decryptDashboardEnvelope(fbEnv, ACTIVE_PWD);
+  }
+
   const urls = [
-    `https://raw.githubusercontent.com/${GH_OWNER}/${GH_REPO}/main/data/dashboard_data.json?t=${Date.now()}`,
-    `./data/dashboard_data.json?t=${Date.now()}`
+    `https://raw.githubusercontent.com/${GH_OWNER}/${GH_REPO}/main/data/dashboard_data.json?t=${ts}`,
+    `./data/dashboard_data.json?t=${ts}`
   ];
   for (const url of urls) {
     try {
@@ -2340,6 +2513,47 @@ document.querySelectorAll(".ev-filter").forEach(btn => {
     document.querySelectorAll(".ev-filter").forEach(b => b.classList.toggle("active", b === btn));
     renderEvents();
   });
+});
+
+document.getElementById("toggle-pwd-vis").addEventListener("click", () => {
+  const inp = document.getElementById("unlock-pwd-input");
+  inp.type = inp.type === "password" ? "text" : "password";
+});
+
+document.getElementById("lock-dashboard-btn").addEventListener("click", lockDashboardNow);
+
+document.getElementById("unlock-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const inp = document.getElementById("unlock-pwd-input");
+  const btn = document.getElementById("unlock-submit-btn");
+  const errEl = document.getElementById("unlock-error-msg");
+  const remember = document.getElementById("unlock-remember-chk").checked;
+  const pwd = (inp.value || "").trim();
+  if (!pwd || !PENDING_ENC_ENVELOPE) return;
+
+  btn.disabled = true;
+  btn.textContent = "⏳ 正在本機 AES-256 解密…";
+  errEl.classList.add("hidden");
+  try {
+    DATA = await decryptDashboardEnvelope(PENDING_ENC_ENVELOPE, pwd);
+    ACTIVE_PWD = pwd;
+    if (remember) {
+      localStorage.setItem(PWD_STORAGE_KEY, pwd);
+    } else {
+      localStorage.removeItem(PWD_STORAGE_KEY);
+    }
+    hideLockscreen();
+    if (!ACTIVE_ETFS.length) loadActiveEtfs();
+    renderAll();
+    showToast(`🔓 解密成功！已載入最新數據（${DATA.meta.last_updated_date}）`);
+  } catch (_) {
+    errEl.textContent = "❌ 密碼錯誤，AES-256-GCM 驗證失敗，請確認輸入與 GitHub Secrets 的 DASHBOARD_PASSWORD 一致。";
+    errEl.classList.remove("hidden");
+    inp.select();
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "🔓 解密並進入儀表板";
+  }
 });
 
 fetchDashboardData(false);

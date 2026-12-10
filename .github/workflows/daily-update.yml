@@ -39,7 +39,7 @@ jobs:
       - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install requests beautifulsoup4 yfinance json-repair
+          pip install requests beautifulsoup4 yfinance json-repair cryptography
 
       - name: Fetch latest market, holdings, P/E, FactSet, news & AI summary
         env:
@@ -48,6 +48,7 @@ jobs:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          DASHBOARD_PASSWORD: ${{ secrets.DASHBOARD_PASSWORD }}
         run: |
           if [ -n "$INPUT_TICKERS" ]; then
             python scripts/update_data.py --tickers "$INPUT_TICKERS"
@@ -59,9 +60,9 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/dashboard_data.json data/portfolio_config.json
+          git add -A data/
           if ! git diff --cached --quiet; then
-            git commit -m "chore(data): update portfolio & market dashboard [skip ci]"
+            git commit -m "chore(data): update encrypted portfolio & market dashboard [skip ci]"
             git pull --rebase origin main || true
             git push
           else
