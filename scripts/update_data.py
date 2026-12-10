@@ -1341,8 +1341,11 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
                 {"role": "user", "content": user_msg},
             ],
             "temperature": 0.3,
-            "max_tokens": 1600,
+            "max_tokens": 3000,
         }
+        if "openrouter.ai" in endpoint:
+            # Turn off hidden reasoning tokens so Nemotron/Qwen free models respond in ~5s directly into content!
+            body["reasoning"] = {"enabled": False}
         if use_json_mode:
             body["response_format"] = {"type": "json_object"}
 
@@ -1357,8 +1360,9 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
             r = requests.post(endpoint, headers=hdrs, json=body, timeout=(8, wall_sec))
             elapsed = round(time.monotonic() - t0, 1)
             if r.status_code == 200:
-                content = r.json()["choices"][0]["message"]["content"]
-                print(f"[INFO] AI {model_id} succeeded in {elapsed}s", flush=True)
+                msg_obj = r.json()["choices"][0]["message"]
+                content = msg_obj.get("content") or ""
+                print(f"[INFO] AI {model_id} succeeded in {elapsed}s (len={len(content)})", flush=True)
                 return content
             print(f"[WARN] {endpoint} ({model_id}) HTTP {r.status_code} ({elapsed}s): {r.text[:180]}", flush=True)
             return None
