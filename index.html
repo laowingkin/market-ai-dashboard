@@ -1,0 +1,1087 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>美股科技、AI 算力與十年估值趨勢儀表板（每日自動更新）</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root, [data-theme="dark"] {
+      --background: #0b0f17;
+      --content: #111827;
+      --card: #161f30;
+      --border: #263248;
+      --card-border: #1e293b;
+      --foreground: #f1f5f9;
+      --muted-foreground: #94a3b8;
+      --primary: #3b82f6;
+      --primary-foreground: #ffffff;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --error: #ef4444;
+      --chart-1: #3b82f6;
+      --chart-2: #10b981;
+      --chart-3: #f59e0b;
+      --chart-4: #a855f7;
+      --chart-5: #f43f5e;
+    }
+    [data-theme="light"] {
+      --background: #f8fafc;
+      --content: #f1f5f9;
+      --card: #ffffff;
+      --border: #cbd5e1;
+      --card-border: #e2e8f0;
+      --foreground: #0f172a;
+      --muted-foreground: #475569;
+      --primary: #2563eb;
+      --primary-foreground: #ffffff;
+      --success: #16a34a;
+      --warning: #d97706;
+      --error: #dc2626;
+      --chart-1: #2563eb;
+      --chart-2: #059669;
+      --chart-3: #d97706;
+      --chart-4: #7c3aed;
+      --chart-5: #e11d48;
+    }
+    * { box-sizing: border-box; }
+    body {
+      background: var(--background);
+      color: var(--foreground);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      font-size: 14px;
+      line-height: 1.55;
+      margin: 0;
+      padding: 0;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+    .subcard {
+      background: var(--content);
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+    }
+    .pill-btn {
+      transition: all 0.15s ease;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--muted-foreground);
+    }
+    .pill-btn:hover { color: var(--foreground); border-color: var(--primary); }
+    .pill-btn.active {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+      font-weight: 600;
+    }
+    .series-toggle {
+      transition: all 0.15s ease;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--foreground);
+    }
+    .series-toggle.off { opacity: 0.4; text-decoration: line-through; }
+    .tooltip-box {
+      position: fixed;
+      pointer-events: none;
+      z-index: 9999;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--foreground);
+      padding: 9px 11px;
+      border-radius: 8px;
+      font-size: 12px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+      opacity: 0;
+      transition: opacity 0.1s ease;
+      max-width: 280px;
+    }
+    .scrollbar-thin::-webkit-scrollbar { height: 6px; width: 6px; }
+    .scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: var(--border); border-radius: 999px; }
+  </style>
+</head>
+<body class="antialiased">
+  <div id="tooltip" class="tooltip-box"></div>
+
+  <!-- Sticky Header -->
+  <header class="sticky top-0 z-30 border-b" style="border-color: var(--border); background: color-mix(in srgb, var(--background) 92%, transparent); backdrop-filter: blur(10px);">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-col gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold" style="background:var(--primary);color:var(--primary-foreground);">DAILY AUTO-UPDATE</span>
+            <span id="last-updated-badge" class="text-xs tabular-nums" style="color:var(--muted-foreground);">載入最新市場數據中…</span>
+          </div>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight mt-1">美股科技、AI 算力與十年估值趨勢儀表板</h1>
+        </div>
+        <div class="flex items-center gap-2 text-xs tabular-nums flex-wrap">
+          <div id="header-quotes" class="flex items-center gap-1.5 flex-wrap"></div>
+          <button id="theme-toggle" class="pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer" title="切換深色／淺色模式">☀️ 淺色</button>
+        </div>
+      </div>
+
+      <nav id="section-tabs" class="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap pb-0.5 scrollbar-thin">
+        <button data-tab="all" class="pill-btn active px-3 py-1.5 rounded-lg text-xs cursor-pointer">全部總覽</button>
+        <button data-tab="sec-etf" class="pill-btn px-3 py-1.5 rounded-lg text-xs cursor-pointer">★ ETF 十年 NTM P/E 趨勢</button>
+        <button data-tab="sec-factset" class="pill-btn px-3 py-1.5 rounded-lg text-xs cursor-pointer">1. FactSet 財報與十年估值</button>
+        <button data-tab="sec-ai" class="pill-btn px-3 py-1.5 rounded-lg text-xs cursor-pointer">2. AI 算力與 Token 趨勢</button>
+        <button data-tab="sec-events" class="pill-btn px-3 py-1.5 rounded-lg text-xs cursor-pointer">3. 科技股宏觀與財報大事</button>
+        <button data-tab="sec-sentiment" class="pill-btn px-3 py-1.5 rounded-lg text-xs cursor-pointer">4. 市場情緒歷史趨勢</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-6">
+    <!-- KPI Strip -->
+    <section id="kpi-strip" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5"></section>
+
+    <!-- FEATURED: 11-YEAR NTM P/E TREND (QQQ, SPMO, USD, SPX) -->
+    <section id="sec-etf" class="dashboard-section card p-5 space-y-5">
+      <div class="flex flex-wrap items-start justify-between gap-3 border-b pb-3" style="border-color:var(--card-border);">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full" style="background: var(--chart-5);"></span>
+            <h2 class="text-base sm:text-lg font-bold">科技股 ETF 逾十年 NTM P/E 歷史趨勢與風險回報短評（2015 – 最新）</h2>
+          </div>
+          <p class="text-xs mt-0.5" style="color:var(--muted-foreground);">QQQ（納指 100）、SPMO（標普 500 動能）、USD 標的指數（美股半導體 SOX）及 S&amp;P 500 基準之 NTM Forward P/E（每日自動追加最新點位）</p>
+        </div>
+        <div class="flex items-center gap-1.5 text-xs flex-wrap">
+          <button data-etf-range="11Y" class="etf-range-btn pill-btn active px-2.5 py-1 rounded-md text-xs cursor-pointer">11 年+ (2015–最新)</button>
+          <button data-etf-range="5Y" class="etf-range-btn pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer">近 5 年</button>
+          <button data-etf-range="2026" class="etf-range-btn pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer">2026 年起細部</button>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div id="etf-series-toggles" class="flex flex-wrap items-center gap-2"></div>
+        <label class="flex items-center gap-1.5 cursor-pointer select-none" style="color:var(--muted-foreground);">
+          <input id="toggle-means" type="checkbox" checked class="accent-blue-500" />
+          顯示 10 年均值參考線
+        </label>
+      </div>
+
+      <div class="subcard p-4 space-y-2">
+        <div id="chart-etf-ntm-pe" class="w-full overflow-x-auto"></div>
+        <div class="text-xs pt-2 border-t leading-relaxed" style="border-color:var(--card-border);color:var(--muted-foreground);">
+          資料說明：QQQ（納指 100）與 S&amp;P 500 採 History of Market / LSEG / FactSet 歷年末與每日共識 NTM P/E；USD 為 2× 每日槓桿 ETF，曲線繪製其底層美股半導體板塊共識 NTM P/E（SOX 2011+ 均值 17.5×、2024 峰 29.7×）；SPMO 自 2015/10 成立，2024 起採 Invesco/Seeking Alpha/StockAnalysis 實測點，早年依 S&amp;P 500 動能因子週期重構，並由 GitHub Actions 每日追加新觀測值。
+        </div>
+      </div>
+
+      <div id="etf-cards" class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs tabular-nums"></div>
+
+      <div class="p-4 rounded-xl border-2" style="border-color:var(--primary);background:var(--content);">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-xs font-semibold" style="color:var(--primary);">科技股 ETF 估值與風險回報極簡短評（嚴格 ≤ 100 字）</span>
+          <span id="etf-char-count" class="text-xs tabular-nums" style="color:var(--muted-foreground);">96 字</span>
+        </div>
+        <p id="etf-commentary" class="text-sm sm:text-base font-medium leading-relaxed m-0"></p>
+      </div>
+    </section>
+
+    <!-- SECTION 1: FACTSET -->
+    <section id="sec-factset" class="dashboard-section card p-5 space-y-5">
+      <div class="flex flex-wrap items-start justify-between gap-3 border-b pb-3" style="border-color:var(--card-border);">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full" style="background: var(--chart-1);"></span>
+            <h2 class="text-base sm:text-lg font-bold">1. FactSet 最新《Earnings Insight》與 S&amp;P 500 十年估值趨勢</h2>
+          </div>
+          <p id="factset-subtitle" class="text-xs mt-0.5" style="color:var(--muted-foreground);"></p>
+        </div>
+        <div class="flex items-center gap-1.5 text-xs flex-wrap">
+          <button id="fs-toggle-eps" class="pill-btn active px-2.5 py-1 rounded-md text-xs cursor-pointer">盈利增速 (EPS)</button>
+          <button id="fs-toggle-rev" class="pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer">營收增速 (Rev)</button>
+          <button id="fs-toggle-pe10y" class="pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer">S&amp;P 500 十年 P/E</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-7 subcard p-4 flex flex-col justify-between">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <h3 id="fs-chart-title" class="text-sm font-semibold"></h3>
+            <span class="text-xs" style="color:var(--muted-foreground);">懸停檢視細項</span>
+          </div>
+          <div id="chart-factset-growth" class="w-full overflow-x-auto"></div>
+          <div id="fs-chart-foot" class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t text-xs tabular-nums" style="border-color:var(--card-border);color:var(--muted-foreground);"></div>
+        </div>
+
+        <div class="lg:col-span-5 subcard p-4 flex flex-col justify-between">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <h3 class="text-sm font-semibold">資訊科技 Q4 2026 子行業 YoY 增速</h3>
+            <span class="text-xs font-semibold tabular-nums" style="color:var(--primary);">IT 整體 +60.5% 盈利</span>
+          </div>
+          <div id="chart-it-subsectors" class="w-full overflow-x-auto"></div>
+          <div class="mt-2 p-2.5 rounded-lg border text-xs" style="border-color:var(--card-border);background:var(--card);">
+            <strong style="color:var(--warning);">半導體核心引擎效應：</strong>若剔除半導體（盈利 +128%／營收 +87%），資訊科技板塊 Q4 盈利增速將由 <strong class="tabular-nums">60.5%</strong> 驟降至 <strong class="tabular-nums">19.6%</strong>。
+          </div>
+        </div>
+      </div>
+
+      <div id="factset-metrics-grid" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- SECTION 2: AI & COMPUTE -->
+    <section id="sec-ai" class="dashboard-section card p-5 space-y-5">
+      <div class="flex flex-wrap items-start justify-between gap-3 border-b pb-3" style="border-color:var(--card-border);">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full" style="background: var(--chart-2);"></span>
+            <h2 class="text-base sm:text-lg font-bold">2. AI 行業數據、Token 爆發與算力租金長期趨勢</h2>
+          </div>
+          <p class="text-xs mt-0.5" style="color:var(--muted-foreground);">OpenRouter (3.13 京 Tokens)、Tokens Per Day (2024–最新)、Epoch AI 與 Silicon Data / Vast.ai / RunPod 追蹤</p>
+        </div>
+        <div class="flex items-center gap-1.5 text-xs flex-wrap">
+          <button id="gpu-view-30d" class="pill-btn active px-2.5 py-1 rounded-md text-xs cursor-pointer">GPU 每日走勢</button>
+          <button id="gpu-view-long" class="pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer">GPU 2024–最新週期</button>
+          <button id="gpu-view-tokens" class="pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer">全球 Token 爆發曲線</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-7 subcard p-4 flex flex-col justify-between">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <h3 id="ai-main-chart-title" class="text-sm font-semibold"></h3>
+            <div id="ai-main-legend" class="flex items-center gap-3 text-xs tabular-nums"></div>
+          </div>
+          <div id="chart-gpu-trend" class="w-full overflow-x-auto"></div>
+          <div id="ai-main-footnote" class="text-xs pt-2 border-t leading-relaxed" style="border-color:var(--card-border);color:var(--muted-foreground);"></div>
+        </div>
+
+        <div class="lg:col-span-5 subcard p-4 flex flex-col justify-between space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-semibold">公開雲端 GPU 租金跨平台對比（USD/hr）</h3>
+            <span class="text-xs" style="color:var(--muted-foreground);">Silicon Data / Vast / RunPod</span>
+          </div>
+          <div id="gpu-provider-table" class="overflow-x-auto"></div>
+          <div class="p-2.5 rounded-lg border text-xs leading-relaxed" style="border-color:var(--card-border);background:var(--card);color:var(--muted-foreground);">
+            <strong style="color:var(--foreground);">Crunch Spread（算力剪刀差）：</strong>GPU 租金過去一年反彈 ~57%（B200 24M 折價由 7.9% 擴至 18.1%，反映信貸緊縮＋隨選搶租），同時 OpenRouter 平均 Token 單價年內暴跌 <strong style="color:var(--error);">-84%</strong>。
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-6 subcard p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-semibold">開源（Open-Weight）vs 閉源（Closed）結構對比</h3>
+            <span class="text-xs" style="color:var(--muted-foreground);">OpenRouter &amp; Epoch AI</span>
+          </div>
+          <div id="chart-open-closed" class="space-y-3.5 text-xs"></div>
+          <div class="p-3 rounded-lg border text-xs leading-relaxed" style="border-color:var(--card-border);background:var(--card);color:var(--muted-foreground);">
+            <strong style="color:var(--foreground);">量價高度分化與基準實況：</strong>開源權重憑藉 <strong style="color:var(--foreground);">9× 成本優勢</strong>（混合中位價 $0.74/M vs 閉源 $6.69/M；DeepSeek V4.1 Flash、GLM 5.3 Flash 稱霸程式開發排行）奪下 73–78% 流量；閉源模型（Claude Opus 5.5、GPT-5.5/6）仍守住 <strong style="color:var(--foreground);">~75% 消費支出</strong>。Epoch AI 顯示開源平均落後前沿閉源 <strong style="color:var(--foreground);">~4 個月（8 ECI 點）</strong>，資安／深度推理落後 6–7 個月。
+          </div>
+        </div>
+
+        <div id="ai-metrics-panel" class="lg:col-span-6 subcard p-4 space-y-3"></div>
+      </div>
+    </section>
+
+    <!-- SECTION 3: EVENTS -->
+    <section id="sec-events" class="dashboard-section card p-5 space-y-4">
+      <div class="flex flex-wrap items-start justify-between gap-3 border-b pb-3" style="border-color:var(--card-border);">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full" style="background: var(--chart-3);"></span>
+            <h2 class="text-base sm:text-lg font-bold">3. 過往一週與未來一週影響科技股大事</h2>
+          </div>
+          <p class="text-xs mt-0.5" style="color:var(--muted-foreground);">宏觀經濟數據、聯儲局利率路徑、重磅科技／半導體財報與產業催化劑</p>
+        </div>
+        <div id="event-filters" class="flex items-center gap-1.5 text-xs">
+          <button data-cat="all" class="pill-btn active px-2.5 py-1 rounded-md text-xs cursor-pointer">全部事件</button>
+          <button data-cat="macro" class="pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer">宏觀／利率</button>
+          <button data-cat="tech" class="pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer">科技／晶片財報</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="subcard p-4 space-y-3">
+          <div class="flex items-center justify-between border-b pb-2" style="border-color:var(--card-border);">
+            <h3 class="text-sm font-bold">過去一週關鍵回顧</h3>
+            <span class="text-xs px-2 py-0.5 rounded border" style="background:var(--card);border-color:var(--card-border);color:var(--muted-foreground);">已落地</span>
+          </div>
+          <div id="timeline-past" class="space-y-2.5"></div>
+        </div>
+
+        <div class="subcard p-4 space-y-3">
+          <div class="flex items-center justify-between border-b pb-2" style="border-color:var(--card-border);">
+            <h3 class="text-sm font-bold">未來一週重點前瞻</h3>
+            <span class="text-xs px-2 py-0.5 rounded border font-medium" style="background:var(--card);border-color:var(--primary);color:var(--primary);">即將公佈</span>
+          </div>
+          <div id="timeline-next" class="space-y-2.5"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 4: SENTIMENT -->
+    <section id="sec-sentiment" class="dashboard-section card p-5 space-y-4">
+      <div class="flex flex-wrap items-start justify-between gap-2 border-b pb-3" style="border-color:var(--card-border);">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full" style="background: var(--chart-4);"></span>
+            <h2 class="text-base sm:text-lg font-bold">4. 市場情緒指標追蹤（最新數值與多週歷史趨勢）</h2>
+          </div>
+          <p class="text-xs mt-0.5" style="color:var(--muted-foreground);">AAII 散戶情緒連續週度趨勢 ＆ CNN 恐懼與貪婪指數多期對比</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-7 subcard p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 id="aaii-title" class="text-sm font-semibold">AAII 散戶投資者情緒調查</h3>
+            <span id="aaii-spread-badge" class="text-xs font-semibold tabular-nums px-2 py-0.5 rounded border" style="background:var(--card);border-color:var(--card-border);"></span>
+          </div>
+          <div id="aaii-kpis" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs tabular-nums"></div>
+          <div id="chart-aaii" class="w-full overflow-x-auto"></div>
+          <div class="text-xs tabular-nums flex flex-wrap justify-between gap-2 pt-1 border-t" style="border-color:var(--card-border);color:var(--muted-foreground);">
+            <span>歷史均值：看多 37.5%｜中性 31.0%｜看空 31.5%｜價差 +6.0%</span>
+            <span>每日排程自動追蹤每週最新調查並累積歷史紀錄</span>
+          </div>
+        </div>
+
+        <div class="lg:col-span-5 subcard p-4 flex flex-col justify-between space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-semibold">CNN 恐懼與貪婪指數</h3>
+            <span id="cnn-status-badge" class="text-xs font-bold px-2 py-0.5 rounded border" style="background:var(--card);"></span>
+          </div>
+          <div id="chart-cnn-gauge" class="w-full flex justify-center py-1"></div>
+          <div id="chart-cnn-compare" class="space-y-2 text-xs tabular-nums"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Data Pipeline Status Footer -->
+    <section class="card p-4 space-y-2">
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <strong class="text-xs">自動更新狀態（GitHub Actions 每日 22:30 UTC / 香港時間 06:30 執行）</strong>
+        <a href="https://github.com/laowingkin/market-ai-dashboard/actions" target="_blank" rel="noopener" class="underline" style="color:var(--primary);">檢視每日排程紀錄 ↗</a>
+      </div>
+      <div id="feed-status-pills" class="flex flex-wrap gap-1.5 text-xs tabular-nums"></div>
+    </section>
+
+    <footer class="text-xs flex flex-wrap justify-between gap-2 pb-6 pt-1 border-t" style="border-color:var(--card-border);color:var(--muted-foreground);">
+      <span>資料來源：History of Market、FactSet、Yahoo Finance、LSEG、Invesco、OpenRouter、Tokens Per Day、Epoch AI、Silicon Data、Vast.ai、RunPod、AAII、CNN Business。</span>
+      <span>本儀表板僅供市場數據彙整參考，不構成任何投資建議。</span>
+    </footer>
+  </main>
+
+  <script>
+    let DB = null;
+    let etfRange = "11Y";
+    let activeSeries = { qqq: true, spmo: true, usd: true, spx: true };
+    let showMeans = true;
+    let fsMode = "eps";
+    let aiChartMode = "30d";
+
+    const etfMeans = {
+      qqq:  { label: "QQQ 10Y 均值", val: 24.0, color: "var(--chart-1)" },
+      spmo: { label: "SPMO 週期均值", val: 20.5, color: "var(--chart-2)" },
+      usd:  { label: "半導體 2011+ 均值", val: 17.5, color: "var(--chart-5)" },
+      spx:  { label: "S&P 500 10Y 均值", val: 19.1, color: "var(--muted-foreground)" }
+    };
+    const seriesMeta = {
+      qqq:  { name: "QQQ (納指 100)", color: "var(--chart-1)", width: 2.6 },
+      spmo: { name: "SPMO (S&P 動能)", color: "var(--chart-2)", width: 2.4 },
+      usd:  { name: "USD 標的半導體 (SOX)", color: "var(--chart-5)", width: 2.6 },
+      spx:  { name: "S&P 500 基準", color: "var(--muted-foreground)", width: 1.8, dash: "4,3" }
+    };
+
+    const tooltipEl = document.getElementById("tooltip");
+    function showTip(evt, html) { tooltipEl.innerHTML = html; tooltipEl.style.opacity = "1"; moveTip(evt); }
+    function moveTip(evt) {
+      const pad = 12;
+      let x = evt.clientX + pad, y = evt.clientY + pad;
+      const rect = tooltipEl.getBoundingClientRect();
+      if (x + rect.width > window.innerWidth - 8) x = evt.clientX - rect.width - pad;
+      if (y + rect.height > window.innerHeight - 8) y = evt.clientY - rect.height - pad;
+      tooltipEl.style.left = x + "px";
+      tooltipEl.style.top = y + "px";
+    }
+    function hideTip() { tooltipEl.style.opacity = "0"; }
+
+    function fmtPct(v) {
+      const n = Number(v);
+      return `${n >= 0 ? "+" : ""}${n.toFixed(2)}%`;
+    }
+
+    function renderHeaderAndKpis() {
+      const q = DB.market_quotes;
+      const fs = DB.factset;
+      const ai = DB.ai_compute;
+      const cnn = DB.sentiment.cnn;
+      const aaii = DB.sentiment.aaii_weekly;
+      const lastAaii = aaii[aaii.length - 1];
+      const prevAaii = aaii[aaii.length - 2] || lastAaii;
+      const spread = +(lastAaii.bull - lastAaii.bear).toFixed(1);
+      const prevSpread = +(prevAaii.bull - prevAaii.bear).toFixed(1);
+      const spreadDiff = +(spread - prevSpread).toFixed(1);
+      const lastGpu = ai.gpu_daily[ai.gpu_daily.length - 1];
+
+      document.getElementById("last-updated-badge").textContent =
+        `最後自動更新：${DB.meta.last_updated_utc}（${DB.meta.schedule_note}）`;
+
+      const quotePill = (sym, obj, isDollar = false) => {
+        const col = obj.chg_pct >= 0 ? "var(--success)" : "var(--error)";
+        return `<span class="px-2 py-1 rounded-md border" style="border-color:var(--border);background:var(--card);">${sym} <strong>${isDollar ? "$" : ""}${obj.price.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> <span style="color:${col}">(${fmtPct(obj.chg_pct)})</span></span>`;
+      };
+      document.getElementById("header-quotes").innerHTML =
+        quotePill("SPX", q.SPX) + quotePill("QQQ", q.QQQ, true) + quotePill("SOX", q.SOX);
+
+      document.getElementById("kpi-strip").innerHTML = `
+        <div class="card p-4 flex flex-col justify-between gap-1.5">
+          <div class="flex items-center justify-between text-xs" style="color:var(--muted-foreground);">
+            <span>QQQ / S&amp;P 500 預期 P/E</span>
+            <span class="px-1.5 py-0.5 rounded font-medium" style="background:var(--content);color:var(--success);">低於十年均值</span>
+          </div>
+          <div class="flex items-baseline gap-2 tabular-nums">
+            <span class="text-2xl font-bold">${q.QQQ.ntm_pe}x</span>
+            <span class="text-xs" style="color:var(--muted-foreground);">QQQ（10Y ~${q.QQQ.mean_10y}x）</span>
+          </div>
+          <div class="text-xs tabular-nums" style="color:var(--muted-foreground);">S&amp;P 500 <strong style="color:var(--foreground);">${fs.forward_pe}x</strong>（10Y ${fs.pe_10y_avg}x）｜目標價 ${fs.target_price.toLocaleString()} (+${fs.target_upside_pct}%)</div>
+        </div>
+        <div class="card p-4 flex flex-col justify-between gap-1.5">
+          <div class="flex items-center justify-between text-xs" style="color:var(--muted-foreground);">
+            <span>SPMO / USD 標的半導體 NTM P/E</span>
+            <span class="px-1.5 py-0.5 rounded font-medium" style="background:var(--content);color:var(--primary);">深度壓縮</span>
+          </div>
+          <div class="flex items-baseline gap-2 tabular-nums">
+            <span class="text-2xl font-bold">${q.SPMO.ntm_pe}x</span>
+            <span class="text-xs" style="color:var(--muted-foreground);">SPMO｜半導體 <strong style="color:var(--success);">${q.USD.ntm_pe}x</strong></span>
+          </div>
+          <div class="text-xs tabular-nums" style="color:var(--muted-foreground);">半導體 2011+ 均值 ${q.USD.mean_10y}x（USD 2×槓桿 ${q.USD.price ? "$" + q.USD.price : ""}）</div>
+        </div>
+        <div class="card p-4 flex flex-col justify-between gap-1.5">
+          <div class="flex items-center justify-between text-xs" style="color:var(--muted-foreground);">
+            <span>全球日均 Token ／ GPU 租金</span>
+            <span class="px-1.5 py-0.5 rounded font-medium" style="background:var(--content);color:var(--warning);">算力偏緊</span>
+          </div>
+          <div class="flex items-baseline gap-2 tabular-nums">
+            <span class="text-2xl font-bold">~${ai.tokens_per_day_t}T</span>
+            <span class="text-xs font-semibold" style="color:var(--warning);">B200 $${lastGpu.b200.toFixed(2)}/hr</span>
+          </div>
+          <div class="text-xs tabular-nums" style="color:var(--muted-foreground);">OpenRouter ${ai.openrouter_annual_q}京 (Agent ${ai.openrouter_agent_share_pct}%)｜H100 <strong style="color:var(--foreground);">$${lastGpu.h100.toFixed(2)}</strong></div>
+        </div>
+        <div class="card p-4 flex flex-col justify-between gap-1.5">
+          <div class="flex items-center justify-between text-xs" style="color:var(--muted-foreground);">
+            <span>市場情緒溫度計</span>
+            <span class="px-1.5 py-0.5 rounded font-medium" style="background:var(--content);color:${cnn.score < 45 ? 'var(--error)' : 'var(--success)'};">${cnn.rating_zh}</span>
+          </div>
+          <div class="flex items-baseline gap-2 tabular-nums">
+            <span class="text-2xl font-bold" style="color:${cnn.score < 45 ? 'var(--error)' : 'var(--success)'};">${cnn.score}</span>
+            <span class="text-xs" style="color:var(--muted-foreground);">CNN（一週前 ${cnn.one_week_ago}）</span>
+          </div>
+          <div class="text-xs tabular-nums" style="color:var(--muted-foreground);">AAII 牛熊價差 <strong style="color:var(--foreground);">${spread >= 0 ? "+" : ""}${spread}%</strong>（週 ${spreadDiff >= 0 ? "+" : ""}${spreadDiff}pp）</div>
+        </div>
+      `;
+
+      // Feed status pills
+      document.getElementById("feed-status-pills").innerHTML = Object.entries(DB.meta.feed_status || {}).map(([k, v]) => `
+        <span class="px-2 py-0.5 rounded border" style="background:var(--content);border-color:var(--card-border);color:var(--muted-foreground);">
+          <strong style="color:var(--foreground);">${k}</strong>: ${v}
+        </span>
+      `).join("");
+    }
+
+    function renderEtfSection() {
+      const q = DB.market_quotes;
+      const toggleConfigs = [
+        { k: "qqq", label: `QQQ（納指 100）<strong>${q.QQQ.ntm_pe}x</strong>`, color: "var(--chart-1)" },
+        { k: "spmo", label: `SPMO（S&amp;P 動能）<strong>${q.SPMO.ntm_pe}x</strong>`, color: "var(--chart-2)" },
+        { k: "usd", label: `USD 標的半導體（SOX）<strong>${q.USD.ntm_pe}x</strong>`, color: "var(--chart-5)" },
+        { k: "spx", label: `S&amp;P 500 基準 <strong>${DB.factset.forward_pe}x</strong>`, color: "var(--muted-foreground)" }
+      ];
+      const togWrap = document.getElementById("etf-series-toggles");
+      togWrap.innerHTML = toggleConfigs.map(t => `
+        <button data-series="${t.k}" class="series-toggle ${activeSeries[t.k] ? "" : "off"} px-2.5 py-1 rounded-md flex items-center gap-1.5 cursor-pointer">
+          <span class="w-2.5 h-2.5 rounded-full inline-block" style="background:${t.color};"></span>
+          <span>${t.label}</span>
+        </button>
+      `).join("");
+      togWrap.querySelectorAll("button").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const k = btn.dataset.series;
+          activeSeries[k] = !activeSeries[k];
+          btn.classList.toggle("off", !activeSeries[k]);
+          renderEtfNtmPeChart();
+        });
+      });
+
+      document.getElementById("etf-cards").innerHTML = `
+        <div class="subcard p-3.5 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-bold">QQQ（納指 100）</span>
+            <span class="px-2 py-0.5 rounded border font-medium" style="background:var(--card);border-color:var(--success);color:var(--success);">低於均值 1.8σ</span>
+          </div>
+          <div class="flex justify-between"><span style="color:var(--muted-foreground);">最新 NTM P/E</span><strong>${q.QQQ.ntm_pe}x（${q.QQQ.ntm_pe_range}）</strong></div>
+          <div class="flex justify-between"><span style="color:var(--muted-foreground);">10年均值 / 區間</span><span>~${q.QQQ.mean_10y}x（16.6x – 28.8x）</span></div>
+          <div class="flex justify-between"><span style="color:var(--muted-foreground);">最新價 / 距 52W 高</span><span>$${q.QQQ.price} / ${q.QQQ.from_52w_high_pct}%</span></div>
+        </div>
+        <div class="subcard p-3.5 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-bold">SPMO（S&amp;P 500 動能）</span>
+            <span class="px-2 py-0.5 rounded border font-medium" style="background:var(--card);border-color:var(--primary);color:var(--primary);">半年換倉輪動</span>
+          </div>
+          <div class="flex justify-between"><span style="color:var(--muted-foreground);">最新 NTM P/E</span><strong>${q.SPMO.ntm_pe}x（${q.SPMO.ntm_pe_range}）</strong></div>
+          <div class="flex justify-between"><span style="color:var(--muted-foreground);">歷史均值 / 2025 峰</span><span>~${q.SPMO.mean_10y}x / 27.8x</span></div>
+          <div class="flex justify-between"><span style="color:var(--muted-foreground);">最新價 / 60日波動</span><span style="color:var(--warning);">$${q.SPMO.price} / ${q.SPMO.vol_60d}%</span></div>
+        </div>
+        <div class="subcard p-3.5 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-bold">USD（2× 半導體槓桿）</span>
+            <span class="px-2 py-0.5 rounded border font-medium" style="background:var(--card);border-color:var(--error);color:var(--error);">2倍日複利槓桿</span>
+          </div>
+          <div class="flex justify-between"><span style="color:var(--muted-foreground);">底層半導體 NTM P/E</span><strong style="color:var(--success);">${q.USD.ntm_pe}x（SOX）</strong></div>
+          <div class="flex justify-between"><span style="color:var(--muted-foreground);">2011+ 均值 / 2024 峰</span><span>${q.USD.mean_10y}x / 29.7x</span></div>
+          <div class="flex justify-between"><span style="color:var(--muted-foreground);">最新價 / 近 3 月跌幅</span><span style="color:var(--error);">$${q.USD.price} / ${q.USD.ret_3m_pct}%</span></div>
+        </div>
+      `;
+
+      document.getElementById("etf-commentary").textContent = DB.etf_commentary_100;
+      document.getElementById("etf-char-count").textContent = `${DB.etf_commentary_100.length} 字`;
+      renderEtfNtmPeChart();
+    }
+
+    function renderEtfNtmPeChart() {
+      const all = DB.etf_ntm_pe_history;
+      let data = all;
+      if (etfRange === "5Y") data = all.filter(p => p.d >= "2021-12");
+      if (etfRange === "2026") data = all.filter(p => p.d >= "2025-12");
+
+      const W = 820, H = 300, padL = 48, padR = 64, padT = 22, padB = 38;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+      const n = data.length, yMin = 8, yMax = 32;
+      const xPos = i => padL + (n === 1 ? plotW / 2 : (i / (n - 1)) * plotW);
+      const yPos = v => padT + plotH * (1 - (v - yMin) / (yMax - yMin));
+
+      let svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto min-w-[540px]">`;
+      [10, 15, 20, 25, 30].forEach(g => {
+        const y = yPos(g);
+        svg += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="var(--card-border)" stroke-dasharray="3,3" />`;
+        svg += `<text x="${padL - 8}" y="${y + 4}" text-anchor="end" font-size="12" fill="var(--muted-foreground)">${g}x</text>`;
+      });
+
+      if (showMeans) {
+        Object.keys(etfMeans).forEach(k => {
+          if (!activeSeries[k]) return;
+          const m = etfMeans[k], y = yPos(m.val);
+          svg += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${m.color}" stroke-width="1" stroke-dasharray="4,4" opacity="0.55" />`;
+          svg += `<text x="${W - padR + 5}" y="${y + 4}" text-anchor="start" font-size="12" fill="${m.color}" opacity="0.9">${m.val}x</text>`;
+        });
+      }
+
+      ["spx", "spmo", "usd", "qqq"].forEach(k => {
+        if (!activeSeries[k]) return;
+        const meta = seriesMeta[k];
+        const pts = data.map((p, i) => `${xPos(i).toFixed(1)},${yPos(p[k]).toFixed(1)}`).join(" ");
+        svg += `<polyline points="${pts}" fill="none" stroke="${meta.color}" stroke-width="${meta.width}" ${meta.dash ? `stroke-dasharray="${meta.dash}"` : ""} stroke-linejoin="round" stroke-linecap="round" />`;
+        data.forEach((p, i) => {
+          svg += `<circle cx="${xPos(i).toFixed(1)}" cy="${yPos(p[k]).toFixed(1)}" r="${i === n - 1 ? 4.5 : 2.5}" fill="${meta.color}" />`;
+        });
+      });
+
+      const step = n > 14 ? Math.ceil(n / 10) : (n > 10 ? 2 : 1);
+      data.forEach((p, i) => {
+        if (i % step === 0 || i === n - 1) {
+          const lbl = etfRange === "11Y" && p.d.endsWith("-12") && p.d < "2026-01" ? p.d.slice(0, 4) : p.d.slice(2);
+          svg += `<text x="${xPos(i)}" y="${H - 12}" text-anchor="middle" font-size="12" fill="${i === n - 1 ? "var(--foreground)" : "var(--muted-foreground)"}" font-weight="${i === n - 1 ? "700" : "400"}">${lbl}</text>`;
+        }
+      });
+
+      const colW = plotW / Math.max(n - 1, 1);
+      svg += `<line id="etf-crosshair" x1="0" y1="${padT}" x2="0" y2="${padT + plotH}" stroke="var(--foreground)" stroke-width="1" stroke-dasharray="3,3" opacity="0" />`;
+      data.forEach((p, i) => {
+        svg += `<rect class="etf-col cursor-pointer" data-idx="${i}" x="${xPos(i) - colW / 2}" y="${padT}" width="${colW}" height="${plotH}" fill="transparent" />`;
+      });
+      svg += `</svg>`;
+
+      const container = document.getElementById("chart-etf-ntm-pe");
+      container.innerHTML = svg;
+      const ch = container.querySelector("#etf-crosshair");
+      container.querySelectorAll(".etf-col").forEach(col => {
+        const idx = +col.dataset.idx, p = data[idx];
+        col.addEventListener("mouseenter", e => {
+          ch.setAttribute("x1", xPos(idx)); ch.setAttribute("x2", xPos(idx)); ch.setAttribute("opacity", "0.45");
+          let rows = `<div style="font-weight:700;margin-bottom:4px;">${p.d} · ${p.era || ""}</div>`;
+          if (activeSeries.qqq)  rows += `<div><span style="color:var(--chart-1)">●</span> QQQ (NDX)：<strong>${p.qqq.toFixed(1)}x</strong></div>`;
+          if (activeSeries.spmo) rows += `<div><span style="color:var(--chart-2)">●</span> SPMO (動能)：<strong>${p.spmo.toFixed(1)}x</strong></div>`;
+          if (activeSeries.usd)  rows += `<div><span style="color:var(--chart-5)">●</span> USD 標的半導體：<strong>${p.usd.toFixed(1)}x</strong></div>`;
+          if (activeSeries.spx)  rows += `<div><span style="color:var(--muted-foreground)">●</span> S&amp;P 500：<strong>${p.spx.toFixed(1)}x</strong></div>`;
+          showTip(e, rows);
+        });
+        col.addEventListener("mousemove", moveTip);
+        col.addEventListener("mouseleave", () => { ch.setAttribute("opacity", "0"); hideTip(); });
+      });
+    }
+
+    function renderFactSetSection() {
+      const fs = DB.factset;
+      document.getElementById("factset-subtitle").textContent =
+        `報告發布日：${fs.report_date}（John Butters）｜Q3 財報季（99% 已揭露）＋ Q4/CY26–27 預估 ＋ 11 年 Forward P/E 軌跡`;
+      document.getElementById("fs-chart-foot").innerHTML =
+        `<span>Q4 2026 將創連續第 4 季盈利 &gt;25% 及連續第 9 季雙位數增長</span><span>Q3 成績單：${fs.q3_eps_beat_pct}% EPS 超預期｜${fs.q3_rev_beat_pct}% 營收超預期</span>`;
+
+      renderFactSetChart();
+
+      const maxV = 135;
+      document.getElementById("chart-it-subsectors").innerHTML = `<div class="space-y-2.5 text-xs tabular-nums">` + fs.it_subsectors.map(s => `
+        <div class="space-y-1">
+          <div class="flex justify-between"><span class="font-medium">${s.name}</span><span><strong style="color:var(--chart-1)">盈利 +${s.eps}%</strong> <span style="color:var(--muted-foreground)">/ 營收 +${s.rev}%</span></span></div>
+          <div class="space-y-1">
+            <div class="w-full h-2 rounded-full overflow-hidden" style="background:var(--card);"><div class="h-full rounded-full" style="width:${Math.max(2, (s.eps / maxV) * 100)}%;background:var(--chart-1);"></div></div>
+            <div class="w-full h-1.5 rounded-full overflow-hidden" style="background:var(--card);"><div class="h-full rounded-full" style="width:${Math.max(2, (s.rev / maxV) * 100)}%;background:var(--chart-3);opacity:0.85;"></div></div>
+          </div>
+        </div>
+      `).join("") + `</div>`;
+
+      const peItems = [
+        { label: "S&P 500 最新 Forward P/E", val: fs.forward_pe, color: "var(--success)", bold: true },
+        { label: "Q3 末（2026/09/30）", val: fs.pe_q3_end, color: "var(--chart-3)" },
+        { label: "10 年歷史均值", val: fs.pe_10y_avg, color: "var(--muted-foreground)" },
+        { label: "5 年歷史均值", val: fs.pe_5y_avg, color: "var(--warning)" }
+      ];
+
+      document.getElementById("factset-metrics-grid").innerHTML = `
+        <div class="subcard p-4 space-y-3">
+          <div class="flex items-center justify-between"><h4 class="text-xs font-semibold uppercase" style="color:var(--muted-foreground);">最新估值 vs 歷史均值</h4><span class="text-xs font-semibold" style="color:var(--success);">低於 5Y 均值 11.2%</span></div>
+          <div class="space-y-2.5 text-xs tabular-nums">${peItems.map(item => `
+            <div class="space-y-1">
+              <div class="flex justify-between"><span style="color:${item.bold ? 'var(--foreground)' : 'var(--muted-foreground)'};font-weight:${item.bold ? 700 : 400};">${item.label}</span><span style="color:${item.bold ? 'var(--success)' : 'var(--foreground)'};font-weight:700;">${item.val.toFixed(1)}x</span></div>
+              <div class="w-full h-2 rounded-full overflow-hidden" style="background:var(--card);"><div class="h-full rounded-full" style="width:${(item.val / 22) * 100}%;background:${item.color};"></div></div>
+            </div>`).join("")}
+          </div>
+          <p class="text-xs leading-relaxed m-0" style="color:var(--muted-foreground);">自 9/30 指數回調 -3.2%，而 NTM EPS 反升 +4.8%，Forward P/E 壓縮至 ${fs.forward_pe}x；Trailing P/E ${fs.trailing_pe}x（持平 10 年均值）。</p>
+        </div>
+        <div class="subcard p-4 space-y-3">
+          <div class="flex items-center justify-between"><h4 class="text-xs font-semibold uppercase" style="color:var(--muted-foreground);">企業盈利指引（EPS Guidance）</h4><span class="text-xs font-semibold" style="color:var(--success);">優於歷史均值</span></div>
+          <div class="space-y-2 text-xs">
+            <div class="flex justify-between"><span>Q4 2026 正面指引（${fs.guidance_pos_count} 家）</span><span class="font-bold tabular-nums" style="color:var(--success);">${fs.guidance_pos_pct}%</span></div>
+            <div class="w-full h-3 rounded-full overflow-hidden flex"><div style="width:${fs.guidance_pos_pct}%;background:var(--success);"></div><div style="width:${100 - fs.guidance_pos_pct}%;background:var(--error);"></div></div>
+            <div class="flex justify-between" style="color:var(--muted-foreground);"><span>負面指引：${fs.guidance_neg_count} 家（${100 - fs.guidance_pos_pct}%）</span><span>合計 ${fs.guidance_pos_count + fs.guidance_neg_count} 家</span></div>
+          </div>
+          <div class="grid grid-cols-2 gap-2 pt-1 text-xs tabular-nums">
+            <div class="p-2 rounded border" style="background:var(--card);border-color:var(--card-border);"><div style="color:var(--muted-foreground);">5年／10年正面均值</div><div class="font-semibold mt-0.5">${fs.guidance_5y_pos_pct}% / ${fs.guidance_10y_pos_pct}%</div></div>
+            <div class="p-2 rounded border" style="background:var(--card);border-color:var(--card-border);"><div style="color:var(--muted-foreground);">全年度指引 (271家)</div><div class="font-semibold mt-0.5">正面 68% / 負面 32%</div></div>
+          </div>
+          <p class="text-xs leading-relaxed m-0" style="color:var(--muted-foreground);">Q4 EPS 季內上修 +1.5%（至 $94.94），逆轉近 5 年 -2.3% 下修常態；CY26 EPS $367.20、CY27 $427.70。</p>
+        </div>
+        <div class="subcard p-4 space-y-3">
+          <div class="flex items-center justify-between"><h4 class="text-xs font-semibold uppercase" style="color:var(--muted-foreground);">華爾街目標價與評級</h4><span class="text-xs font-semibold tabular-nums" style="color:var(--primary);">${fs.ratings_total.toLocaleString()} 筆評級</span></div>
+          <div class="p-3 rounded-lg border flex items-center justify-between" style="background:var(--card);border-color:var(--card-border);">
+            <div><div class="text-xs" style="color:var(--muted-foreground);">S&amp;P 500 由下而上目標價</div><div class="text-xl font-bold tabular-nums mt-0.5">${fs.target_price.toLocaleString()}</div></div>
+            <div class="text-right tabular-nums"><div class="text-sm font-bold" style="color:var(--success);">+${fs.target_upside_pct}%</div><div class="text-xs" style="color:var(--muted-foreground);">對比 ${fs.report_close.toLocaleString()}</div></div>
+          </div>
+          <div class="space-y-1.5 text-xs tabular-nums">
+            <div class="flex justify-between"><span>資訊科技潛在漲幅（第一）</span><strong style="color:var(--success);">+${fs.it_upside_pct}%</strong></div>
+            <div class="flex justify-between"><span>通訊服務潛在漲幅（第二）</span><strong style="color:var(--success);">+${fs.comm_upside_pct}%</strong></div>
+            <div class="flex justify-between"><span>買入 / 持有 / 賣出</span><strong>${fs.ratings_buy_pct}% / ${fs.ratings_hold_pct}% / ${fs.ratings_sell_pct}%</strong></div>
+            <div class="flex justify-between"><span>資訊科技買入比例</span><strong style="color:var(--primary);">${fs.it_buy_pct}%（通訊 71%）</strong></div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderFactSetChart() {
+      const titleEl = document.getElementById("fs-chart-title");
+      const container = document.getElementById("chart-factset-growth");
+      if (fsMode === "pe10y") {
+        titleEl.textContent = "S&P 500 逾十年 Forward 12M P/E 歷史軌跡（2015 – 最新）";
+        const data = DB.etf_ntm_pe_history;
+        const W = 560, H = 220, padL = 42, padR = 16, padT = 22, padB = 34;
+        const plotW = W - padL - padR, plotH = H - padT - padB;
+        const yMin = 12, yMax = 25;
+        const xPos = i => padL + (i / (data.length - 1)) * plotW;
+        const yPos = v => padT + plotH * (1 - (v - yMin) / (yMax - yMin));
+        let svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto min-w-[420px]">`;
+        [14, 17, 20, 23].forEach(g => {
+          const y = yPos(g);
+          svg += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="var(--card-border)" stroke-dasharray="3,3" />`;
+          svg += `<text x="${padL - 6}" y="${y + 4}" text-anchor="end" font-size="12" fill="var(--muted-foreground)">${g}x</text>`;
+        });
+        const y10 = yPos(DB.factset.pe_10y_avg);
+        svg += `<line x1="${padL}" y1="${y10}" x2="${W - padR}" y2="${y10}" stroke="var(--warning)" stroke-width="1.4" stroke-dasharray="5,4" />`;
+        svg += `<text x="${W - padR}" y="${y10 - 5}" text-anchor="end" font-size="12" font-weight="600" fill="var(--warning)">10年均值 ${DB.factset.pe_10y_avg}x</text>`;
+        const pts = data.map((p, i) => `${xPos(i).toFixed(1)},${yPos(p.spx).toFixed(1)}`).join(" ");
+        svg += `<polyline points="${pts}" fill="none" stroke="var(--chart-1)" stroke-width="2.4" stroke-linejoin="round" />`;
+        data.forEach((p, i) => {
+          svg += `<circle class="fs-pe-dot cursor-pointer" data-idx="${i}" cx="${xPos(i)}" cy="${yPos(p.spx)}" r="${i === data.length - 1 ? 4.5 : 3}" fill="var(--chart-1)" />`;
+          if (i % 3 === 0 || i === data.length - 1) svg += `<text x="${xPos(i)}" y="${H - 10}" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">${p.d.slice(2)}</text>`;
+        });
+        svg += `</svg>`;
+        container.innerHTML = svg;
+        container.querySelectorAll(".fs-pe-dot").forEach(el => {
+          const p = data[+el.dataset.idx];
+          el.addEventListener("mouseenter", e => showTip(e, `<strong>S&amp;P 500 (${p.d})</strong><br/>Forward P/E：<strong>${p.spx}x</strong><br/><span style="color:var(--muted-foreground)">${p.era || ""}</span>`));
+          el.addEventListener("mousemove", moveTip);
+          el.addEventListener("mouseleave", hideTip);
+        });
+        return;
+      }
+
+      const data = DB.factset.trajectory[fsMode];
+      titleEl.textContent = fsMode === "eps" ? "S&P 500 盈利 YoY 增長預估軌跡（Q4 2026 – CY 2027）" : "S&P 500 營收 YoY 增長預估軌跡（Q4 2026 – CY 2027）";
+      const W = 560, H = 220, padL = 42, padR = 16, padT = 26, padB = 34;
+      const maxVal = fsMode === "eps" ? 40 : 18;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+      const barStep = plotW / data.length, barW = Math.min(44, barStep * 0.56);
+      const gridSteps = fsMode === "eps" ? [0, 10, 20, 30, 40] : [0, 5, 10, 15];
+      const avgVal = fsMode === "eps" ? 13.3 : 8.3, avgY = padT + plotH * (1 - avgVal / maxVal);
+
+      let svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto min-w-[420px]">`;
+      gridSteps.forEach(g => {
+        const y = padT + plotH * (1 - g / maxVal);
+        svg += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="var(--card-border)" stroke-dasharray="3,3" />`;
+        svg += `<text x="${padL - 6}" y="${y + 4}" text-anchor="end" font-size="12" fill="var(--muted-foreground)">${g}%</text>`;
+      });
+      svg += `<line x1="${padL}" y1="${avgY}" x2="${W - padR}" y2="${avgY}" stroke="var(--warning)" stroke-width="1.5" stroke-dasharray="5,4" />`;
+      svg += `<text x="${W - padR}" y="${avgY - 5}" text-anchor="end" font-size="12" font-weight="600" fill="var(--warning)">5年均值 ${avgVal}%</text>`;
+      data.forEach((d, i) => {
+        const cx = padL + i * barStep + barStep / 2, bh = (d.val / maxVal) * plotH, y = padT + plotH - bh;
+        svg += `<g class="cursor-pointer fs-bar" data-idx="${i}"><rect x="${cx - barW / 2}" y="${y}" width="${barW}" height="${bh}" rx="5" fill="${d.highlight ? "var(--chart-2)" : "var(--chart-1)"}" opacity="0.92"></rect><text x="${cx}" y="${y - 6}" text-anchor="middle" font-size="12" font-weight="700" fill="var(--foreground)">+${d.val}%</text><text x="${cx}" y="${H - 10}" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">${d.label}</text></g>`;
+      });
+      svg += `</svg>`;
+      container.innerHTML = svg;
+      container.querySelectorAll(".fs-bar").forEach(el => {
+        const item = data[+el.dataset.idx];
+        el.addEventListener("mouseenter", e => showTip(e, `<strong>${item.label}（${fsMode === "eps" ? "盈利" : "營收"}）</strong><br/>YoY 預估：<strong>+${item.val}%</strong><br/><span style="color:var(--muted-foreground)">${item.note}</span>`));
+        el.addEventListener("mousemove", moveTip);
+        el.addEventListener("mouseleave", hideTip);
+      });
+    }
+
+    function renderAISection() {
+      const ai = DB.ai_compute;
+      renderAIChart();
+
+      document.getElementById("gpu-provider-table").innerHTML = `
+        <table class="w-full text-xs text-left border-collapse tabular-nums">
+          <thead><tr class="border-b" style="border-color:var(--border);color:var(--muted-foreground);"><th class="py-2 pr-2 font-medium">晶片型號</th><th class="py-2 px-2 font-medium">Silicon Data</th><th class="py-2 px-2 font-medium">Vast.ai (起/中位)</th><th class="py-2 pl-2 font-medium">RunPod</th></tr></thead>
+          <tbody>${ai.providers.map(r => `
+            <tr class="border-b" style="border-color:var(--card-border);">
+              <td class="py-2 pr-2 font-semibold">${r.gpu}</td>
+              <td class="py-2 px-2 ${r.bold ? "font-bold" : ""}">${r.sd}</td>
+              <td class="py-2 px-2">${r.vast}</td>
+              <td class="py-2 pl-2">${r.runpod}</td>
+            </tr>`).join("")}
+          </tbody>
+        </table>`;
+
+      document.getElementById("chart-open-closed").innerHTML = ai.open_closed.map(m => `
+        <div class="space-y-1">
+          <div class="font-medium">${m.title}</div>
+          <div class="w-full h-5 rounded-md overflow-hidden flex text-xs font-semibold tabular-nums">
+            <div class="flex items-center justify-center px-1.5 truncate" style="width:${Math.max(m.leftPct, 18)}%;background:var(--chart-2);color:var(--primary-foreground);">${m.leftLabel}</div>
+            <div class="flex items-center justify-center px-1.5 truncate" style="width:${100 - Math.max(m.leftPct, 18)}%;background:var(--chart-1);color:var(--primary-foreground);">${m.rightLabel}</div>
+          </div>
+          <div class="text-xs" style="color:var(--muted-foreground);">${m.note}</div>
+        </div>`).join("");
+
+      document.getElementById("ai-metrics-panel").innerHTML = `
+        <div class="flex items-center justify-between"><h3 class="text-sm font-semibold">Token 消耗爆發與 Epoch AI 算力縮放指標</h3><span class="text-xs" style="color:var(--muted-foreground);">多源交叉驗證</span></div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs tabular-nums">
+          <div class="p-2.5 rounded-lg border" style="background:var(--card);border-color:var(--card-border);"><div style="color:var(--muted-foreground);">全球日均 Token</div><div class="text-base font-bold mt-0.5">~${ai.tokens_per_day_t}T/日</div><div style="color:var(--muted-foreground);">累計 ${ai.tokens_cumulative_q} 京</div></div>
+          <div class="p-2.5 rounded-lg border" style="background:var(--card);border-color:var(--card-border);"><div style="color:var(--muted-foreground);">算力產能利用率</div><div class="text-base font-bold mt-0.5" style="color:var(--success);">~${ai.tokens_utilization_pct}%</div><div style="color:var(--muted-foreground);">總承載 ~${ai.tokens_capacity_t}T/日</div></div>
+          <div class="p-2.5 rounded-lg border" style="background:var(--card);border-color:var(--card-border);"><div style="color:var(--muted-foreground);">OpenRouter 年量</div><div class="text-base font-bold mt-0.5" style="color:var(--primary);">${ai.openrouter_annual_q} 京</div><div style="color:var(--muted-foreground);">年增 25×｜週 250T</div></div>
+          <div class="p-2.5 rounded-lg border" style="background:var(--card);border-color:var(--card-border);"><div style="color:var(--muted-foreground);">Agentic 佔比</div><div class="text-base font-bold mt-0.5">${ai.openrouter_agent_share_pct}%</div><div style="color:var(--muted-foreground);">單次 86.2K (24×人類)</div></div>
+          <div class="p-2.5 rounded-lg border" style="background:var(--card);border-color:var(--card-border);"><div style="color:var(--muted-foreground);">Epoch 訓練算力</div><div class="text-base font-bold mt-0.5">5× / 年</div><div style="color:var(--muted-foreground);">ECI +14 點/年</div></div>
+          <div class="p-2.5 rounded-lg border" style="background:var(--card);border-color:var(--card-border);"><div style="color:var(--muted-foreground);">五大雲商集中度</div><div class="text-base font-bold mt-0.5">71%</div><div style="color:var(--muted-foreground);">1GW 造價 $380B</div></div>
+        </div>
+        <ul class="space-y-1.5 text-xs list-disc pl-4 leading-relaxed" style="color:var(--muted-foreground);">
+          <li><strong style="color:var(--foreground);">Tokens Per Day 區域動能：</strong>中國兩年激增約 1,400 倍（0.1→140T/日）、Google 增 ~330 倍；美（12–18 UTC）與中（00–10 UTC）峰值互補，全球 13 UTC 最繁忙。</li>
+          <li><strong style="color:var(--foreground);">程式代理排行：</strong>專用程式代理 30 日流量由 <strong style="color:var(--foreground);">Claude Code（44.69T，22.3%）</strong> 領先，次為 Kilo Code（23.59T）、pi（16.58T）、Codex（13.20T）。</li>
+          <li><strong style="color:var(--foreground);">硬體效率：</strong>季度新增 AI 晶片算力年增 2.5×、晶片每美元效能年增 +49%、每瓦效能 +34%；最大單體資料中心 Colossus 2 達 150 萬 H100 等效算力。</li>
+        </ul>`;
+    }
+
+    function renderAIChart() {
+      const ai = DB.ai_compute;
+      const titleEl = document.getElementById("ai-main-chart-title");
+      const legendEl = document.getElementById("ai-main-legend");
+      const footEl = document.getElementById("ai-main-footnote");
+      const container = document.getElementById("chart-gpu-trend");
+      const W = 580, H = 230, padL = 50, padR = 20, padT = 20, padB = 34;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+
+      if (aiChartMode === "30d") {
+        const gpuDaily = ai.gpu_daily;
+        const last = gpuDaily[gpuDaily.length - 1];
+        titleEl.textContent = `Silicon Data GPU 租金每日走勢（${gpuDaily[0].d.slice(5)} – ${last.d.slice(5)}）`;
+        legendEl.innerHTML = `<span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background:var(--chart-1)"></span>B200: $${last.b200.toFixed(2)}</span><span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background:var(--chart-2)"></span>H100: $${last.h100.toFixed(2)}</span>`;
+        footEl.innerHTML = `<strong style="color:var(--foreground);">每日追蹤：</strong>B200 與 H100 現貨租金指數由 Silicon Data 每日更新並自動累積於此序列。`;
+        const n = gpuDaily.length, yMin = 2.6, yMax = Math.max(8.2, Math.max(...gpuDaily.map(x => x.b200)) + 0.4);
+        const xPos = i => padL + (i / Math.max(n - 1, 1)) * plotW;
+        const yPos = v => padT + plotH * (1 - (v - yMin) / (yMax - yMin));
+        let svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto min-w-[440px]">`;
+        [3, 4.5, 6, 7.5].forEach(val => {
+          const y = yPos(val);
+          svg += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="var(--card-border)" stroke-dasharray="3,3" />`;
+          svg += `<text x="${padL - 6}" y="${y + 4}" text-anchor="end" font-size="12" fill="var(--muted-foreground)">$${val.toFixed(1)}</text>`;
+        });
+        const labelIdx = [0, Math.floor(n / 4), Math.floor(n / 2), Math.floor((3 * n) / 4), n - 1];
+        [...new Set(labelIdx)].forEach(idx => svg += `<text x="${xPos(idx)}" y="${H - 10}" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">${gpuDaily[idx].d.slice(5)}</text>`);
+        ["b200", "h100"].forEach((k, ki) => {
+          const color = ki === 0 ? "var(--chart-1)" : "var(--chart-2)";
+          const pts = gpuDaily.map((p, i) => `${xPos(i).toFixed(1)},${yPos(p[k]).toFixed(1)}`).join(" ");
+          svg += `<polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2.4" stroke-linejoin="round" />`;
+          svg += `<circle cx="${xPos(n - 1)}" cy="${yPos(last[k])}" r="4" fill="${color}" />`;
+        });
+        const colW = plotW / n;
+        gpuDaily.forEach((p, i) => svg += `<rect class="gpu-col cursor-pointer" data-idx="${i}" x="${xPos(i) - colW / 2}" y="${padT}" width="${colW}" height="${plotH}" fill="transparent" />`);
+        svg += `</svg>`;
+        container.innerHTML = svg;
+        container.querySelectorAll(".gpu-col").forEach(col => {
+          const p = gpuDaily[+col.dataset.idx];
+          col.addEventListener("mouseenter", e => showTip(e, `<strong>${p.d}</strong><br/>B200：<strong>$${p.b200.toFixed(2)}/hr</strong><br/>H100：<strong>$${p.h100.toFixed(2)}/hr</strong>`));
+          col.addEventListener("mousemove", moveTip);
+          col.addEventListener("mouseleave", hideTip);
+        });
+      } else if (aiChartMode === "long") {
+        const gpuLong = ai.gpu_long_cycle;
+        titleEl.textContent = "GPU 租金 2024–最新完整週期演變（破除過剩共識）";
+        legendEl.innerHTML = `<span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background:var(--chart-1)"></span>B200</span><span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background:var(--chart-2)"></span>H100</span>`;
+        footEl.innerHTML = `<strong style="color:var(--foreground);">市場共識反轉：</strong>H100 經歷 2024–2025 暴跌（$7.80+→$2.00）後，2026 年在 Agentic 需求與信貸緊縮下強勢反彈近 60%；B200 全年飆升逾 74%。`;
+        const n = gpuLong.length, yMin = 1.5, yMax = 8.8;
+        const xPos = i => padL + (i / (n - 1)) * plotW;
+        const yPos = v => padT + plotH * (1 - (v - yMin) / (yMax - yMin));
+        let svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto min-w-[440px]">`;
+        [2, 4, 6, 8].forEach(val => {
+          const y = yPos(val);
+          svg += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="var(--card-border)" stroke-dasharray="3,3" />`;
+          svg += `<text x="${padL - 6}" y="${y + 4}" text-anchor="end" font-size="12" fill="var(--muted-foreground)">$${val}</text>`;
+        });
+        svg += `<polyline points="${gpuLong.map((p, i) => `${xPos(i).toFixed(1)},${yPos(p.h100).toFixed(1)}`).join(" ")}" fill="none" stroke="var(--chart-2)" stroke-width="2.5" />`;
+        svg += `<polyline points="${gpuLong.map((p, i) => p.b200 != null ? `${xPos(i).toFixed(1)},${yPos(p.b200).toFixed(1)}` : null).filter(Boolean).join(" ")}" fill="none" stroke="var(--chart-1)" stroke-width="2.5" />`;
+        gpuLong.forEach((p, i) => {
+          svg += `<circle cx="${xPos(i)}" cy="${yPos(p.h100)}" r="3.8" fill="var(--chart-2)" />`;
+          if (p.b200 != null) svg += `<circle cx="${xPos(i)}" cy="${yPos(p.b200)}" r="3.8" fill="var(--chart-1)" />`;
+          svg += `<text x="${xPos(i)}" y="${H - 10}" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">${p.d}</text>`;
+          svg += `<rect class="gpu-long-col cursor-pointer" data-idx="${i}" x="${xPos(i) - 30}" y="${padT}" width="60" height="${plotH}" fill="transparent" />`;
+        });
+        svg += `</svg>`;
+        container.innerHTML = svg;
+        container.querySelectorAll(".gpu-long-col").forEach(col => {
+          const p = gpuLong[+col.dataset.idx];
+          col.addEventListener("mouseenter", e => showTip(e, `<strong>${p.d}</strong><br/>H100：<strong>$${p.h100.toFixed(2)}/hr</strong>${p.b200 ? `<br/>B200：<strong>$${p.b200.toFixed(2)}/hr</strong>` : ""}<br/><span style="color:var(--muted-foreground)">${p.note}</span>`));
+          col.addEventListener("mousemove", moveTip);
+          col.addEventListener("mouseleave", hideTip);
+        });
+      } else {
+        const toks = ai.tokens_trajectory;
+        titleEl.textContent = "全球每日 AI Token 消耗量指數爆發（2024 Q1 – 最新，兆/日）";
+        legendEl.innerHTML = `<span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background:var(--chart-1)"></span>全球估計 (~${ai.tokens_per_day_t}T)</span><span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background:var(--chart-3)"></span>已披露下限</span>`;
+        footEl.innerHTML = `<strong style="color:var(--foreground);">真實指數爆發：</strong>兩年暴增約 250×（2T→${ai.tokens_per_day_t}T/日）；2026 年 2 月 AI Agent 超越人類對話後每 59 天翻倍。`;
+        const n = toks.length, yMax = Math.max(550, Math.ceil(ai.tokens_per_day_t / 100) * 100 + 50);
+        const xPos = i => padL + (i / (n - 1)) * plotW;
+        const yPos = v => padT + plotH * (1 - v / yMax);
+        let svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto min-w-[440px]">`;
+        [0, 150, 300, 450].forEach(val => {
+          const y = yPos(val);
+          svg += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="var(--card-border)" stroke-dasharray="3,3" />`;
+          svg += `<text x="${padL - 6}" y="${y + 4}" text-anchor="end" font-size="12" fill="var(--muted-foreground)">${val}T</text>`;
+        });
+        const tPts = toks.map((p, i) => `${xPos(i).toFixed(1)},${yPos(p.total).toFixed(1)}`).join(" ");
+        svg += `<polygon points="${xPos(0)},${padT + plotH} ${tPts} ${xPos(n - 1)},${padT + plotH}" fill="var(--chart-1)" opacity="0.14" />`;
+        svg += `<polyline points="${tPts}" fill="none" stroke="var(--chart-1)" stroke-width="2.6" />`;
+        svg += `<polyline points="${toks.map((p, i) => `${xPos(i).toFixed(1)},${yPos(p.floor).toFixed(1)}`).join(" ")}" fill="none" stroke="var(--chart-3)" stroke-width="2" stroke-dasharray="5,3" />`;
+        toks.forEach((p, i) => {
+          svg += `<circle cx="${xPos(i)}" cy="${yPos(p.total)}" r="3.6" fill="var(--chart-1)" />`;
+          svg += `<text x="${xPos(i)}" y="${H - 10}" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">${p.d}</text>`;
+          svg += `<rect class="tok-col cursor-pointer" data-idx="${i}" x="${xPos(i) - 28}" y="${padT}" width="56" height="${plotH}" fill="transparent" />`;
+        });
+        svg += `</svg>`;
+        container.innerHTML = svg;
+        container.querySelectorAll(".tok-col").forEach(col => {
+          const p = toks[+col.dataset.idx];
+          col.addEventListener("mouseenter", e => showTip(e, `<strong>${p.d}</strong><br/>全球估計：<strong>${p.total}T / 日</strong><br/>披露下限：<strong>${p.floor}T / 日</strong><br/><span style="color:var(--muted-foreground)">${p.note}</span>`));
+          col.addEventListener("mousemove", moveTip);
+          col.addEventListener("mouseleave", hideTip);
+        });
+      }
+    }
+
+    function renderEvents(filterCat = "all") {
+      const toneColor = t => t === "error" ? "var(--error)" : t === "success" ? "var(--success)" : t === "warning" ? "var(--warning)" : t === "primary" ? "var(--primary)" : "var(--muted-foreground)";
+      const draw = (items, id) => {
+        const list = filterCat === "all" ? items : items.filter(x => x.cat === filterCat);
+        document.getElementById(id).innerHTML = list.map(ev => `
+          <div class="p-3 rounded-lg border space-y-1" style="background:var(--card);border-color:var(--card-border);">
+            <div class="flex flex-wrap items-center justify-between gap-1.5 text-xs">
+              <span class="font-semibold tabular-nums" style="color:var(--muted-foreground);">${ev.date}</span>
+              <span class="px-2 py-0.5 rounded-full border font-medium" style="border-color:${toneColor(ev.tone)};color:${toneColor(ev.tone)};">${ev.tag}</span>
+            </div>
+            <div class="text-sm font-semibold">${ev.title}</div>
+            <p class="text-xs leading-relaxed m-0" style="color:var(--muted-foreground);">${ev.desc}</p>
+          </div>`).join("");
+      };
+      draw(DB.events.past, "timeline-past");
+      draw(DB.events.next, "timeline-next");
+    }
+
+    function renderSentimentSection() {
+      const weeks = DB.sentiment.aaii_weekly.map(w => ({ ...w, spread: +(w.bull - w.bear).toFixed(1) }));
+      const last = weeks[weeks.length - 1], prev = weeks[weeks.length - 2] || last;
+      const dBull = +(last.bull - prev.bull).toFixed(1);
+      const dNeut = +(last.neut - prev.neut).toFixed(1);
+      const dBear = +(last.bear - prev.bear).toFixed(1);
+      const dSpread = +(last.spread - prev.spread).toFixed(1);
+
+      document.getElementById("aaii-title").textContent = `AAII 散戶投資者情緒調查（${weeks[0].date.slice(5)} – ${last.date.slice(5)}，共 ${weeks.length} 週）`;
+      document.getElementById("aaii-spread-badge").textContent = `牛熊價差：${last.spread >= 0 ? "+" : ""}${last.spread}%（週 ${dSpread >= 0 ? "+" : ""}${dSpread}pp）`;
+      document.getElementById("aaii-kpis").innerHTML = `
+        <div class="p-2.5 rounded-lg border" style="background:var(--card);border-color:var(--card-border);"><div style="color:var(--muted-foreground);">看多（Bullish）</div><div class="text-lg font-bold mt-0.5" style="color:var(--success);">${last.bull}%</div><div style="color:${dBull >= 0 ? 'var(--success)' : 'var(--error)'};">週 ${dBull >= 0 ? "+" : ""}${dBull}pp（前 ${prev.bull}%）</div></div>
+        <div class="p-2.5 rounded-lg border" style="background:var(--card);border-color:var(--card-border);"><div style="color:var(--muted-foreground);">中性（Neutral）</div><div class="text-lg font-bold mt-0.5">${last.neut}%</div><div style="color:var(--muted-foreground);">週 ${dNeut >= 0 ? "+" : ""}${dNeut}pp（前 ${prev.neut}%）</div></div>
+        <div class="p-2.5 rounded-lg border" style="background:var(--card);border-color:var(--card-border);"><div style="color:var(--muted-foreground);">看空（Bearish）</div><div class="text-lg font-bold mt-0.5" style="color:var(--error);">${last.bear}%</div><div style="color:${dBear <= 0 ? 'var(--success)' : 'var(--error)'};">週 ${dBear >= 0 ? "+" : ""}${dBear}pp（前 ${prev.bear}%）</div></div>
+        <div class="p-2.5 rounded-lg border" style="background:var(--card);border-color:var(--card-border);"><div style="color:var(--muted-foreground);">牛熊價差</div><div class="text-lg font-bold mt-0.5" style="color:var(--primary);">${last.spread >= 0 ? "+" : ""}${last.spread}%</div><div style="color:${dSpread >= 0 ? 'var(--success)' : 'var(--error)'};">週 ${dSpread >= 0 ? "+" : ""}${dSpread}pp（前 ${prev.spread >= 0 ? "+" : ""}${prev.spread}%）</div></div>
+      `;
+
+      const W = 560, H = 210, padL = 40, padR = 14, padT = 18, padB = 30;
+      const plotW = W - padL - padR, plotH = H - padT - padB, n = weeks.length;
+      const yMin = 15, yMax = 58;
+      const xPos = i => padL + (i / Math.max(n - 1, 1)) * plotW;
+      const yPos = v => padT + plotH * (1 - (v - yMin) / (yMax - yMin));
+      let svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto min-w-[420px]">`;
+      [20, 30, 40, 50].forEach(g => {
+        const y = yPos(g);
+        svg += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="var(--card-border)" stroke-dasharray="3,3" />`;
+        svg += `<text x="${padL - 5}" y="${y + 4}" text-anchor="end" font-size="12" fill="var(--muted-foreground)">${g}%</text>`;
+      });
+      svg += `<polyline points="${weeks.map((w, i) => `${xPos(i).toFixed(1)},${yPos(w.bull).toFixed(1)}`).join(" ")}" fill="none" stroke="var(--success)" stroke-width="2.4" />`;
+      svg += `<polyline points="${weeks.map((w, i) => `${xPos(i).toFixed(1)},${yPos(w.bear).toFixed(1)}`).join(" ")}" fill="none" stroke="var(--error)" stroke-width="2.4" />`;
+      const colW = plotW / n, step = Math.max(1, Math.floor(n / 5));
+      weeks.forEach((w, i) => {
+        const isLast = i === n - 1;
+        svg += `<circle cx="${xPos(i)}" cy="${yPos(w.bull)}" r="${isLast ? 4 : 2.3}" fill="var(--success)" />`;
+        svg += `<circle cx="${xPos(i)}" cy="${yPos(w.bear)}" r="${isLast ? 4 : 2.3}" fill="var(--error)" />`;
+        if (i % step === 0 || isLast) svg += `<text x="${xPos(i)}" y="${H - 8}" text-anchor="middle" font-size="12" fill="${isLast ? "var(--foreground)" : "var(--muted-foreground)"}" font-weight="${isLast ? "700" : "400"}">${w.date.slice(5)}</text>`;
+        svg += `<rect class="aaii-col cursor-pointer" data-idx="${i}" x="${xPos(i) - colW / 2}" y="${padT}" width="${colW}" height="${plotH}" fill="transparent" />`;
+      });
+      svg += `</svg>`;
+      const aaiiEl = document.getElementById("chart-aaii");
+      aaiiEl.innerHTML = svg;
+      aaiiEl.querySelectorAll(".aaii-col").forEach(el => {
+        const w = weeks[+el.dataset.idx];
+        el.addEventListener("mouseenter", e => showTip(e, `<strong>AAII（${w.date}）</strong><br/>看多：<strong style="color:var(--success)">${w.bull}%</strong>｜中性：<strong>${w.neut}%</strong>｜看空：<strong style="color:var(--error)">${w.bear}%</strong><br/>牛熊價差：<strong>${w.spread >= 0 ? "+" : ""}${w.spread}%</strong>`));
+        el.addEventListener("mousemove", moveTip);
+        el.addEventListener("mouseleave", hideTip);
+      });
+
+      // CNN Gauge
+      const cnn = DB.sentiment.cnn;
+      const cnnCol = cnn.score < 25 ? "var(--error)" : cnn.score < 45 ? "var(--warning)" : cnn.score <= 55 ? "var(--muted-foreground)" : "var(--success)";
+      const badge = document.getElementById("cnn-status-badge");
+      badge.textContent = `${cnn.score} · ${cnn.rating_zh}（${cnn.rating}）`;
+      badge.style.borderColor = cnnCol;
+      badge.style.color = cnnCol;
+
+      const rad = ((-180 + (cnn.score / 100) * 180) * Math.PI) / 180;
+      const cx = 130, cy = 115, r = 86;
+      const arc = (s, e, color) => {
+        const a1 = ((-180 + s * 1.8) * Math.PI) / 180, a2 = ((-180 + e * 1.8) * Math.PI) / 180;
+        return `<path d="M ${(cx + r * Math.cos(a1)).toFixed(1)} ${(cy + r * Math.sin(a1)).toFixed(1)} A ${r} ${r} 0 0 1 ${(cx + r * Math.cos(a2)).toFixed(1)} ${(cy + r * Math.sin(a2)).toFixed(1)}" fill="none" stroke="${color}" stroke-width="16" />`;
+      };
+      document.getElementById("chart-cnn-gauge").innerHTML = `
+        <svg viewBox="0 0 260 142" class="w-full max-w-[260px] h-auto">
+          ${arc(0, 25, "var(--error)")}${arc(25, 45, "var(--warning)")}${arc(45, 55, "var(--muted-foreground)")}${arc(55, 75, "var(--chart-2)")}${arc(75, 100, "var(--success)")}
+          <line x1="${cx}" y1="${cy}" x2="${(cx + (r - 12) * Math.cos(rad)).toFixed(1)}" y2="${(cy + (r - 12) * Math.sin(rad)).toFixed(1)}" stroke="var(--foreground)" stroke-width="3" stroke-linecap="round" />
+          <circle cx="${cx}" cy="${cy}" r="6" fill="var(--foreground)" />
+          <text x="${cx}" y="${cy - 22}" text-anchor="middle" font-size="28" font-weight="800" fill="${cnnCol}">${cnn.score}</text>
+          <text x="${cx}" y="${cy + 20}" text-anchor="middle" font-size="13" font-weight="700" fill="var(--foreground)">${cnn.rating_zh}（${cnn.rating}）</text>
+          <text x="26" y="132" text-anchor="start" font-size="12" fill="var(--muted-foreground)">0</text>
+          <text x="130" y="18" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">50</text>
+          <text x="234" y="132" text-anchor="end" font-size="12" fill="var(--muted-foreground)">100</text>
+        </svg>`;
+
+      const rows = [
+        { label: `最新（${DB.meta.last_updated_date.slice(5)}）`, val: cnn.score, delta: "基準", highlight: true },
+        { label: "前一日收盤", val: cnn.prev_close, delta: cnn.score - cnn.prev_close },
+        { label: "一週前", val: cnn.one_week_ago, delta: cnn.score - cnn.one_week_ago },
+        { label: "一個月前", val: cnn.one_month_ago, delta: cnn.score - cnn.one_month_ago },
+        { label: "一年前", val: cnn.one_year_ago, delta: cnn.score - cnn.one_year_ago }
+      ];
+      document.getElementById("chart-cnn-compare").innerHTML = rows.map(item => `
+        <div class="flex items-center gap-2">
+          <span class="w-24 shrink-0" style="color:${item.highlight ? 'var(--foreground)' : 'var(--muted-foreground)'};font-weight:${item.highlight ? 700 : 400};">${item.label}</span>
+          <div class="flex-1 h-2.5 rounded-full overflow-hidden" style="background:var(--card);"><div class="h-full rounded-full" style="width:${item.val}%;background:${item.highlight ? cnnCol : 'var(--warning)'};"></div></div>
+          <span class="w-20 text-right shrink-0" style="color:${item.highlight ? cnnCol : 'var(--foreground)'};font-weight:${item.highlight ? 700 : 500};">${item.val} <span style="color:var(--muted-foreground);">(${typeof item.delta === "number" ? (item.delta >= 0 ? "+" : "") + item.delta : item.delta})</span></span>
+        </div>`).join("");
+    }
+
+    // Bind static controls
+    document.getElementById("theme-toggle").addEventListener("click", function() {
+      const root = document.documentElement;
+      const isDark = root.getAttribute("data-theme") !== "light";
+      root.setAttribute("data-theme", isDark ? "light" : "dark");
+      this.textContent = isDark ? "🌙 深色" : "☀️ 淺色";
+    });
+
+    document.querySelectorAll("#section-tabs button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#section-tabs button").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        const tab = btn.dataset.tab;
+        document.querySelectorAll(".dashboard-section").forEach(sec => sec.style.display = (tab === "all" || sec.id === tab) ? "" : "none");
+        document.getElementById("kpi-strip").style.display = tab === "all" ? "" : "none";
+      });
+    });
+
+    document.querySelectorAll(".etf-range-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".etf-range-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        etfRange = btn.dataset.etfRange;
+        if (DB) renderEtfNtmPeChart();
+      });
+    });
+
+    document.getElementById("toggle-means").addEventListener("change", e => {
+      showMeans = e.target.checked;
+      if (DB) renderEtfNtmPeChart();
+    });
+
+    [["fs-toggle-eps", "eps"], ["fs-toggle-rev", "rev"], ["fs-toggle-pe10y", "pe10y"]].forEach(([id, mode]) => {
+      document.getElementById(id).addEventListener("click", function() {
+        fsMode = mode;
+        ["fs-toggle-eps", "fs-toggle-rev", "fs-toggle-pe10y"].forEach(i => document.getElementById(i).classList.remove("active"));
+        this.classList.add("active");
+        if (DB) renderFactSetChart();
+      });
+    });
+
+    [["gpu-view-30d", "30d"], ["gpu-view-long", "long"], ["gpu-view-tokens", "tokens"]].forEach(([id, mode]) => {
+      document.getElementById(id).addEventListener("click", function() {
+        aiChartMode = mode;
+        ["gpu-view-30d", "gpu-view-long", "gpu-view-tokens"].forEach(i => document.getElementById(i).classList.remove("active"));
+        this.classList.add("active");
+        if (DB) renderAIChart();
+      });
+    });
+
+    document.querySelectorAll("#event-filters button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#event-filters button").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        if (DB) renderEvents(btn.dataset.cat);
+      });
+    });
+
+    // Boot: load live JSON with cache-busting
+    async function boot() {
+      try {
+        const resp = await fetch(`./data/dashboard_data.json?t=${Date.now()}`, { cache: "no-store" });
+        DB = await resp.json();
+        renderHeaderAndKpis();
+        renderEtfSection();
+        renderFactSetSection();
+        renderAISection();
+        renderEvents("all");
+        renderSentimentSection();
+      } catch (err) {
+        document.getElementById("last-updated-badge").textContent = "無法載入數據檔案，請稍後重試：" + err.message;
+      }
+    }
+    boot();
+  </script>
+</body>
+</html>
