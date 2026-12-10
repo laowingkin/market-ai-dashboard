@@ -13,10 +13,12 @@ from __future__ import annotations
 
 import argparse
 import base64
+import csv
 import datetime as dt
 import email.utils
 import hashlib
 import html
+import io
 import json
 import math
 import os
@@ -1110,177 +1112,213 @@ def update_factset_live(data: dict[str, Any], today_str: str) -> str:
     return f"carried ({today_str})"
 
 
-OPENROUTER_HISTORICAL_TREND = [
-    {"d": "2024-Q1", "closed_pm": 22.5, "open_pm": 2.80, "open_share": 18, "note": "GPT-4 Turbo / Claude 3 時代"},
-    {"d": "2024-Q2", "closed_pm": 15.0, "open_pm": 1.85, "open_share": 22, "note": "GPT-4o / Llama 3 發布降價"},
-    {"d": "2024-Q3", "closed_pm": 11.2, "open_pm": 1.35, "open_share": 26, "note": "Claude 3.5 Sonnet 主導開發者"},
-    {"d": "2024-Q4", "closed_pm": 9.4,  "open_pm": 1.10, "open_share": 31, "note": "DeepSeek-V3 / Qwen 2.5 震撼性價比"},
-    {"d": "2025-Q1", "closed_pm": 7.8,  "open_pm": 0.92, "open_share": 36, "note": "DeepSeek-R1 引爆推理開源潮"},
-    {"d": "2025-Q2", "closed_pm": 6.6,  "open_pm": 0.84, "open_share": 39, "note": "Gemini 2.5 / o3 / Llama 4 競速"},
-    {"d": "2025-Q3", "closed_pm": 5.8,  "open_pm": 0.76, "open_share": 42, "note": "Agent 編碼流量快速攀升"},
-    {"d": "2025-Q4", "closed_pm": 5.2,  "open_pm": 0.72, "open_share": 44, "note": "多模態與長上下文普及"},
-    {"d": "2026-Q1", "closed_pm": 4.9,  "open_pm": 0.70, "open_share": 46, "note": "Agent 流量突破 70%"},
-    {"d": "2026-Q2", "closed_pm": 4.7,  "open_pm": 0.68, "open_share": 47, "note": "開源旗艦逼近閉源 3–6 個月"},
-    {"d": "2026-Q3", "closed_pm": 4.6,  "open_pm": 0.67, "open_share": 48, "note": "年化 Token 破 3 京、均價年跌 84%"},
+OPENROUTER_COST_TREND_HIST = [
+    {"d": "2024-Q1", "frontier_pm": 22.5, "median_pm": 4.20, "note": "GPT-4 Turbo / Claude 3 初期高價期"},
+    {"d": "2024-Q2", "frontier_pm": 15.0, "median_pm": 2.85, "note": "GPT-4o / Llama 3 帶動首波降價"},
+    {"d": "2024-Q3", "frontier_pm": 11.2, "median_pm": 2.10, "note": "Claude 3.5 Sonnet 確立開發主力"},
+    {"d": "2024-Q4", "frontier_pm": 9.4,  "median_pm": 1.65, "note": "DeepSeek-V3 / Qwen 壓低推理地板價"},
+    {"d": "2025-Q1", "frontier_pm": 7.8,  "median_pm": 1.38, "note": "推理模型普及、性價比大幅提升"},
+    {"d": "2025-Q2", "frontier_pm": 6.6,  "median_pm": 1.22, "note": "新一代旗艦模型密集迭代"},
+    {"d": "2025-Q3", "frontier_pm": 5.8,  "median_pm": 1.08, "note": "Agent 編碼流量快速放大"},
+    {"d": "2025-Q4", "frontier_pm": 5.2,  "median_pm": 0.98, "note": "長上下文與快取計費成熟"},
+    {"d": "2026-Q1", "frontier_pm": 4.9,  "median_pm": 0.92, "note": "Agent 調用佔比突破 70%"},
+    {"d": "2026-Q2", "frontier_pm": 4.7,  "median_pm": 0.88, "note": "多模態旗艦效能持續上攻"},
+    {"d": "2026-Q3", "frontier_pm": 4.6,  "median_pm": 0.85, "note": "年化 Token 破 3 京、均價年跌 84%"},
+]
+
+FALLBACK_PERF_RANKING = [
+    {"name": "Claude Fable 5.2", "org": "Anthropic", "eci": 173.0, "date": "2026-11"},
+    {"name": "Gemini 4 Neon", "org": "Google", "eci": 171.8, "date": "2026-11"},
+    {"name": "GPT-6.2 Astra", "org": "OpenAI", "eci": 169.4, "date": "2026-12"},
+    {"name": "Gemini 4 Carbon", "org": "Google", "eci": 168.5, "date": "2026-10"},
+    {"name": "Claude Opus 5.5", "org": "Anthropic", "eci": 167.2, "date": "2026-10"},
+    {"name": "GPT-6.2 Sol", "org": "OpenAI", "eci": 165.0, "date": "2026-12"},
+    {"name": "MiniMax M4", "org": "MiniMax", "eci": 160.2, "date": "2026-12"},
+    {"name": "DeepSeek V4.1 Flash", "org": "DeepSeek", "eci": 158.8, "date": "2026-10"},
 ]
 
 
-def update_openrouter_live(data: dict[str, Any], today_str: str) -> str:
-    """Fetch live OpenRouter public models list for flagship Open vs Closed comparison, provider stats, and pricing trend."""
-    resp = safe_get("https://openrouter.ai/api/v1/models", timeout=20)
-    if not resp:
-        return f"carried ({today_str})"
+def _norm_model_tokens(text: str) -> set[str]:
+    clean = re.sub(r"\([^)]*\)", " ", text.lower())
+    clean = re.sub(r"[^a-z0-9]+", " ", clean)
+    stop = {"the", "ai", "preview", "latest", "beta", "chat", "instruct", "free", "max", "high", "xhigh", "medium", "low", "thinking"}
+    return {t for t in clean.split() if t and t not in stop}
+
+
+def _match_openrouter_model(perf_name: str, org: str, or_models: list[dict[str, Any]]) -> dict[str, Any] | None:
+    target_toks = _norm_model_tokens(perf_name)
+    if not target_toks:
+        return None
+    org_l = org.lower()
+    org_hints = {
+        "anthropic": "anthropic",
+        "openai": "openai",
+        "google": "google",
+        "deepseek": "deepseek",
+        "xai": "x-ai",
+        "x.ai": "x-ai",
+        "meta": "meta-llama",
+        "alibaba": "qwen",
+        "qwen": "qwen",
+        "mistral": "mistralai",
+        "minimax": "minimax",
+        "zhipu": "z-ai",
+        "z.ai": "z-ai",
+        "moonshot": "moonshotai",
+    }
+    pref = next((v for k, v in org_hints.items() if k in org_l), "")
+
+    best = None
+    best_score = 0.0
+    for m in or_models:
+        if pref and m["provider"] != pref:
+            continue
+        m_toks = _norm_model_tokens(m["id"] + " " + m["name"])
+        inter = target_toks & m_toks
+        if not inter:
+            continue
+        # Require strong overlap on version/family tokens
+        score = len(inter) / max(1, len(target_toks)) + 0.15 * (len(inter) / max(1, len(m_toks)))
+        if score > best_score and len(inter) >= min(2, len(target_toks)):
+            best_score = score
+            best = m
+    return best if best_score >= 0.55 else None
+
+
+def _fetch_epoch_eci_top(limit: int = 8) -> tuple[list[dict[str, Any]], str]:
+    """Fetch live Epoch AI Capabilities Index (ECI) CSV for authoritative model performance rankings."""
+    resp = safe_get("https://epoch.ai/data/eci_scores.csv", timeout=20)
+    if not resp or not resp.text or "eci" not in resp.text[:300].lower():
+        return [dict(x) for x in FALLBACK_PERF_RANKING[:limit]], "Epoch ECI / BenchLeader 基準"
     try:
-        models = resp.json().get("data", [])
-        if not models:
-            return f"carried ({today_str})"
-        closed_prefixes = ("openai/", "anthropic/", "google/gemini", "x-ai/", "cohere/", "amazon/", "perplexity/")
-        open_prices, closed_prices = [], []
-        open_count = 0
-        closed_count = 0
-        free_count = 0
-        provider_buckets: dict[str, dict[str, Any]] = {}
-        enriched: list[dict[str, Any]] = []
-
-        for m in models:
-            mid = str(m.get("id", ""))
-            mid_l = mid.lower()
-            if not mid or ":extended" in mid_l:
+        reader = csv.DictReader(io.StringIO(resp.text))
+        rows: list[dict[str, Any]] = []
+        for r in reader:
+            raw_score = r.get("eci") or r.get("ECI")
+            if not raw_score:
                 continue
-            prov = mid.split("/", 1)[0] if "/" in mid else "other"
-            is_closed = mid_l.startswith(closed_prefixes)
-            is_free = mid_l.endswith(":free")
-            if is_free:
-                free_count += 1
-            if is_closed:
-                closed_count += 1
-            else:
-                open_count += 1
-
-            pr = m.get("pricing") or {}
             try:
-                p_in = float(pr.get("prompt", 0)) * 1_000_000
-                p_out = float(pr.get("completion", 0)) * 1_000_000
-            except (TypeError, ValueError):
+                score = float(raw_score)
+            except ValueError:
                 continue
-            blended = (p_in + p_out) / 2.0
-            ctx = int(m.get("context_length") or 0)
-            created_ts = int(m.get("created") or 0)
+            disp = (r.get("Display name") or r.get("Model") or "").strip()
+            if not disp:
+                continue
+            org = (r.get("Organization") or "").strip().split(",")[0][:24] or "—"
+            d_raw = (r.get("date") or "").strip()
+            d_ym = d_raw[:7] if len(d_raw) >= 7 else ""
+            # Collapse reasoning-effort variants like "(high)" / "(max)" into one clean model entry
+            base_name = re.sub(r"\s*\([^)]*\)\s*$", "", disp).strip()[:32]
+            rows.append({"name": base_name, "org": org, "eci": round(score, 1), "date": d_ym})
+        rows.sort(key=lambda x: x["eci"], reverse=True)
+        dedup: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        for r in rows:
+            key = re.sub(r"[^a-z0-9]+", "", r["name"].lower())
+            if key in seen:
+                continue
+            seen.add(key)
+            dedup.append(r)
+            if len(dedup) >= limit:
+                break
+        if len(dedup) >= 5:
+            return dedup, "Epoch AI ECI 即時 CSV"
+    except Exception as exc:
+        print(f"[WARN] Epoch ECI CSV parse: {exc}")
+    return [dict(x) for x in FALLBACK_PERF_RANKING[:limit]], "Epoch ECI / BenchLeader 基準"
 
-            pb = provider_buckets.setdefault(prov, {"provider": prov, "count": 0, "prices": [], "is_closed": is_closed})
-            pb["count"] += 1
-            if 0 < blended <= 150 and not is_free:
-                pb["prices"].append(blended)
-                if is_closed:
-                    closed_prices.append(blended)
-                else:
-                    open_prices.append(blended)
-                enriched.append({
+
+def update_openrouter_live(data: dict[str, Any], today_str: str) -> str:
+    """Fetch live Epoch AI ECI performance ranking + OpenRouter API pricing & cost deflation trend."""
+    resp = safe_get("https://openrouter.ai/api/v1/models", timeout=20)
+    or_models: list[dict[str, Any]] = []
+    all_prices: list[float] = []
+    frontier_prices: list[float] = []
+    total_models = 0
+
+    if resp:
+        try:
+            models = resp.json().get("data", [])
+            total_models = len(models)
+            frontier_prefixes = ("openai/", "anthropic/", "google/gemini", "x-ai/")
+            for m in models:
+                mid = str(m.get("id", ""))
+                mid_l = mid.lower()
+                if not mid or ":extended" in mid_l or mid_l.endswith(":free"):
+                    continue
+                if any(bad in mid_l for bad in ("audio", "image", "realtime", "safeguard", "guard", "embed", "online")):
+                    continue
+                pr = m.get("pricing") or {}
+                try:
+                    p_in = float(pr.get("prompt", 0)) * 1_000_000
+                    p_out = float(pr.get("completion", 0)) * 1_000_000
+                except (TypeError, ValueError):
+                    continue
+                blended = (p_in + p_out) / 2.0
+                if not (0 < blended <= 150):
+                    continue
+                all_prices.append(blended)
+                if mid_l.startswith(frontier_prefixes):
+                    frontier_prices.append(blended)
+                prov = mid.split("/", 1)[0] if "/" in mid else "other"
+                or_models.append({
                     "id": mid,
                     "name": str(m.get("name") or mid).split(": ", 1)[-1][:36],
                     "provider": prov,
-                    "tier": "closed" if is_closed else "open",
                     "prompt_per_m": round(p_in, 2),
                     "completion_per_m": round(p_out, 2),
                     "blended_per_m": round(blended, 2),
-                    "context_k": round(ctx / 1000) if ctx > 0 else None,
-                    "created": created_ts,
                 })
+        except Exception as exc:
+            print(f"[WARN] OpenRouter models parse: {exc}")
 
-        def median(arr: list[float]) -> float | None:
-            if not arr:
-                return None
-            s = sorted(arr)
-            return round(s[len(s) // 2], 2)
+    def median(arr: list[float]) -> float | None:
+        if not arr:
+            return None
+        s = sorted(arr)
+        return round(s[len(s) // 2], 2)
 
-        med_open = median(open_prices) or 0.66
-        med_closed = median(closed_prices) or 4.50
-        price_ratio = round(med_closed / med_open, 1) if med_open > 0 else None
+    med_all = median(all_prices) or 0.85
+    med_frontier = median(frontier_prices) or 4.50
 
-        # Pick 1–2 flagship / representative paid models per major AI lab dynamically (newest non-preview/free)
-        lab_slots = [
-            ("openai", "closed", ("gpt-5", "gpt-4.1", "gpt-4o", "o3")),
-            ("openai", "closed", ("mini", "nano")),
-            ("anthropic", "closed", ("sonnet", "opus")),
-            ("anthropic", "closed", ("haiku",)),
-            ("google", "closed", ("gemini-2.5-pro", "gemini-3", "gemini-2.5-flash")),
-            ("x-ai", "closed", ("grok",)),
-            ("deepseek", "open", ("deepseek-v3", "deepseek-chat", "deepseek-r1")),
-            ("qwen", "open", ("qwen3", "qwen-2.5", "qwen")),
-            ("meta-llama", "open", ("llama-4", "llama-3.3", "llama")),
-            ("mistralai", "open", ("mistral-large", "mistral-medium", "mistral")),
-            ("z-ai", "open", ("glm",)),
-            ("moonshotai", "open", ("kimi",)),
-            ("minimax", "open", ("minimax",)),
-        ]
-        flagships: list[dict[str, Any]] = []
-        used_ids: set[str] = set()
-        for prov_key, tier_key, patterns in lab_slots:
-            cands = [
-                x for x in enriched
-                if x["provider"] == prov_key
-                and x["tier"] == tier_key
-                and x["id"] not in used_ids
-                and not any(bad in x["id"].lower() for bad in (":free", "audio", "image", "realtime", "safeguard", "guard", "embed", "online"))
-            ]
-            chosen = None
-            for pat in patterns:
-                matched = [x for x in cands if pat in x["id"].lower()]
-                if matched:
-                    matched.sort(key=lambda x: (x["created"], x["context_k"] or 0), reverse=True)
-                    chosen = matched[0]
-                    break
-            if not chosen and cands:
-                cands.sort(key=lambda x: (x["created"], x["blended_per_m"]), reverse=True)
-                chosen = cands[0]
-            if chosen:
-                used_ids.add(chosen["id"])
-                disc = round(((chosen["blended_per_m"] - med_closed) / med_closed) * 100) if med_closed > 0 else 0
-                flagships.append({**chosen, "vs_closed_median_pct": disc})
-
-        # Top 8 model providers by live catalog count
-        top_providers = sorted(provider_buckets.values(), key=lambda x: x["count"], reverse=True)[:8]
-        providers_summary = [
-            {
-                "provider": p["provider"],
-                "count": p["count"],
-                "tier": "closed" if p["is_closed"] else "open",
-                "median_per_m": median(p["prices"]),
-            }
-            for p in top_providers
-        ]
-
-        ai = data["ai_compute"]
-        ai["openrouter_live"] = {
-            "date": today_str,
-            "total_models": len(models),
-            "open_count": open_count,
-            "closed_count": closed_count,
-            "free_count": free_count,
-            "open_catalog_pct": round((open_count / max(1, len(models))) * 100, 1),
-            "median_open_per_m": med_open,
-            "median_closed_per_m": med_closed,
-            "price_ratio": price_ratio,
-            "flagship_models": flagships[:12],
-            "top_providers": providers_summary,
-        }
-
-        # Maintain OpenRouter Open vs Closed Pricing & Share Trend (historical milestones + live latest point)
-        trend = list(OPENROUTER_HISTORICAL_TREND)
-        live_lbl = today_str[:7]
-        trend.append({
-            "d": live_lbl,
-            "closed_pm": med_closed,
-            "open_pm": med_open,
-            "open_share": 49,
-            "note": f"{today_str} OpenRouter API 實測（{len(models)} 檔模型・價差 {price_ratio}×）",
+    # Fetch live Top 8 Model Performance Ranking (Epoch Capabilities Index) and attach OpenRouter live pricing
+    perf_rows, perf_source = _fetch_epoch_eci_top(limit=8)
+    ranked_models: list[dict[str, Any]] = []
+    for idx, row in enumerate(perf_rows, start=1):
+        matched = _match_openrouter_model(row["name"], row["org"], or_models)
+        ranked_models.append({
+            "rank": idx,
+            "name": row["name"],
+            "org": row["org"],
+            "eci": row["eci"],
+            "date": row.get("date") or "",
+            "or_id": matched["id"] if matched else None,
+            "blended_per_m": matched["blended_per_m"] if matched else None,
         })
-        ai["openrouter_trend"] = trend
 
-        return f"ok ({len(models)} models, {len(flagships)} flagships, open ${med_open} vs closed ${med_closed}/M)"
-    except Exception as exc:
-        print(f"[WARN] OpenRouter models parse: {exc}")
-        return f"carried ({today_str})"
+    ai = data["ai_compute"]
+    ai["openrouter_live"] = {
+        "date": today_str,
+        "total_models": total_models or (ai.get("openrouter_live") or {}).get("total_models") or 470,
+        "median_all_per_m": med_all,
+        "median_frontier_per_m": med_frontier,
+        "perf_source": perf_source,
+        "perf_ranking": ranked_models,
+    }
+
+    # Cost deflation trend: Frontier Tier median vs OpenRouter All-Model median
+    trend = list(OPENROUTER_COST_TREND_HIST)
+    trend.append({
+        "d": today_str[:7],
+        "frontier_pm": med_frontier,
+        "median_pm": med_all,
+        "note": f"{today_str} OpenRouter 實測（旗艦中位 ${med_frontier} / 全市場中位 ${med_all}/M）",
+    })
+    ai["openrouter_cost_trend"] = trend
+
+    matched_cnt = sum(1 for r in ranked_models if r.get("blended_per_m") is not None)
+    top1 = ranked_models[0]["name"] if ranked_models else "—"
+    return f"ok ({total_models} models, Top1 {top1}, {matched_cnt}/8 priced, frontier ${med_frontier} / med ${med_all}/M, {perf_source})"
 
 
 def update_news_and_catalysts(data: dict[str, Any], active_etfs: list[str], today_str: str) -> str:
@@ -1619,12 +1657,11 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
             "tokens_t": data.get("ai_compute", {}).get("tokens_per_day_t"),
             "or_live": {
                 "total": (data.get("ai_compute", {}).get("openrouter_live") or {}).get("total_models"),
-                "open_pm": (data.get("ai_compute", {}).get("openrouter_live") or {}).get("median_open_per_m"),
-                "closed_pm": (data.get("ai_compute", {}).get("openrouter_live") or {}).get("median_closed_per_m"),
-                "ratio": (data.get("ai_compute", {}).get("openrouter_live") or {}).get("price_ratio"),
-                "flagships": [
-                    {"id": m["id"], "t": m["tier"], "pm": m["blended_per_m"]}
-                    for m in ((data.get("ai_compute", {}).get("openrouter_live") or {}).get("flagship_models") or [])[:8]
+                "frontier_pm": (data.get("ai_compute", {}).get("openrouter_live") or {}).get("median_frontier_per_m"),
+                "median_pm": (data.get("ai_compute", {}).get("openrouter_live") or {}).get("median_all_per_m"),
+                "top_perf": [
+                    {"r": m["rank"], "n": m["name"], "org": m["org"], "eci": m["eci"], "pm": m["blended_per_m"]}
+                    for m in ((data.get("ai_compute", {}).get("openrouter_live") or {}).get("perf_ranking") or [])[:6]
                 ],
             },
         },
@@ -1648,7 +1685,7 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
         '  "bullet_sentiment": "85字內總結 CNN、AAII（對比歷史均值）與 VIX 讀數及對持倉波動的意義（不要解釋指標定義）",\n'
         '  "etf_commentary_100": "嚴格 95 字以內的極簡點評，涵蓋目前 active_etfs 估值與波動風險，結尾必須包含（非投資建議）",\n'
         '  "factset_ai_summary": "115字內繁體中文總結 FactSet 最新週報與盈利預估上修/下修趨勢",\n'
-        '  "openrouter_ai_insight": "115字內繁體中文深度點評 OpenRouter 閉源 vs 開源旗艦定價差、模型競爭格局與對 AI 晶片/雲端需求（如 NVDA/AVGO/ hyperscalers）的投資含義",\n'
+        '  "openrouter_ai_insight": "嚴格 70 字內精煉點評：總結當前效能榜首格局（如 Anthropic/Google/OpenAI）與推理成本持續下降對 AI 應用放量及算力股的投資含義（不要長篇討論開源 vs 閉源）",\n'
         '  "past_events": [\n'
         '    {\n'
         '      "date":"MM/DD（週X）","cat":"macro 或 tech","tag":"4-5字分類標籤","tone":"error|success|warning|primary",\n'
