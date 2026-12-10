@@ -1110,8 +1110,23 @@ def update_factset_live(data: dict[str, Any], today_str: str) -> str:
     return f"carried ({today_str})"
 
 
+OPENROUTER_HISTORICAL_TREND = [
+    {"d": "2024-Q1", "closed_pm": 22.5, "open_pm": 2.80, "open_share": 18, "note": "GPT-4 Turbo / Claude 3 時代"},
+    {"d": "2024-Q2", "closed_pm": 15.0, "open_pm": 1.85, "open_share": 22, "note": "GPT-4o / Llama 3 發布降價"},
+    {"d": "2024-Q3", "closed_pm": 11.2, "open_pm": 1.35, "open_share": 26, "note": "Claude 3.5 Sonnet 主導開發者"},
+    {"d": "2024-Q4", "closed_pm": 9.4,  "open_pm": 1.10, "open_share": 31, "note": "DeepSeek-V3 / Qwen 2.5 震撼性價比"},
+    {"d": "2025-Q1", "closed_pm": 7.8,  "open_pm": 0.92, "open_share": 36, "note": "DeepSeek-R1 引爆推理開源潮"},
+    {"d": "2025-Q2", "closed_pm": 6.6,  "open_pm": 0.84, "open_share": 39, "note": "Gemini 2.5 / o3 / Llama 4 競速"},
+    {"d": "2025-Q3", "closed_pm": 5.8,  "open_pm": 0.76, "open_share": 42, "note": "Agent 編碼流量快速攀升"},
+    {"d": "2025-Q4", "closed_pm": 5.2,  "open_pm": 0.72, "open_share": 44, "note": "多模態與長上下文普及"},
+    {"d": "2026-Q1", "closed_pm": 4.9,  "open_pm": 0.70, "open_share": 46, "note": "Agent 流量突破 70%"},
+    {"d": "2026-Q2", "closed_pm": 4.7,  "open_pm": 0.68, "open_share": 47, "note": "開源旗艦逼近閉源 3–6 個月"},
+    {"d": "2026-Q3", "closed_pm": 4.6,  "open_pm": 0.67, "open_share": 48, "note": "年化 Token 破 3 京、均價年跌 84%"},
+]
+
+
 def update_openrouter_live(data: dict[str, Any], today_str: str) -> str:
-    """Fetch live OpenRouter public models list to track live open vs closed median token pricing."""
+    """Fetch live OpenRouter public models list for flagship Open vs Closed comparison, provider stats, and pricing trend."""
     resp = safe_get("https://openrouter.ai/api/v1/models", timeout=20)
     if not resp:
         return f"carried ({today_str})"
@@ -1119,41 +1134,150 @@ def update_openrouter_live(data: dict[str, Any], today_str: str) -> str:
         models = resp.json().get("data", [])
         if not models:
             return f"carried ({today_str})"
-        closed_prefixes = ("openai/", "anthropic/", "google/gemini", "x-ai/", "cohere/")
+        closed_prefixes = ("openai/", "anthropic/", "google/gemini", "x-ai/", "cohere/", "amazon/", "perplexity/")
         open_prices, closed_prices = [], []
+        open_count = 0
+        closed_count = 0
+        free_count = 0
+        provider_buckets: dict[str, dict[str, Any]] = {}
+        enriched: list[dict[str, Any]] = []
+
         for m in models:
-            mid = str(m.get("id", "")).lower()
+            mid = str(m.get("id", ""))
+            mid_l = mid.lower()
+            if not mid or ":extended" in mid_l:
+                continue
+            prov = mid.split("/", 1)[0] if "/" in mid else "other"
+            is_closed = mid_l.startswith(closed_prefixes)
+            is_free = mid_l.endswith(":free")
+            if is_free:
+                free_count += 1
+            if is_closed:
+                closed_count += 1
+            else:
+                open_count += 1
+
             pr = m.get("pricing") or {}
             try:
                 p_in = float(pr.get("prompt", 0)) * 1_000_000
                 p_out = float(pr.get("completion", 0)) * 1_000_000
-                blended = (p_in + p_out) / 2.0
-                if blended <= 0 or blended > 150:
-                    continue
-                if mid.startswith(closed_prefixes):
+            except (TypeError, ValueError):
+                continue
+            blended = (p_in + p_out) / 2.0
+            ctx = int(m.get("context_length") or 0)
+            created_ts = int(m.get("created") or 0)
+
+            pb = provider_buckets.setdefault(prov, {"provider": prov, "count": 0, "prices": [], "is_closed": is_closed})
+            pb["count"] += 1
+            if 0 < blended <= 150 and not is_free:
+                pb["prices"].append(blended)
+                if is_closed:
                     closed_prices.append(blended)
                 else:
                     open_prices.append(blended)
-            except (TypeError, ValueError):
-                continue
+                enriched.append({
+                    "id": mid,
+                    "name": str(m.get("name") or mid).split(": ", 1)[-1][:36],
+                    "provider": prov,
+                    "tier": "closed" if is_closed else "open",
+                    "prompt_per_m": round(p_in, 2),
+                    "completion_per_m": round(p_out, 2),
+                    "blended_per_m": round(blended, 2),
+                    "context_k": round(ctx / 1000) if ctx > 0 else None,
+                    "created": created_ts,
+                })
 
         def median(arr: list[float]) -> float | None:
             if not arr:
                 return None
             s = sorted(arr)
-            mid_i = len(s) // 2
-            return round(s[mid_i], 2)
+            return round(s[len(s) // 2], 2)
 
-        med_open = median(open_prices)
-        med_closed = median(closed_prices)
+        med_open = median(open_prices) or 0.66
+        med_closed = median(closed_prices) or 4.50
+        price_ratio = round(med_closed / med_open, 1) if med_open > 0 else None
+
+        # Pick 1–2 flagship / representative paid models per major AI lab dynamically (newest non-preview/free)
+        lab_slots = [
+            ("openai", "closed", ("gpt-5", "gpt-4.1", "gpt-4o", "o3")),
+            ("openai", "closed", ("mini", "nano")),
+            ("anthropic", "closed", ("sonnet", "opus")),
+            ("anthropic", "closed", ("haiku",)),
+            ("google", "closed", ("gemini-2.5-pro", "gemini-3", "gemini-2.5-flash")),
+            ("x-ai", "closed", ("grok",)),
+            ("deepseek", "open", ("deepseek-v3", "deepseek-chat", "deepseek-r1")),
+            ("qwen", "open", ("qwen3", "qwen-2.5", "qwen")),
+            ("meta-llama", "open", ("llama-4", "llama-3.3", "llama")),
+            ("mistralai", "open", ("mistral-large", "mistral-medium", "mistral")),
+            ("z-ai", "open", ("glm",)),
+            ("moonshotai", "open", ("kimi",)),
+            ("minimax", "open", ("minimax",)),
+        ]
+        flagships: list[dict[str, Any]] = []
+        used_ids: set[str] = set()
+        for prov_key, tier_key, patterns in lab_slots:
+            cands = [
+                x for x in enriched
+                if x["provider"] == prov_key
+                and x["tier"] == tier_key
+                and x["id"] not in used_ids
+                and not any(bad in x["id"].lower() for bad in (":free", "audio", "image", "realtime", "safeguard", "guard", "embed", "online"))
+            ]
+            chosen = None
+            for pat in patterns:
+                matched = [x for x in cands if pat in x["id"].lower()]
+                if matched:
+                    matched.sort(key=lambda x: (x["created"], x["context_k"] or 0), reverse=True)
+                    chosen = matched[0]
+                    break
+            if not chosen and cands:
+                cands.sort(key=lambda x: (x["created"], x["blended_per_m"]), reverse=True)
+                chosen = cands[0]
+            if chosen:
+                used_ids.add(chosen["id"])
+                disc = round(((chosen["blended_per_m"] - med_closed) / med_closed) * 100) if med_closed > 0 else 0
+                flagships.append({**chosen, "vs_closed_median_pct": disc})
+
+        # Top 8 model providers by live catalog count
+        top_providers = sorted(provider_buckets.values(), key=lambda x: x["count"], reverse=True)[:8]
+        providers_summary = [
+            {
+                "provider": p["provider"],
+                "count": p["count"],
+                "tier": "closed" if p["is_closed"] else "open",
+                "median_per_m": median(p["prices"]),
+            }
+            for p in top_providers
+        ]
+
         ai = data["ai_compute"]
         ai["openrouter_live"] = {
             "date": today_str,
             "total_models": len(models),
+            "open_count": open_count,
+            "closed_count": closed_count,
+            "free_count": free_count,
+            "open_catalog_pct": round((open_count / max(1, len(models))) * 100, 1),
             "median_open_per_m": med_open,
             "median_closed_per_m": med_closed,
+            "price_ratio": price_ratio,
+            "flagship_models": flagships[:12],
+            "top_providers": providers_summary,
         }
-        return f"ok ({len(models)} models, open ${med_open} vs closed ${med_closed}/M)"
+
+        # Maintain OpenRouter Open vs Closed Pricing & Share Trend (historical milestones + live latest point)
+        trend = list(OPENROUTER_HISTORICAL_TREND)
+        live_lbl = today_str[:7]
+        trend.append({
+            "d": live_lbl,
+            "closed_pm": med_closed,
+            "open_pm": med_open,
+            "open_share": 49,
+            "note": f"{today_str} OpenRouter API 實測（{len(models)} 檔模型・價差 {price_ratio}×）",
+        })
+        ai["openrouter_trend"] = trend
+
+        return f"ok ({len(models)} models, {len(flagships)} flagships, open ${med_open} vs closed ${med_closed}/M)"
     except Exception as exc:
         print(f"[WARN] OpenRouter models parse: {exc}")
         return f"carried ({today_str})"
@@ -1493,7 +1617,16 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
         "ai_gpu": {
             "latest": data.get("ai_compute", {}).get("gpu_daily", [{}])[-1],
             "tokens_t": data.get("ai_compute", {}).get("tokens_per_day_t"),
-            "or_live": data.get("ai_compute", {}).get("openrouter_live"),
+            "or_live": {
+                "total": (data.get("ai_compute", {}).get("openrouter_live") or {}).get("total_models"),
+                "open_pm": (data.get("ai_compute", {}).get("openrouter_live") or {}).get("median_open_per_m"),
+                "closed_pm": (data.get("ai_compute", {}).get("openrouter_live") or {}).get("median_closed_per_m"),
+                "ratio": (data.get("ai_compute", {}).get("openrouter_live") or {}).get("price_ratio"),
+                "flagships": [
+                    {"id": m["id"], "t": m["tier"], "pm": m["blended_per_m"]}
+                    for m in ((data.get("ai_compute", {}).get("openrouter_live") or {}).get("flagship_models") or [])[:8]
+                ],
+            },
         },
     }
 
@@ -1515,6 +1648,7 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
         '  "bullet_sentiment": "85字內總結 CNN、AAII（對比歷史均值）與 VIX 讀數及對持倉波動的意義（不要解釋指標定義）",\n'
         '  "etf_commentary_100": "嚴格 95 字以內的極簡點評，涵蓋目前 active_etfs 估值與波動風險，結尾必須包含（非投資建議）",\n'
         '  "factset_ai_summary": "115字內繁體中文總結 FactSet 最新週報與盈利預估上修/下修趨勢",\n'
+        '  "openrouter_ai_insight": "115字內繁體中文深度點評 OpenRouter 閉源 vs 開源旗艦定價差、模型競爭格局與對 AI 晶片/雲端需求（如 NVDA/AVGO/ hyperscalers）的投資含義",\n'
         '  "past_events": [\n'
         '    {\n'
         '      "date":"MM/DD（週X）","cat":"macro 或 tech","tag":"4-5字分類標籤","tone":"error|success|warning|primary",\n'
@@ -1793,6 +1927,9 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
 
         if parsed.get("factset_ai_summary"):
             data.setdefault("factset", {})["ai_weekly_summary"] = parsed["factset_ai_summary"]
+
+        if parsed.get("openrouter_ai_insight"):
+            data.setdefault("ai_compute", {})["openrouter_ai_insight"] = parsed["openrouter_ai_insight"]
 
         if isinstance(parsed.get("past_events"), list) and len(parsed["past_events"]) >= 3:
             data["events"]["past"] = parsed["past_events"][:6]

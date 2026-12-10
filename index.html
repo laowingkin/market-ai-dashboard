@@ -304,6 +304,13 @@
 
       <!-- Beta Sheet Portfolio KPIs + Target vs Current Beta Control + Simplified Beta Curve -->
       <div id="beta-portfolio-body" class="space-y-4"></div>
+
+      <div class="pt-2 border-t flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]" style="border-color:var(--card-border);color:var(--muted-foreground);">
+        <span class="font-semibold">📚 原始來源：</span>
+        <a href="https://docs.google.com/spreadsheets/d/1_b0ZvlANuwgXjpwy4Nu5Gm_TVPl6VaLQl9KCJzihWZ4/edit?gid=678015991#gid=678015991" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--primary);">Google Sheet「Beta」試算表 ↗</a>
+        <a href="https://finance.yahoo.com/" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">Yahoo Finance 即時股價 ↗</a>
+        <a href="https://www.morningstar.com/" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">Morningstar Beta 統計基準 ↗</a>
+      </div>
     </section>
 
     <!-- SECTION 1: HELD ETFs VALUATION, HOLDINGS OVERLAP & FACTSET REVISIONS -->
@@ -426,6 +433,14 @@
 
       <!-- Contextual Deep Sector Insights (Filtered to Active ETFs) -->
       <div id="sector-etf-insights" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+
+      <div class="pt-2 border-t flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]" style="border-color:var(--card-border);color:var(--muted-foreground);">
+        <span class="font-semibold">📚 原始來源：</span>
+        <a href="https://historyofmarket.com/nasdaq/ndx-forward-pe/" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">HistoryOfMarket NDX/SOX Forward P/E ↗</a>
+        <a href="https://stockanalysis.com/etf/" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">StockAnalysis ETF 持倉 ↗</a>
+        <a href="https://insight.factset.com/topic/earnings" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">FactSet Earnings Insight 官方週報 ↗</a>
+        <a href="https://finance.yahoo.com/" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">Yahoo Finance ↗</a>
+      </div>
     </section>
 
     <!-- SECTION 2: AI COMPUTE DEMAND & TRENDS -->
@@ -434,14 +449,15 @@
         <div>
           <div class="flex items-center gap-2">
             <span class="w-2.5 h-2.5 rounded-full" style="background: var(--chart-2);"></span>
-            <h2 class="text-base sm:text-lg font-bold">2. AI 算力需求最新變化（Tokens・GPU 租金・開源 vs 閉源）</h2>
+            <h2 class="text-base sm:text-lg font-bold">2. AI 算力需求最新變化（Tokens・GPU 租金・OpenRouter 模型生態）</h2>
           </div>
-          <p class="text-xs mt-0.5" style="color:var(--muted-foreground);">整合 Tokens Per Day、OpenRouter Rankings、Epoch AI Data、Silicon Data / Vast.ai / RunPod 每日實測</p>
+          <p class="text-xs mt-0.5" style="color:var(--muted-foreground);">整合 Tokens Per Day、OpenRouter API 每日即時模型定價、Epoch AI Data、Silicon Data / Vast.ai / RunPod</p>
         </div>
         <div class="flex items-center gap-1.5 text-xs flex-wrap">
           <button id="ai-mode-30d" class="pill-btn active px-2.5 py-1 rounded-md text-xs cursor-pointer">GPU 30 日每日</button>
           <button id="ai-mode-2y" class="pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer">GPU 2024–2026 週期</button>
-          <button id="ai-mode-tokens" class="pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer">Tokens/Day 兩年爆發</button>
+          <button id="ai-mode-tokens" class="pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer">Tokens/Day 爆發</button>
+          <button id="ai-mode-openrouter" class="pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer">OpenRouter 價差趨勢</button>
         </div>
       </div>
 
@@ -485,6 +501,37 @@
         </div>
       </div>
 
+      <!-- EXPANDED OPENROUTER LIVE ECOSYSTEM, FLAGSHIP MODEL COMPARISON & PROVIDER STATS -->
+      <div class="subcard p-4 space-y-3.5" style="border-color:color-mix(in srgb,var(--chart-4) 38%,var(--border));">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h3 class="text-sm font-bold m-0">🌐 OpenRouter 旗艦模型定價對比、供應商生態與趨勢（每日即時 API）</h3>
+            <span id="or-live-badge" class="text-[11px] px-2 py-0.5 rounded-full tabular-nums" style="background:color-mix(in srgb,var(--chart-4) 16%,transparent);color:var(--chart-4);">載入中…</span>
+          </div>
+          <div class="flex items-center gap-1 text-xs">
+            <button data-or-tier="all" class="or-tier-btn pill-btn active px-2 py-0.5 rounded text-[11px] cursor-pointer">全部模型</button>
+            <button data-or-tier="closed" class="or-tier-btn pill-btn px-2 py-0.5 rounded text-[11px] cursor-pointer">閉源 Closed</button>
+            <button data-or-tier="open" class="or-tier-btn pill-btn px-2 py-0.5 rounded text-[11px] cursor-pointer">開源 Open</button>
+            <a href="https://openrouter.ai/rankings" target="_blank" rel="noopener noreferrer" class="pill-btn px-2 py-0.5 rounded text-[11px] no-underline ml-1">Rankings ↗</a>
+          </div>
+        </div>
+
+        <div id="or-ai-insight-box" class="hidden p-3 rounded-lg border text-xs leading-relaxed" style="border-color:color-mix(in srgb,var(--chart-4) 45%,var(--border));background:color-mix(in srgb,var(--chart-4) 7%,var(--card));"></div>
+
+        <div id="or-eco-strip" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs tabular-nums"></div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-8 overflow-x-auto">
+            <div class="text-xs font-semibold mb-1.5">主流實驗室旗艦模型即時定價橫比（USD / 1M Tokens，點擊模型可檢視詳情）</div>
+            <div id="or-flagship-table"></div>
+          </div>
+          <div class="lg:col-span-4 space-y-2">
+            <div class="text-xs font-semibold">OpenRouter 供應商模型數與中位定價（Top 8）</div>
+            <div id="or-providers-bars" class="space-y-2 text-xs"></div>
+          </div>
+        </div>
+      </div>
+
       <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
         <div class="subcard p-3.5 space-y-1">
           <div class="font-semibold" style="color:var(--chart-1);">OpenRouter Rankings</div>
@@ -496,8 +543,19 @@
         </div>
         <div class="subcard p-3.5 space-y-1">
           <div class="font-semibold" style="color:var(--chart-4);">Epoch AI Data</div>
-          <p class="m-0 leading-relaxed" style="color:var(--muted-foreground);">前沿訓練算力維持每年 <strong style="color:var(--foreground);">4–5×</strong> 擴張；前沿基準評分上開源模型緊追閉源僅落後約 3–6 個月，並憑 9× 價格優勢主導高頻 Agent 調用。</p>
+          <p class="m-0 leading-relaxed" style="color:var(--muted-foreground);">前沿訓練算力維持每年 <strong style="color:var(--foreground);">4–5×</strong> 擴張；前沿基準評分上開源模型緊追閉源僅落後約 3–6 個月，並憑 6–9× 價格優勢主導高頻 Agent 調用。</p>
         </div>
+      </div>
+
+      <div class="pt-2 border-t flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]" style="border-color:var(--card-border);color:var(--muted-foreground);">
+        <span class="font-semibold">📚 原始來源：</span>
+        <a href="https://openrouter.ai/rankings" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--primary);">OpenRouter Rankings ↗</a>
+        <a href="https://openrouter.ai/models" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">OpenRouter Models API ↗</a>
+        <a href="https://tokensperday.com/" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">Tokens Per Day ↗</a>
+        <a href="https://epoch.ai/data" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">Epoch AI Data ↗</a>
+        <a href="https://www.silicondata.com/" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">Silicon Data GPU Index ↗</a>
+        <a href="https://vast.ai/" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">Vast.ai ↗</a>
+        <a href="https://www.runpod.io/pricing" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">RunPod ↗</a>
       </div>
     </section>
 
@@ -534,6 +592,15 @@
           </div>
           <div id="next-events-list" class="space-y-2.5"></div>
         </div>
+      </div>
+
+      <div class="pt-2 border-t flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]" style="border-color:var(--card-border);color:var(--muted-foreground);">
+        <span class="font-semibold">📚 原始來源：</span>
+        <a href="https://www.cnbc.com/economy/" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">CNBC Economy & Markets ↗</a>
+        <a href="https://finance.yahoo.com/calendar/earnings/" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">Yahoo Finance 財報日曆 ↗</a>
+        <a href="https://news.google.com/?hl=zh-TW&gl=TW&ceid=TW:zh-Hant" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">Google News 繁中財經 ↗</a>
+        <a href="https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">聯準會 FOMC 日程 ↗</a>
+        <a href="https://www.bls.gov/schedule/news_release/cpi.htm" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">美國勞工部 CPI/非農日程 ↗</a>
       </div>
     </section>
 
@@ -608,6 +675,13 @@
           </div>
         </div>
       </div>
+
+      <div class="pt-2 border-t flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]" style="border-color:var(--card-border);color:var(--muted-foreground);">
+        <span class="font-semibold">📚 原始來源：</span>
+        <a href="https://www.cboe.com/tradable_products/vix/" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">Cboe VIX 官方指數 ↗</a>
+        <a href="https://www.aaii.com/sentimentsurvey/sent_results" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">AAII 散戶情緒調查（1987+ 歷史均值）↗</a>
+        <a href="https://edition.cnn.com/markets/fear-and-greed" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">CNN Fear & Greed Index ↗</a>
+      </div>
     </section>
   </main>
 
@@ -637,6 +711,7 @@ let SHOW_DOLLARS = false;
 let SHOW_MEANS = true;
 let FACTSET_MODE = "revtrend";
 let AI_MODE = "30d";
+let OR_TIER_FILTER = "all";
 let EVENT_FILTER = "all";
 let EXEC_COLLAPSED = false;
 let IS_CLOUD_REFRESHING = false;
@@ -1771,6 +1846,100 @@ function renderFactSetChart() {
   });
 }
 
+function renderOpenRouterPanel() {
+  const ai = DATA.ai_compute || {};
+  const or = ai.openrouter_live || {};
+  const badge = document.getElementById("or-live-badge");
+  if (!badge) return;
+
+  const total = or.total_models || 0;
+  badge.textContent = total ? `收錄 ${total} 檔模型｜同步 ${or.date || DATA.meta.last_updated_date}` : "即時 API 同步";
+
+  const aiBox = document.getElementById("or-ai-insight-box");
+  if (ai.openrouter_ai_insight) {
+    aiBox.classList.remove("hidden");
+    aiBox.innerHTML = `<strong style="color:var(--chart-4);">🤖 DeepSeek 每日 OpenRouter 生態洞察：</strong><span>${ai.openrouter_ai_insight}</span>`;
+  } else {
+    aiBox.classList.add("hidden");
+  }
+
+  const ecoEl = document.getElementById("or-eco-strip");
+  ecoEl.innerHTML = [
+    { k: "線上即時收錄模型", v: total ? `${total} 檔` : "—", sub: `含 ${or.free_count || 0} 檔免費模型`, col: "var(--chart-1)" },
+    { k: "開源 vs 閉源目錄佔比", v: or.open_catalog_pct ? `${or.open_catalog_pct}% / ${(100 - or.open_catalog_pct).toFixed(1)}%` : "—", sub: `開源 ${or.open_count || "—"} 檔｜閉源 ${or.closed_count || "—"} 檔`, col: "var(--chart-2)" },
+    { k: "閉源 / 開源中位均價", v: (or.median_closed_per_m && or.median_open_per_m) ? `$${or.median_closed_per_m} vs $${or.median_open_per_m}` : "—", sub: "USD / 1M Blended Tokens", col: "var(--chart-4)" },
+    { k: "閉源相對開源溢價倍數", v: or.price_ratio ? `${or.price_ratio}×` : "—", sub: "開源性價比驅動 Agent 滲透", col: "var(--warning)" }
+  ].map(c => `<div class="p-2.5 rounded-lg border" style="background:var(--card);border-color:var(--card-border);">
+    <div class="text-[10.5px]" style="color:var(--muted-foreground);">${c.k}</div>
+    <div class="text-sm font-extrabold mt-0.5" style="color:${c.col};">${c.v}</div>
+    <div class="text-[10px]" style="color:var(--muted-foreground);">${c.sub}</div>
+  </div>`).join("");
+
+  const allModels = or.flagship_models || [];
+  const filtered = OR_TIER_FILTER === "all" ? allModels : allModels.filter(m => m.tier === OR_TIER_FILTER);
+  const tblWrap = document.getElementById("or-flagship-table");
+  if (!filtered.length) {
+    tblWrap.innerHTML = `<div class="text-xs p-3" style="color:var(--muted-foreground);">尚無即時模型資料（下次刷新即自動抓取 OpenRouter API）。</div>`;
+  } else {
+    tblWrap.innerHTML = `<table class="w-full text-xs text-left border-collapse tabular-nums">
+      <thead>
+        <tr class="border-b" style="border-color:var(--border);color:var(--muted-foreground);">
+          <th class="py-1.5 pr-2 font-medium">模型 / 實驗室</th>
+          <th class="py-1.5 px-1.5 font-medium">類型</th>
+          <th class="py-1.5 px-1.5 font-medium text-right">Input</th>
+          <th class="py-1.5 px-1.5 font-medium text-right">Output</th>
+          <th class="py-1.5 px-1.5 font-medium text-right">綜合 $/1M</th>
+          <th class="py-1.5 px-1.5 font-medium text-right">Context</th>
+          <th class="py-1.5 pl-1.5 font-medium text-right">vs 閉源中位</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${filtered.map(m => {
+          const isOpen = m.tier === "open";
+          const tCol = isOpen ? "var(--chart-2)" : "var(--chart-4)";
+          const tLbl = isOpen ? "開源" : "閉源";
+          const ctxTxt = m.context_k ? (m.context_k >= 1000 ? `${(m.context_k / 1000).toFixed(1)}M` : `${m.context_k}K`) : "—";
+          const disc = m.vs_closed_median_pct;
+          const discCol = disc <= -30 ? "var(--success)" : (disc >= 40 ? "var(--error)" : "var(--muted-foreground)");
+          const discTxt = (disc !== undefined && disc !== null) ? `${disc > 0 ? "+" : ""}${disc}%` : "—";
+          return `<tr class="border-b" style="border-color:var(--card-border);">
+            <td class="py-1.5 pr-2">
+              <a href="https://openrouter.ai/${m.id}" target="_blank" rel="noopener noreferrer" class="font-semibold hover:underline no-underline" style="color:var(--foreground);">${m.name}</a>
+              <div class="text-[10px]" style="color:var(--muted-foreground);">${m.provider}</div>
+            </td>
+            <td class="py-1.5 px-1.5"><span class="px-1.5 py-0.5 rounded text-[10px] font-bold" style="background:color-mix(in srgb,${tCol} 16%,transparent);color:${tCol};">${tLbl}</span></td>
+            <td class="py-1.5 px-1.5 text-right">$${Number(m.prompt_per_m).toFixed(2)}</td>
+            <td class="py-1.5 px-1.5 text-right">$${Number(m.completion_per_m).toFixed(2)}</td>
+            <td class="py-1.5 px-1.5 text-right font-bold">$${Number(m.blended_per_m).toFixed(2)}</td>
+            <td class="py-1.5 px-1.5 text-right" style="color:var(--muted-foreground);">${ctxTxt}</td>
+            <td class="py-1.5 pl-1.5 text-right font-semibold" style="color:${discCol};">${discTxt}</td>
+          </tr>`;
+        }).join("")}
+      </tbody>
+    </table>`;
+  }
+
+  const provs = or.top_providers || [];
+  const pEl = document.getElementById("or-providers-bars");
+  if (provs.length) {
+    const maxC = Math.max(...provs.map(p => p.count), 1);
+    pEl.innerHTML = provs.map(p => {
+      const pct = Math.max(8, (p.count / maxC) * 100);
+      const col = p.tier === "open" ? "var(--chart-2)" : "var(--chart-4)";
+      const pxStr = p.median_per_m ? `中位 $${p.median_per_m}/M` : "多為免費/未定價";
+      return `<div class="space-y-0.5 tabular-nums">
+        <div class="flex items-center justify-between text-[11px]">
+          <span class="font-semibold">${p.provider} <span class="text-[9.5px] px-1 rounded" style="background:color-mix(in srgb,${col} 16%,transparent);color:${col};">${p.tier === "open" ? "開" : "閉"}</span></span>
+          <span style="color:var(--muted-foreground);"><strong>${p.count}</strong> 檔 · ${pxStr}</span>
+        </div>
+        <div class="w-full h-1.5 rounded-full overflow-hidden" style="background:var(--card);">
+          <div class="h-full rounded-full" style="width:${pct.toFixed(1)}%;background:${col};"></div>
+        </div>
+      </div>`;
+    }).join("");
+  }
+}
+
 function renderAiSection() {
   const ai = DATA.ai_compute;
   if (!ai) return;
@@ -1813,6 +1982,7 @@ function renderAiSection() {
     </div>`).join("");
 
   renderAiMainChart();
+  renderOpenRouterPanel();
 }
 
 function renderAiMainChart() {
@@ -1842,6 +2012,17 @@ function renderAiMainChart() {
     s1 = { key: "b200", label: "B200", color: getCssVar("--chart-5") };
     s2 = { key: "h100", label: "H100", color: getCssVar("--chart-1") };
     unit = "$"; fmt = v => "$" + v.toFixed(2);
+  } else if (AI_MODE === "openrouter") {
+    titleEl.textContent = "OpenRouter 閉源 vs 開源模型中位定價通縮走勢（USD / 1M Tokens）";
+    badgeEl.textContent = "2024 Q1 → 最新實測（開源持續壓縮閉源溢價）";
+    rows = (ai.openrouter_trend && ai.openrouter_trend.length) ? ai.openrouter_trend : [
+      { d: "2024-Q1", closed_pm: 22.5, open_pm: 2.8, note: "GPT-4 Turbo 時代" },
+      { d: "2025-Q1", closed_pm: 7.8, open_pm: 0.92, note: "DeepSeek-R1 開源潮" },
+      { d: "2026-Q4", closed_pm: 4.5, open_pm: 0.66, note: "最新實測" }
+    ];
+    s1 = { key: "closed_pm", label: "閉源中位 $/1M", color: getCssVar("--chart-4") };
+    s2 = { key: "open_pm", label: "開源中位 $/1M", color: getCssVar("--chart-2") };
+    unit = "$"; fmt = v => "$" + v.toFixed(2) + "/M";
   } else {
     titleEl.textContent = "全球每日 AI Token 消耗兩年指數爆發曲線（Trillion / Day）";
     badgeEl.textContent = "2024 Q1 (2T) → 2026 Q4 (~494.7T)";
@@ -2747,12 +2928,25 @@ document.getElementById("toggle-means").addEventListener("change", e => {
   });
 });
 
-["ai-mode-30d", "ai-mode-2y", "ai-mode-tokens"].forEach((id, idx) => {
-  const mode = ["30d", "2y", "tokens"][idx];
-  document.getElementById(id).addEventListener("click", () => {
+["ai-mode-30d", "ai-mode-2y", "ai-mode-tokens", "ai-mode-openrouter"].forEach((id, idx) => {
+  const mode = ["30d", "2y", "tokens", "openrouter"][idx];
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.addEventListener("click", () => {
     AI_MODE = mode;
-    ["ai-mode-30d", "ai-mode-2y", "ai-mode-tokens"].forEach(x => document.getElementById(x).classList.toggle("active", x === id));
+    ["ai-mode-30d", "ai-mode-2y", "ai-mode-tokens", "ai-mode-openrouter"].forEach(x => {
+      const btn = document.getElementById(x);
+      if (btn) btn.classList.toggle("active", x === id);
+    });
     renderAiMainChart();
+  });
+});
+
+document.querySelectorAll(".or-tier-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    OR_TIER_FILTER = btn.dataset.orTier || "all";
+    document.querySelectorAll(".or-tier-btn").forEach(b => b.classList.toggle("active", b === btn));
+    if (DATA) renderOpenRouterPanel();
   });
 });
 
