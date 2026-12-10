@@ -1,6 +1,6 @@
 {
   "meta": {
-    "last_updated_utc": "2026-12-10T08:44:45Z",
+    "last_updated_utc": "2026-12-10T08:52:45Z",
     "last_updated_date": "2026-12-10",
     "schedule_note": "每日美股盤後 22:30 UTC（香港時間翌晨 06:30）自動更新",
     "repo_url": "https://github.com/laowingkin/market-ai-dashboard",
@@ -8,7 +8,7 @@
     "feed_status": {
       "yfinance_prices": "ok (4/4 ETFs, 2026-12-10) | ok (4/4 indices)",
       "historyofmarket_pe": "ok (QQQ,USD,VOO, 2026-12-10)",
-      "vix_volatility": "ok (21.94, 2026-12-10)",
+      "vix_volatility": "ok (21.98, 2026-12-10)",
       "cnn_fear_greed": "ok (29 Fear, 2026-12-10)",
       "aaii_sentiment": "ok (22 weeks, latest 2026-12-09)",
       "silicon_data_gpu": "carried (2026-12-10)",
@@ -16,7 +16,7 @@
       "factset_rss": "ok (5 articles, latest 2026-12-07)",
       "openrouter_api": "ok (474 models, open $0.66 vs closed $4.5/M)",
       "live_news_calendar": "ok (8 live news, 3 upcoming earnings, 2026-12-10)",
-      "ai_synthesis": "disabled (live-feeds mode, $0)"
+      "ai_synthesis": "not-configured (需於 GitHub Secrets 加入免費 GEMINI_API_KEY)"
     },
     "active_etfs": [
       "QQQ",
@@ -27,7 +27,7 @@
   },
   "executive_summary": {
     "as_of": "2026-12-10（追蹤 4 檔：QQQ / SPMO / USD / VOO）",
-    "regime_badge": "每日即時同步 × VIX 21.9（高波動警戒）",
+    "regime_badge": "每日即時同步 × VIX 22.0（高波動警戒）",
     "regime_tone": "warning",
     "headline": "估值已殺至近十年低位，但 Fed 轉鷹與 VIX > 20 令短線高波動未完；AI 算力現貨仍緊缺、持倉半導體集中度須控風險。",
     "bullets": [
@@ -53,7 +53,7 @@
         "section": "sec-sentiment",
         "label": "市場情緒＋VIX",
         "tone": "error",
-        "text": "CNN 恐懼貪婪 29（恐懼）、AAII 散戶牛熊差 +5.7%（看多 41.5% / 看空 35.8%）、VIX 收 21.94（+5.84%）。VIX > 20 偏高警戒，槓桿 ETF 須防震盪耗損。"
+        "text": "CNN 恐懼貪婪 29（恐懼）、AAII 散戶牛熊差 +5.7%（看多 41.5% / 看空 35.8%）、VIX 收 21.98（+6.03%）。VIX > 20 偏高警戒，槓桿 ETF 須防震盪耗損。"
       }
     ]
   },
@@ -401,8 +401,8 @@
       "chg_pct": 3.29
     },
     "VIX": {
-      "price": 21.94,
-      "chg_pct": 5.84
+      "price": 21.98,
+      "chg_pct": 6.03
     },
     "QQQ": {
       "price": 653.69,
@@ -1818,12 +1818,12 @@
   },
   "sentiment": {
     "vix": {
-      "latest": 21.94,
+      "latest": 21.98,
       "date": "2026-12-10",
       "prev_close": 20.73,
-      "chg_pts": 1.21,
-      "chg_pct": 5.84,
-      "intraday_high": 21.97,
+      "chg_pts": 1.25,
+      "chg_pct": 6.03,
+      "intraday_high": 21.98,
       "intraday_low": 21.6,
       "status_zh": "偏高警戒",
       "avg_2026": 18.64,
@@ -1945,7 +1945,7 @@
         },
         {
           "d": "2026-12-10",
-          "v": 21.94
+          "v": 21.98
         }
       ]
     },
