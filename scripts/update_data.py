@@ -1507,11 +1507,12 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
         "請根據以下今日最新實盤數據、CNBC/Yahoo 詳細新聞摘要、FactSet 動態與未來日程，輸出以下 JSON 結構：\n"
         "{\n"
         '  "regime_badge": "14字內市場格局標籤",\n'
-        '  "headline": "55字內頂部一句話大總結",\n'
-        '  "bullet_etf": "95字內總結 active_etfs 估值定位、重疊度與板塊風險",\n'
+        '  "headline": "55字內頂部一句話大總結（涵蓋大盤趨勢與 Beta 組合定位）",\n'
+        '  "bullet_beta": "95字內總結目前實盤組合 Beta（P3Y vs Target Beta）、達成率是否在 95-105% 安全帶、% vs ATH 水位、有效槓桿與持倉結構觀察（切勿提及具體美金金額）",\n'
+        '  "bullet_etf": "95字內總結 active_etfs 估值定位、前十大底層持股與板塊風險",\n'
         '  "bullet_ai": "85字內總結 AI 算力、GPU 租金與 Token 趨勢",\n'
         '  "bullet_news": "95字內總結近一週最具數字亮點的宏觀/業績事件、對持倉利好/利空，及未來一週關鍵催化",\n'
-        '  "bullet_sentiment": "85字內總結 CNN、AAII 與 VIX 讀數及對持倉波動的意義（不要解釋指標定義）",\n'
+        '  "bullet_sentiment": "85字內總結 CNN、AAII（對比歷史均值）與 VIX 讀數及對持倉波動的意義（不要解釋指標定義）",\n'
         '  "etf_commentary_100": "嚴格 95 字以內的極簡點評，涵蓋目前 active_etfs 估值與波動風險，結尾必須包含（非投資建議）",\n'
         '  "factset_ai_summary": "115字內繁體中文總結 FactSet 最新週報與盈利預估上修/下修趨勢",\n'
         '  "past_events": [\n'
@@ -1779,6 +1780,8 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
             ex["regime_badge"] = parsed["regime_badge"]
         if parsed.get("headline"):
             ex["headline"] = parsed["headline"]
+        if parsed.get("bullet_beta"):
+            ex["beta_summary"] = parsed["bullet_beta"]
         for i, k in enumerate(("bullet_etf", "bullet_ai", "bullet_news", "bullet_sentiment")):
             if parsed.get(k) and i < len(ex["bullets"]):
                 ex["bullets"][i]["text"] = parsed[k]

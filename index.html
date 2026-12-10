@@ -265,7 +265,21 @@
 
   <main class="max-w-7xl mx-auto px-4 sm:px-6 py-4 space-y-5">
 
-    <!-- TOP BETA GOOGLE SHEET PORTFOLIO MIX & BETA CONTROL PANEL -->
+    <!-- TOP EXECUTIVE SUMMARY (VERY TOP OF DASHBOARD, INCLUDES BETA SECTION!) -->
+    <section id="sec-exec-summary" class="card p-4 sm:p-5 border-2" style="border-color: color-mix(in srgb, var(--primary) 65%, var(--border));">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold" style="background:color-mix(in srgb, var(--primary) 18%, transparent);color:var(--primary);">⚡ 30 秒大總結</span>
+          <span id="exec-regime-badge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold" style="background:color-mix(in srgb, var(--warning) 18%, transparent);color:var(--warning);"></span>
+          <span id="exec-asof" class="text-xs tabular-nums" style="color:var(--muted-foreground);"></span>
+        </div>
+        <button id="toggle-exec-btn" class="pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer">收合總結</button>
+      </div>
+      <p id="exec-headline" class="text-sm sm:text-base font-bold leading-snug mb-3.5"></p>
+      <div id="exec-bullets" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+    </section>
+
+    <!-- BETA GOOGLE SHEET PORTFOLIO MIX & BETA CONTROL PANEL -->
     <section id="sec-portfolio-bar" class="card p-4 sm:p-5 space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2 flex-wrap">
@@ -288,22 +302,8 @@
       <!-- Pending / Live Cloud Refresh Progress Banner -->
       <div id="cloud-progress-box" class="hidden p-3 rounded-lg border text-xs space-y-1.5" style="border-color:var(--primary);background:color-mix(in srgb,var(--primary) 10%,var(--content));"></div>
 
-      <!-- Beta Sheet Portfolio KPIs + Target vs Current Beta Control + Holdings Table + Beta Curve -->
+      <!-- Beta Sheet Portfolio KPIs + Target vs Current Beta Control + Simplified Beta Curve -->
       <div id="beta-portfolio-body" class="space-y-4"></div>
-    </section>
-
-    <!-- TOP EXECUTIVE SUMMARY -->
-    <section id="sec-exec-summary" class="card p-4 sm:p-5 border-2" style="border-color: color-mix(in srgb, var(--primary) 65%, var(--border));">
-      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-        <div class="flex items-center gap-2 flex-wrap">
-          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold" style="background:color-mix(in srgb, var(--primary) 18%, transparent);color:var(--primary);">⚡ 30 秒大總結</span>
-          <span id="exec-regime-badge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold" style="background:color-mix(in srgb, var(--warning) 18%, transparent);color:var(--warning);"></span>
-          <span id="exec-asof" class="text-xs tabular-nums" style="color:var(--muted-foreground);"></span>
-        </div>
-        <button id="toggle-exec-btn" class="pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer">收合總結</button>
-      </div>
-      <p id="exec-headline" class="text-sm sm:text-base font-bold leading-snug mb-3.5"></p>
-      <div id="exec-bullets" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
     </section>
 
     <!-- SECTION 1: HELD ETFs VALUATION, HOLDINGS OVERLAP & FACTSET REVISIONS -->
@@ -1136,23 +1136,38 @@ function renderExecutiveSummary() {
   document.getElementById("exec-asof").textContent = `${DATA.meta.last_updated_date}｜Beta 試算表持倉：${ACTIVE_ETFS.join(" / ")}`;
   document.getElementById("exec-headline").textContent = ex.headline;
 
-  // Use AI-written bullet[0] directly when available; only fall back dynamically if empty
-  const bullets = ex.bullets.map((b, idx) => {
+  // Build dedicated Beta Portfolio summary bullet (DeepSeek AI summary with deterministic fallback, never exposing raw $ amounts)
+  const hasPs = ps && Array.isArray(ps.holdings) && ps.holdings.length > 0;
+  let betaSummaryText = ex.beta_summary || "";
+  if (!betaSummaryText && hasPs) {
+    const curB = ps.live_beta_p3y || ps.current_beta_p3y || 0;
+    const tgtB = ps.target_beta || 0;
+    const ratio = tgtB > 0 ? Math.round((curB / tgtB) * 100) : (ps.beta_ratio_pct || 100);
+    const bandNote = (ratio >= 95 && ratio <= 105) ? "精準落於 95–105% 安全帶內" : (ratio > 105 ? "高於 105% 上限，宜留意降槓桿" : "低於 95% 下限，具備增配空間");
+    const mixStr = ps.holdings.map(h => `${h.ticker} ${(h.live_weight_pct || h.weight_pct || 0).toFixed(1)}%`).join(" · ");
+    betaSummaryText = `目前組合 Beta ${curB.toFixed(2)} vs 目標 ${tgtB.toFixed(2)}（達成率 ${ratio}%，${bandNote}）；水位 ${ps.pct_vs_ath || "—"}% ATH（勝率 ${ps.win_rate_pct || "—"}%）、有效名目槓桿 ${(ps.effective_leverage || 1).toFixed(2)}×。實盤比例：${mixStr}。`;
+  }
+
+  const baseBullets = ex.bullets.map((b, idx) => {
     if (idx === 0 && !b.text) {
       const etfParts = ACTIVE_ETFS.map(sym => {
         const pe = q[sym]?.ntm_pe;
         const w = scope.realWeights[sym] ? `（${(scope.realWeights[sym] * 100).toFixed(1)}%）` : "";
         return pe ? `${sym}${w} ${pe.toFixed(1)}×` : `${sym}${w}`;
       });
-      const topOv = scope.overlaps.slice(0, 4).map(o => o.ticker).join("、") || "低重疊";
+      const topOv = (scope.top10 || scope.overlaps).slice(0, 4).map(o => o.ticker).join("、") || "低重疊";
       const topSec = scope.aggSectors[0] ? `${scope.aggSectors[0].sector}（${scope.aggSectors[0].avg_weight_pct}%）` : "多元板塊";
-      const betaStr = (ps.current_beta_p3y && ps.target_beta) ? `目前組合 Beta ${ps.current_beta_p3y} vs 目標 ${ps.target_beta}。` : "";
-      return { ...b, text: `${betaStr}實盤持倉：${etfParts.join("、")}。最大板塊為${topSec}，核心重疊股為 ${topOv}。` };
+      return { ...b, text: `實盤持倉：${etfParts.join("、")}。最大板塊為${topSec}，前四大底層持股為 ${topOv}。` };
     }
     return b;
   });
 
+  const bullets = betaSummaryText
+    ? [{ section: "sec-portfolio-bar", label: "🎯 Beta 實盤組合與槓桿控管", tone: "beta", fullWidth: true, text: betaSummaryText }, ...baseBullets]
+    : baseBullets;
+
   const toneMap = {
+    beta: "var(--primary)",
     primary: "var(--chart-1)",
     success: "var(--chart-2)",
     warning: "var(--chart-3)",
@@ -1160,7 +1175,9 @@ function renderExecutiveSummary() {
   };
   document.getElementById("exec-bullets").innerHTML = bullets.map(b => {
     const col = toneMap[b.tone] || "var(--primary)";
-    return `<button type="button" data-jump="${b.section}" class="exec-jump text-left subcard p-3 transition hover:border-blue-500 cursor-pointer">
+    const spanCls = b.fullWidth ? "md:col-span-2" : "";
+    const extraStyle = b.fullWidth ? `border-color:color-mix(in srgb,var(--primary) 45%,var(--border));background:color-mix(in srgb,var(--primary) 6%,var(--card));` : "";
+    return `<button type="button" data-jump="${b.section}" class="exec-jump ${spanCls} text-left subcard p-3 transition hover:border-blue-500 cursor-pointer" style="${extraStyle}">
       <div class="flex items-center justify-between gap-2 mb-1">
         <span class="text-xs font-bold flex items-center gap-1.5">
           <span class="w-2 h-2 rounded-full" style="background:${col};"></span>
