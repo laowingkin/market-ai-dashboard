@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import email.utils
+import html
 import json
 import math
 import os
@@ -915,9 +916,10 @@ def parse_rss_items(xml_text: str, limit: int = 8) -> list[dict[str, str]]:
                 iso_date = parsed_dt.strftime("%Y-%m-%d")
             except Exception:
                 iso_date = ""
-        # Strip HTML from description
-        desc_clean = re.sub(r"<[^>]+>", " ", desc_raw)
+        # Strip HTML & decode entities from description
+        desc_clean = html.unescape(re.sub(r"<[^>]+>", " ", desc_raw))
         desc_clean = re.sub(r"\s+", " ", desc_clean).strip()
+        title = html.unescape(title)
         if not source and " - " in title:
             parts = title.rsplit(" - ", 1)
             if len(parts[1]) <= 24:
@@ -927,7 +929,7 @@ def parse_rss_items(xml_text: str, limit: int = 8) -> list[dict[str, str]]:
             "url": link,
             "date_iso": iso_date,
             "source": source,
-            "summary": desc_clean[:240],
+            "summary": desc_clean[:320],
         })
         if len(out) >= limit:
             break
@@ -1206,27 +1208,81 @@ def refresh_executive_summary_live(data: dict[str, Any], active_etfs: list[str],
 
 def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str], today_str: str) -> str:
     """
-    Zero-setup daily AI editorial synthesis ($0, HK-friendly, no VPN required!):
-    1) Built-in GitHub Models via GITHUB_TOKEN (permissions: models: read) — tries openai/gpt-4.1-mini, openai/gpt-4o-mini
-    2) Optional OpenRouter API (HK-accessible) if OPENROUTER_API_KEY secret is set
-    3) Optional Gemini API if GEMINI_API_KEY secret is set
-    Generates full Traditional Chinese Executive Summary, Past & Upcoming News/Catalysts,
-    FactSet weekly takeaways, <=100-char ETF commentary, and per-ETF deep insight cards for ALL active ETFs.
+    Daily AI editorial synthesis (HK-friendly, no VPN required!):
+    1) DeepSeek API (DEEPSEEK_API_KEY, HK-direct, best Traditional Chinese financial prose, ~HK$0.01/run)
+    2) Groq API (GROQ_API_KEY, $0 free tier, 300+ tok/s)
+    3) OpenRouter API (OPENROUTER_API_KEY, auto-detects paid vs free tier)
+    4) Optional Gemini API (GEMINI_API_KEY)
+    Generates full Traditional Chinese Executive Summary, substantive data-backed Past & Upcoming News/Catalysts
+    (with key_figures + bullish/bearish per-ETF impacts), FactSet weekly takeaways, <=100-char ETF commentary,
+    and per-ETF deep insight cards for ALL active ETFs.
     """
-    or_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
-    groq_key = os.environ.get("GROQ_API_KEY", "").strip()
     ds_key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
+    groq_key = os.environ.get("GROQ_API_KEY", "").strip()
+    or_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
     gem_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if not (or_key or groq_key or ds_key or gem_key):
-        return "not-configured (需於 GitHub Secrets 加入 OPENROUTER_API_KEY / GROQ_API_KEY / DEEPSEEK_API_KEY)"
+    if not (ds_key or groq_key or or_key or gem_key):
+        return "not-configured (需於 GitHub Secrets 加入 DEEPSEEK_API_KEY / GROQ_API_KEY / OPENROUTER_API_KEY)"
 
-    # Gather compact English headlines for richer synthesis (especially newly added ETFs like SCHD)
-    en_q = f"({' OR '.join(active_etfs[:5])} OR S&P 500 OR Federal Reserve OR AI chips) when:7d"
-    en_url = "https://news.google.com/rss/search?" + urllib.parse.urlencode(
-        {"q": en_q, "hl": "en-US", "gl": "US", "ceid": "US:en"}
-    )
-    en_resp = safe_get(en_url, timeout=15)
-    en_news = parse_rss_items(en_resp.text, limit=6) if en_resp else []
+    # Gather RICH news summaries (full descriptions with earnings figures, Fed rate decisions, CPI numbers!)
+    # 1) CNBC Economy/Fed, Earnings, and Tech RSS (includes actual summary paragraphs, not just headlines!)
+    cnbc_feeds = [
+        ("macro", "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=20910258"),
+        ("earnings", "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=15839135"),
+        ("tech", "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=19854910"),
+    ]
+    rich_news: list[dict[str, str]] = []
+    seen_rt: set[str] = set()
+    for cat_tag, feed_url in cnbc_feeds:
+        r = safe_get(feed_url, timeout=8)
+        if not r:
+            continue
+        for it in parse_rss_items(r.text, limit=5):
+            k = it["title"][:35].lower()
+            if k in seen_rt:
+                continue
+            seen_rt.add(k)
+            rich_news.append({
+                "d": it["date_iso"] or today_str,
+                "cat": cat_tag,
+                "t": it["title"],
+                "s": it.get("summary", "")[:260],
+                "u": it.get("url", ""),
+            })
+
+    # 2) Yahoo Finance ticker.news summaries for top active portfolio holdings (captures exact earnings/guidance numbers!)
+    top_holdings_syms: list[str] = []
+    for sym in active_etfs:
+        for h in data.get("etf_catalog", {}).get(sym, {}).get("holdings", [])[:3]:
+            tk = str(h.get("symbol", "")).upper()
+            if tk and tk not in top_holdings_syms:
+                top_holdings_syms.append(tk)
+    yf_news_targets = list(dict.fromkeys(top_holdings_syms[:5] + active_etfs[:2]))[:6]
+    if yf is not None:
+        for tk in yf_news_targets:
+            try:
+                items = (yf.Ticker(tk).news or [])[:2]
+                for item in items:
+                    c = item.get("content") if isinstance(item, dict) and isinstance(item.get("content"), dict) else item
+                    if not isinstance(c, dict):
+                        continue
+                    t = str(c.get("title") or "").strip()
+                    s = str(c.get("summary") or c.get("description") or "").strip()
+                    pub = str(c.get("pubDate") or "")[:10]
+                    canon = c.get("canonicalUrl")
+                    u = canon.get("url", "") if isinstance(canon, dict) else str(c.get("link") or "")
+                    if not t or t[:35].lower() in seen_rt:
+                        continue
+                    seen_rt.add(t[:35].lower())
+                    rich_news.append({
+                        "d": pub or today_str,
+                        "cat": f"holding:{tk}",
+                        "t": t,
+                        "s": re.sub(r"\s+", " ", s)[:260],
+                        "u": u,
+                    })
+            except Exception:
+                continue
 
     etf_briefs = {}
     for sym in active_etfs:
@@ -1245,7 +1301,6 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
             "sec": m.get("sector_focus"),
         }
 
-    # Keep prompt crisp (~2,000 tokens) to stay well within GitHub Models' 8,000-token free input limit
     prompt_ctx = {
         "date": today_str,
         "active_etfs": active_etfs,
@@ -1273,8 +1328,8 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
             "rev_note": data.get("factset", {}).get("revisions", {}).get("headline"),
             "rss": [{"d": a["date"], "t": a["title"]} for a in data.get("factset", {}).get("latest_articles", [])[:3]],
         },
+        "rich_news": rich_news[:14],
         "zh_news": [{"d": e.get("date"), "t": e.get("title"), "u": e.get("url", "")} for e in data.get("events", {}).get("past", [])[:6]],
-        "en_news": [{"d": a.get("date_iso"), "t": a.get("title")} for a in en_news[:5]],
         "upcoming": [{"d": e.get("date"), "c": e.get("cat"), "t": e.get("title"), "desc": e.get("desc")} for e in data.get("events", {}).get("next", [])[:6]],
         "ai_gpu": {
             "latest": data.get("ai_compute", {}).get("gpu_daily", [{}])[-1],
@@ -1284,30 +1339,55 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
     }
 
     system_msg = (
-        "你是專業繁體中文美股、ETF 投資組合與 AI 算力研究員。請嚴格輸出合法純 JSON（不可有 markdown 標記或額外說明），所有文字必須使用精煉、具數據支撐的繁體中文。JSON 字串內容內切勿使用英文雙引號 \"（改用繁體引號「」），不可有尾隨逗號。"
+        "你是頂尖買方機構的繁體中文美股、ETF 投資組合與 AI 算力研究員。"
+        "請嚴格輸出合法純 JSON（不可有 markdown 標記或額外說明），所有文字必須使用精煉、具數據支撐的繁體中文。"
+        "JSON 字串內容內切勿使用英文雙引號 \"（改用繁體引號「」），不可有尾隨逗號。"
+        "新聞分析絕對禁止只複述標題：必須從 rich_news 與 zh_news 中提煉實質數字（如業績營收/EPS 增速、指引上調或下調、聯儲局加息/減息決定與官員立場、CPI/非農預期與讀數），並逐一明確標註對 active_etfs 當中哪些 ETF 屬「利好(bullish)」或「利空(bearish)」及原因。"
     )
     user_msg = (
-        "請根據以下今日最新實盤數據、新聞與 FactSet 動態，輸出以下 JSON 結構：\n"
+        "請根據以下今日最新實盤數據、CNBC/Yahoo 詳細新聞摘要、FactSet 動態與未來日程，輸出以下 JSON 結構：\n"
         "{\n"
         '  "regime_badge": "14字內市場格局標籤",\n'
         '  "headline": "55字內頂部一句話大總結",\n'
         '  "bullet_etf": "95字內總結 active_etfs 估值定位、重疊度與板塊風險",\n'
         '  "bullet_ai": "85字內總結 AI 算力、GPU 租金與 Token 趨勢",\n'
-        '  "bullet_news": "95字內總結近一週最大宏觀/財報事件與未來一週最關鍵催化",\n'
+        '  "bullet_news": "95字內總結近一週最具數字亮點的宏觀/業績事件、對持倉利好/利空，及未來一週關鍵催化",\n'
         '  "bullet_sentiment": "85字內總結 CNN、AAII 與 VIX 讀數及對持倉波動的意義（不要解釋指標定義）",\n'
         '  "etf_commentary_100": "嚴格 95 字以內的極簡點評，涵蓋目前 active_etfs 估值與波動風險，結尾必須包含（非投資建議）",\n'
-        '  "factset_ai_summary": "110字內繁體中文總結 FactSet 最新週報與盈利預估上修/下修趨勢",\n'
+        '  "factset_ai_summary": "115字內繁體中文總結 FactSet 最新週報與盈利預估上修/下修趨勢",\n'
         '  "past_events": [\n'
-        '    {"date":"MM/DD（週X）","cat":"macro 或 tech","tag":"4字標籤","impact":"影響哪些 active_etfs","tone":"error|success|warning|primary","title":"28字內精煉繁中標題","desc":"45-70字精煉分析事件數據與對持倉影響","url":"對應 zh_news 原文連結或空字串"}\n'
+        '    {\n'
+        '      "date":"MM/DD（週X）","cat":"macro 或 tech","tag":"4-5字分類標籤","tone":"error|success|warning|primary",\n'
+        '      "title":"30字內繁中標題",\n'
+        '      "key_figures":"一行具體核心數字／政策決定（例如：AI 晶片營收 +245% YoY｜財測高於市場預期；或 聯儲局維持鷹派加息立場｜利率續處高位）",\n'
+        '      "desc":"65-100字實質深度總結：必須寫清具體業績數字、指引變化、利率決定或經濟數據，嚴禁空泛重複標題",\n'
+        '      "etf_impacts":[\n'
+        '        {"dir":"bullish 或 bearish 或 mixed","etfs":["必須是 active_etfs 內的代號"],"note":"20-35字具體解釋為何利好或利空這些 ETF（如持倉權重、估值久期、2x槓桿放大效應）"}\n'
+        '      ],\n'
+        '      "impact":"簡短彙總如 利好 USD/QQQ｜利空 VOO",\n'
+        '      "url":"對應 rich_news 或 zh_news 的原文連結（若無則空字串）"\n'
+        '    }\n'
         "  ],\n"
         '  "next_events": [\n'
-        '    {"date":"MM/DD（週X）","cat":"macro 或 tech","tag":"4字標籤","impact":"影響哪些 active_etfs","tone":"error|warning|primary|muted","title":"28字內催化標題","desc":"40-65字說明市場共識預期與觀察重點"}\n'
+        '    {\n'
+        '      "date":"MM/DD（週X）","cat":"macro 或 tech","tag":"4-5字標籤","tone":"error|warning|primary|muted",\n'
+        '      "title":"30字內催化標題",\n'
+        '      "key_figures":"市場共識預期數字（例如：共識 CPI 月跌 0.1%｜核心 CPI 備受矚目；或 預估 EPS $X.XX／營收 $XXB）",\n'
+        '      "desc":"55-85字說明市場共識預期、超預期或低於預期的情景推演與觀察重點",\n'
+        '      "etf_impacts":[\n'
+        '        {"dir":"bullish 或 bearish 或 mixed","etfs":["active_etfs 內代號"],"note":"20-35字說明若結果超預期／遜預期對這些 ETF 的具體影響方向"}\n'
+        '      ],\n'
+        '      "impact":"簡短彙總"\n'
+        '    }\n'
         "  ],\n"
         '  "etf_insights": [\n'
-        '    {"symbol":"ETF代號","title":"ETF 標題與定位","metrics":"關鍵估值與風險指標一行","body":"65-90字針對此 ETF 成分股、估值與在組合中角色的深度短評"}\n'
+        '    {"symbol":"ETF代號","title":"ETF 標題與定位","metrics":"關鍵估值與風險指標一行","body":"70-95字針對此 ETF 成分股、估值與在組合中角色的深度短評"}\n'
         "  ]\n"
         "}\n"
-        "規則：past_events 輸出 5 則、next_events 輸出 5 則（保留 upcoming 真實日期）、etf_insights 必須為 active_etfs 中「每一檔」都生成一張深度分析卡！\n\n"
+        "重要規則：\n"
+        "1. past_events 必須輸出 5 則最重要事件（優先涵蓋聯儲局利率決定/通脹宏觀、重倉股業績數字如 AVGO/TSMC/NVDA 等、及影響 active_etfs 的焦點），每則都必須有 key_figures 與至少 1 條 etf_impacts（若同時利好某 ETF、利空另一 ETF 請分成 2 條列明）。\n"
+        "2. next_events 輸出 5 則（保留 upcoming 真實日期與預估數字），每則同樣要有 key_figures 與 etf_impacts。\n"
+        "3. etf_insights 必須為 active_etfs 中「每一檔」都生成一張深度分析卡。\n\n"
         + json.dumps(prompt_ctx, ensure_ascii=False)
     )
 
@@ -1326,7 +1406,7 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
         model_id: str,
         extra_headers: dict[str, str] | None = None,
         use_json_mode: bool = True,
-        wall_sec: int = 25,
+        wall_sec: int = 35,
     ) -> str | None:
         nonlocal last_routed_model
         hdrs = {
@@ -1342,8 +1422,8 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
                 {"role": "system", "content": system_msg},
                 {"role": "user", "content": user_msg},
             ],
-            "temperature": 0.3,
-            "max_tokens": 2400,
+            "temperature": 0.25,
+            "max_tokens": 3200,
         }
         if "openrouter.ai" in endpoint and (model_id.endswith(":free") or model_id == "openrouter/free"):
             # Turn off hidden reasoning tokens so Nemotron/Qwen free models respond directly into content
@@ -1405,7 +1485,24 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
 
     parsed: dict[str, Any] | None = None
 
-    # 1. Groq (HK-direct, $0 free tier, 1,000 req/day, 300+ tok/s -> finishes in ~3s!)
+    # 1. DeepSeek (HK-direct, best Traditional Chinese financial prose, ~HK$0.01/run)
+    if ds_key and not parsed:
+        try:
+            cand_txt = call_openai_compat(
+                "https://api.deepseek.com/chat/completions",
+                ds_key,
+                "deepseek-chat",
+                use_json_mode=True,
+                wall_sec=48,
+            )
+            cand_obj = parse_ai_json(cand_txt)
+            if cand_obj:
+                parsed = cand_obj
+                used_provider = "DeepSeek (deepseek-chat)"
+        except Exception as exc:
+            print(f"[WARN] DeepSeek: {exc}", flush=True)
+
+    # 2. Groq (HK-direct, $0 free tier, 1,000 req/day, 300+ tok/s -> finishes in ~3s!)
     if groq_key and not parsed:
         for m_id in ("llama-3.3-70b-versatile", "llama-3.1-8b-instant"):
             try:
@@ -1414,7 +1511,7 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
                     groq_key,
                     m_id,
                     use_json_mode=True,
-                    wall_sec=20,
+                    wall_sec=22,
                 )
                 cand_obj = parse_ai_json(cand_txt)
                 if cand_obj:
@@ -1423,23 +1520,6 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
                     break
             except Exception as exc:
                 print(f"[WARN] Groq {m_id}: {exc}", flush=True)
-
-    # 2. DeepSeek (HK-direct, best Chinese financial prose, ~$0.03/mo)
-    if ds_key and not parsed:
-        try:
-            cand_txt = call_openai_compat(
-                "https://api.deepseek.com/chat/completions",
-                ds_key,
-                "deepseek-chat",
-                use_json_mode=True,
-                wall_sec=25,
-            )
-            cand_obj = parse_ai_json(cand_txt)
-            if cand_obj:
-                parsed = cand_obj
-                used_provider = "DeepSeek (deepseek-chat)"
-        except Exception as exc:
-            print(f"[WARN] DeepSeek: {exc}", flush=True)
 
     # 3. OpenRouter (HK-direct): detect key tier in 0.2s via /api/v1/key so we never waste time on wrong tier!
     if or_key and not parsed:

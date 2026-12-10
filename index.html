@@ -1642,29 +1642,66 @@ function renderEvents() {
     error: "var(--error)", success: "var(--success)", warning: "var(--warning)",
     primary: "var(--primary)", muted: "var(--muted-foreground)"
   };
+  const dirStyle = {
+    bullish: { icon: "📈", label: "利好", color: "var(--success)" },
+    bearish: { icon: "📉", label: "利空", color: "var(--error)" },
+    mixed:   { icon: "⚖️", label: "雙向", color: "var(--warning)" },
+    neutral: { icon: "⚖️", label: "中性", color: "var(--muted-foreground)" }
+  };
   const renderList = (items, elId) => {
     const filtered = EVENT_FILTER === "all" ? items : items.filter(e => e.cat === EVENT_FILTER);
     document.getElementById(elId).innerHTML = filtered.map(ev => {
       const c = toneColors[ev.tone] || "var(--primary)";
-      // Dynamically match impact against user's currently active ETFs
-      const matched = ACTIVE_ETFS.filter(sym => (ev.impact || "").includes(sym));
-      const impactText = matched.length ? `影響 ${matched.join("/")}` : (ev.cat === "macro" ? `宏觀影響 ${ACTIVE_ETFS.slice(0, 3).join("/")}` : (ev.impact || ""));
-      const impactBadge = impactText
-        ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold" style="background:color-mix(in srgb,var(--foreground) 10%,transparent);color:var(--foreground);">${impactText}</span>`
+      // Build color-coded bullish/bearish ETF badges from structured etf_impacts when available
+      const rawImpacts = Array.isArray(ev.etf_impacts) ? ev.etf_impacts : [];
+      const activeImpacts = rawImpacts
+        .map(imp => {
+          const etfs = (Array.isArray(imp.etfs) ? imp.etfs : []).filter(s => ACTIVE_ETFS.includes(s));
+          return { dir: imp.dir || "mixed", etfs, note: imp.note || "" };
+        })
+        .filter(imp => imp.etfs.length > 0);
+
+      let impactBadgesHtml = "";
+      if (activeImpacts.length) {
+        impactBadgesHtml = `<div class="flex items-center gap-1 flex-wrap justify-end">` + activeImpacts.map(imp => {
+          const ds = dirStyle[imp.dir] || dirStyle.mixed;
+          return `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold" style="background:color-mix(in srgb,${ds.color} 15%,transparent);color:${ds.color};border:1px solid color-mix(in srgb,${ds.color} 32%,transparent);">${ds.icon} ${ds.label} ${imp.etfs.join("・")}</span>`;
+        }).join("") + `</div>`;
+      } else {
+        const matched = ACTIVE_ETFS.filter(sym => (ev.impact || "").includes(sym));
+        const impactText = matched.length ? (ev.impact || `影響 ${matched.join("/")}`) : (ev.cat === "macro" ? `宏觀影響 ${ACTIVE_ETFS.slice(0, 3).join("/")}` : (ev.impact || ""));
+        impactBadgesHtml = impactText
+          ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold" style="background:color-mix(in srgb,var(--foreground) 10%,transparent);color:var(--foreground);">${impactText}</span>`
+          : "";
+      }
+
+      const keyFiguresHtml = ev.key_figures
+        ? `<div class="text-[11px] font-semibold px-2 py-1 rounded mb-1.5" style="background:color-mix(in srgb,${c} 9%,transparent);color:var(--foreground);border:1px solid color-mix(in srgb,${c} 22%,transparent);">📊 ${ev.key_figures}</div>`
         : "";
+
+      const rationaleNotes = activeImpacts.filter(imp => imp.note);
+      const rationaleHtml = rationaleNotes.length
+        ? `<div class="mt-2 pt-1.5 border-t flex flex-col gap-1" style="border-color:color-mix(in srgb,var(--border) 65%,transparent);">` + rationaleNotes.map(imp => {
+            const ds = dirStyle[imp.dir] || dirStyle.mixed;
+            return `<div class="text-[11px] leading-snug"><span class="font-bold" style="color:${ds.color};">${ds.icon} ${ds.label} ${imp.etfs.join("/")}：</span><span style="color:var(--muted-foreground);">${imp.note}</span></div>`;
+          }).join("") + `</div>`
+        : "";
+
       const titleHtml = ev.url
         ? `<a href="${ev.url}" target="_blank" rel="noopener noreferrer" class="hover:underline no-underline" style="color:var(--foreground);">${ev.title} <span style="color:var(--primary);font-size:11px;">↗</span></a>`
         : ev.title;
       return `<div class="p-3 rounded-lg border-l-4" style="background:var(--card);border-left-color:${c};">
-        <div class="flex items-center justify-between gap-2 flex-wrap mb-1">
+        <div class="flex items-center justify-between gap-2 flex-wrap mb-1.5">
           <div class="flex items-center gap-1.5">
             <span class="text-[11px] font-bold tabular-nums">${ev.date}</span>
             <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold" style="background:color-mix(in srgb,${c} 16%,transparent);color:${c};">${ev.tag}</span>
           </div>
-          ${impactBadge}
+          ${impactBadgesHtml}
         </div>
-        <div class="text-xs sm:text-sm font-bold leading-snug mb-1">${titleHtml}</div>
+        <div class="text-xs sm:text-sm font-bold leading-snug mb-1.5">${titleHtml}</div>
+        ${keyFiguresHtml}
         <p class="text-xs m-0 leading-relaxed" style="color:var(--muted-foreground);">${ev.desc}</p>
+        ${rationaleHtml}
       </div>`;
     }).join("") || `<div class="text-xs p-3" style="color:var(--muted-foreground);">此篩選條件下無項目</div>`;
   };
