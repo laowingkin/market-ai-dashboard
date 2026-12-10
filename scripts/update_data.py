@@ -359,17 +359,20 @@ def fetch_yfinance_etf_details(sym: str) -> dict[str, Any]:
                 th = getattr(fd, "top_holdings", None)
                 if th is not None and len(th) > 0:
                     holdings = []
-                    for idx_sym, row in th.head(10).iterrows():
+                    for idx_sym, row in th.head(15).iterrows():
                         w = row.get("Holding Percent") or row.get("holdingPercent") or 0
-                        nm = row.get("Name") or row.get("holdingName") or str(idx_sym)
+                        nm = str(row.get("Name") or row.get("holdingName") or idx_sym)
+                        sym_clean = str(idx_sym).upper().strip()
+                        if sym_clean in ("IQMM", "SGOV", "BIL", "SPAXX", "VMFXX", "CASH") or "money market" in nm.lower() or "treasury" in nm.lower():
+                            continue
                         if isinstance(w, (int, float)) and w > 0:
                             holdings.append({
-                                "symbol": str(idx_sym).upper().strip(),
-                                "name": str(nm)[:32],
+                                "symbol": sym_clean,
+                                "name": nm[:32],
                                 "weight_pct": round(float(w) * (100 if w <= 1 else 1), 2),
                             })
                     if holdings:
-                        res["holdings"] = holdings
+                        res["holdings"] = holdings[:10]
 
                 sw = getattr(fd, "sector_weightings", None)
                 if isinstance(sw, dict) and sw:
@@ -535,14 +538,14 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
                 q["vol_60d"] = yf_d["vol_60d"]
             ok_quotes += 1
 
-        # Resolve live NTM / Forward P/E
+        # Resolve live NTM / Forward P/E (never let trailingPE overwrite an existing Forward NTM P/E)
         live_pe = (
             hom_pe.get(sym)
             or sa_d.get("forward_pe")
             or yf_d.get("forwardPE")
+            or q.get("ntm_pe")
             or sa_d.get("trailing_pe")
             or yf_d.get("trailingPE")
-            or q.get("ntm_pe")
         )
         if live_pe is not None:
             q["ntm_pe"] = round(float(live_pe), 1)
