@@ -2014,14 +2014,14 @@ function renderOpenRouterPanel() {
   costBox.querySelectorAll(".or-cost-hit").forEach(el => {
     el.addEventListener("mousemove", e => {
       const r = rows[Number(el.dataset.idx)];
-      showTooltip(e, `<div class="font-semibold mb-1">${r.d}</div>
+      showTip(e, `<div class="font-semibold mb-1">${r.d}</div>
         <div class="tabular-nums space-y-0.5">
           <div><span style="color:${cFront};">●</span> 前沿旗艦中位：<strong>$${Number(r.frontier_pm).toFixed(2)}/1M</strong></div>
           <div><span style="color:${cMed};">●</span> 全市場中位：<strong>$${Number(r.median_pm).toFixed(2)}/1M</strong></div>
         </div>
         ${r.note ? `<div class="text-[11px] mt-1 pt-1 border-t" style="border-color:var(--border);color:var(--muted-foreground);">${r.note}</div>` : ""}`);
     });
-    el.addEventListener("mouseleave", hideTooltip);
+    el.addEventListener("mouseleave", hideTip);
   });
 }
 
@@ -2539,17 +2539,21 @@ function renderFooterStatus() {
 }
 
 function renderAll() {
-  renderHeader();
-  renderTopPortfolioBar();
-  renderExecutiveSummary();
-  renderEtfPeChart();
-  renderEtfCards();
-  renderDynamicOverlapAndSectors();
-  renderFactSetChart();
-  renderAiSection();
-  renderEvents();
-  renderSentiment();
-  renderFooterStatus();
+  [
+    renderHeader,
+    renderTopPortfolioBar,
+    renderExecutiveSummary,
+    renderEtfPeChart,
+    renderEtfCards,
+    renderDynamicOverlapAndSectors,
+    renderFactSetChart,
+    renderAiSection,
+    renderEvents,
+    renderSentiment,
+    renderFooterStatus
+  ].forEach(fn => {
+    try { fn(); } catch (err) { console.error(`[renderAll] ${fn.name}:`, err); }
+  });
 }
 
 function activateTab(tab) {
