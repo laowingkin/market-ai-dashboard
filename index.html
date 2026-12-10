@@ -161,9 +161,25 @@
       </div>
       <div class="space-y-2">
         <label class="text-xs font-semibold block">GitHub Fine-grained Token</label>
-        <input id="gh-token-input" type="password" placeholder="github_pat_..." class="w-full px-3 py-2 rounded-lg text-xs border outline-none" style="background:var(--content);color:var(--foreground);border-color:var(--border);" />
+        <div class="flex items-center gap-1.5">
+          <input id="gh-token-input" type="password" placeholder="github_pat_..." class="flex-1 px-3 py-2 rounded-lg text-xs border outline-none" style="background:var(--content);color:var(--foreground);border-color:var(--border);" />
+          <button id="test-token-btn" class="pill-btn px-3 py-2 rounded-lg text-xs cursor-pointer shrink-0">🔍 測試權限</button>
+        </div>
         <div id="gh-token-status" class="text-[11px]" style="color:var(--muted-foreground);"></div>
       </div>
+
+      <div class="subcard p-3 text-xs space-y-1.5">
+        <div class="font-bold flex items-center justify-between">
+          <span>🤖 啟用「每日 AI 深度總結」（Gemini 2.5 Flash・免費 $0）</span>
+          <span id="ai-status-modal-pill" class="text-[10.5px] px-2 py-0.5 rounded-full" style="background:color-mix(in srgb,var(--warning) 18%,transparent);color:var(--warning);">檢查中</span>
+        </div>
+        <div style="color:var(--muted-foreground);">想每日自動用 AI 撰寫完整繁中大總結、每週新聞分析、FactSet 週報解讀及每個 ETF（含你新加入的如 SCHD）深度短評：</div>
+        <div class="flex flex-wrap items-center gap-2 pt-1">
+          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="pill-btn px-2.5 py-1 rounded text-xs no-underline">1. 免費申請 Gemini Key ↗</a>
+          <a href="https://github.com/laowingkin/market-ai-dashboard/settings/secrets/actions/new" target="_blank" rel="noopener noreferrer" class="pill-btn active px-2.5 py-1 rounded text-xs no-underline">2. 貼到 GitHub Secrets (GEMINI_API_KEY) ↗</a>
+        </div>
+      </div>
+
       <div class="flex items-center justify-between gap-2 pt-2 border-t" style="border-color:var(--card-border);">
         <button id="clear-token-btn" class="pill-btn px-3 py-1.5 rounded-lg text-xs cursor-pointer">清除本機 Token</button>
         <div class="flex items-center gap-2">
@@ -810,6 +826,20 @@ function renderTopPortfolioBar() {
     pill.textContent = "雲端全頁重算中…";
     pill.style.background = "color-mix(in srgb,var(--primary) 20%,transparent)";
     pill.style.color = "var(--primary)";
+  } else if (LAST_CLOUD_ERROR) {
+    pill.textContent = "雲端重算發生錯誤";
+    pill.style.background = "color-mix(in srgb,var(--error) 20%,transparent)";
+    pill.style.color = "var(--error)";
+    box.classList.remove("hidden");
+    box.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2">
+      <span style="color:var(--error);">❌ ${LAST_CLOUD_ERROR}</span>
+      <div class="flex items-center gap-1.5">
+        <button id="inline-fix-tok" class="pill-btn active px-2.5 py-1 rounded text-xs cursor-pointer">⚙️ 檢查／重設 Token</button>
+        <button id="inline-dismiss-err" class="pill-btn px-2 py-1 rounded text-xs cursor-pointer">關閉</button>
+      </div>
+    </div>`;
+    document.getElementById("inline-fix-tok").addEventListener("click", openSyncModal);
+    document.getElementById("inline-dismiss-err").addEventListener("click", () => { LAST_CLOUD_ERROR = ""; renderTopPortfolioBar(); });
   } else if (unfetched.length > 0) {
     pill.textContent = `待雲端抓取：${unfetched.join(", ")}`;
     pill.style.background = "color-mix(in srgb,var(--warning) 20%,transparent)";
@@ -1141,10 +1171,9 @@ function renderEtfCards() {
   }).join("");
 
   const commBox = document.getElementById("etf-commentary-box");
-  const hasCore3 = ["QQQ", "SPMO", "USD"].every(s => ACTIVE_ETFS.includes(s));
-  commBox.style.display = hasCore3 ? "" : "none";
-  if (hasCore3) {
-    const comm = DATA.etf_commentary_100 || "";
+  const comm = DATA.etf_commentary_100 || "";
+  commBox.style.display = comm ? "" : "none";
+  if (comm) {
     document.getElementById("etf-commentary").textContent = comm;
     document.getElementById("etf-char-count").textContent = `${comm.length} 字`;
   }
@@ -1297,10 +1326,14 @@ function renderFactSetChart() {
 
   const rssEl = document.getElementById("factset-rss-feed");
   const arts = fs.latest_articles || [];
+  const aiFs = fs.ai_weekly_summary || "";
   if (rssEl) {
-    if (arts.length) {
+    if (arts.length || aiFs) {
       rssEl.style.display = "";
-      rssEl.innerHTML = `<div class="flex items-center justify-between text-xs">
+      const aiBlock = aiFs
+        ? `<div class="p-3 rounded-lg border text-xs leading-relaxed mb-2" style="border-color:var(--primary);background:color-mix(in srgb,var(--primary) 8%,var(--card));"><strong style="color:var(--primary);">🤖 AI 每日 FactSet 重點解讀：</strong>${aiFs}</div>`
+        : "";
+      rssEl.innerHTML = `${aiBlock}<div class="flex items-center justify-between text-xs">
         <span class="font-bold">📰 FactSet 最新週報動態（每日自動追蹤官方 RSS）</span>
         <span class="text-[11px]" style="color:var(--muted-foreground);">點擊標題可直讀原文</span>
       </div>
@@ -1930,19 +1963,77 @@ async function fetchDashboardData(isManual = false) {
   }
 }
 
+let LAST_CLOUD_ERROR = "";
+
+async function fetchFreshDashboardJson(expectedTickers = null) {
+  const urls = [
+    `https://raw.githubusercontent.com/${GH_OWNER}/${GH_REPO}/main/data/dashboard_data.json?t=${Date.now()}`,
+    `./data/dashboard_data.json?t=${Date.now()}`
+  ];
+  for (const url of urls) {
+    try {
+      const resp = await fetch(url, { cache: "no-store" });
+      if (!resp.ok) continue;
+      const json = await resp.json();
+      if (!expectedTickers || expectedTickers.every(s => json.etf_catalog && json.etf_catalog[s])) {
+        return json;
+      }
+    } catch (_) {}
+  }
+  const fallback = await fetch(`./data/dashboard_data.json?t=${Date.now()}`, { cache: "no-store" });
+  return await fallback.json();
+}
+
+async function testGitHubToken(rawToken) {
+  const token = (rawToken || "").trim();
+  if (!token) return { ok: false, msg: "Token 為空" };
+  try {
+    const r = await fetch(
+      `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/actions/workflows/${GH_WORKFLOW}`,
+      {
+        headers: {
+          "Authorization": `Bearer ${token}`,
+          "Accept": "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28"
+        }
+      }
+    );
+    if (r.status === 200) {
+      return { ok: true, msg: "✅ Token 驗證通過！已連線到 market-ai-dashboard 工作流（請確認具備 Actions: Read and write 權限）。" };
+    }
+    if (r.status === 401) return { ok: false, msg: "❌ Token 無效或已過期 (HTTP 401)，請重新產生。" };
+    if (r.status === 403) return { ok: false, msg: "❌ Token 權限不足 (HTTP 403)：請勾選 Repository permissions → Actions: Read and write。" };
+    if (r.status === 404) return { ok: false, msg: "❌ 找不到專案權限 (HTTP 404)：請在 Repository access 勾選 market-ai-dashboard。" };
+    return { ok: false, msg: `❌ 驗證回傳 HTTP ${r.status}` };
+  } catch (e) {
+    return { ok: false, msg: `❌ 網路連線錯誤：${e.message}` };
+  }
+}
+
 /**
- * Full-Dashboard Live Refresh:
- * If GitHub PAT is configured, triggers GitHub Actions workflow_dispatch with exact ACTIVE_ETFS,
- * polls progress every 4s until deployed, then reloads fresh dashboard_data.json automatically!
+ * Full-Dashboard Live Refresh (v3.2 — clock-independent, instant raw-GitHub reload, clear diagnostics)
  */
 async function refreshWholeDashboard() {
+  // Auto-absorb ticker if user typed it in the input box and clicked Refresh directly!
+  const addInput = document.getElementById("add-etf-input");
+  if (addInput && addInput.value.trim()) {
+    const typed = addInput.value.trim().toUpperCase().replace(/[^A-Z0-9.\-]/g, "");
+    if (typed && !ACTIVE_ETFS.includes(typed)) {
+      ACTIVE_ETFS.push(typed);
+      saveActiveEtfs();
+      addInput.value = "";
+      renderAll();
+    }
+  }
+
+  LAST_CLOUD_ERROR = "";
   const token = getSavedToken();
   const needCloud = hasUnfetchedEtfs() || listDiffersFromBackend();
 
   if (!token) {
     if (needCloud) {
       openSyncModal();
-      showToast("請先設定一次 GitHub Token（30 秒）以啟用頁內全量雲端抓取，或點擊手動觸發");
+      showToast("請先在設定貼上 GitHub Token（需 Actions: Read and write）以雲端抓取新 ETF");
       return;
     }
     await fetchDashboardData(true);
@@ -1959,63 +2050,103 @@ async function refreshWholeDashboard() {
 
   const tickersCsv = ACTIVE_ETFS.join(",");
   const triggerTs = Date.now();
-  const headers = {
+  const getHeaders = {
     "Authorization": `Bearer ${token}`,
     "Accept": "application/vnd.github+json",
-    "Content-Type": "application/json",
     "X-GitHub-Api-Version": "2022-11-28"
+  };
+  const postHeaders = {
+    ...getHeaders,
+    "Content-Type": "application/json"
   };
 
   try {
-    setCloudProgress(`<div><strong>步驟 1/4：</strong>正送出持倉清單 <code>${tickersCsv}</code> 至 GitHub Actions 雲端重算引擎…</div>`);
-    const disp = await fetch(`https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/actions/workflows/${GH_WORKFLOW}/dispatches`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ ref: "main", inputs: { tickers: tickersCsv } })
-    });
-    if (!disp.ok) {
-      const errTxt = await disp.text();
-      throw new Error(`觸發失敗 (HTTP ${disp.status})：請確認 Token 具備 Actions Read & Write 權限。${errTxt.slice(0, 120)}`);
+    // Step 0: Record existing run IDs BEFORE dispatch (100% immune to clock skew!)
+    setCloudProgress(`<div><strong>步驟 1/4：</strong>正在檢查雲端狀態並送出持倉清單 <code>${tickersCsv}</code>…</div>`);
+    const prevRunIds = new Set();
+    const preResp = await fetch(
+      `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/actions/workflows/${GH_WORKFLOW}/runs?per_page=10&_=${Date.now()}`,
+      { headers: getHeaders }
+    );
+    if (preResp.status === 401 || preResp.status === 403 || preResp.status === 404) {
+      throw new Error(`Token 權限不足或無法存取專案（HTTP ${preResp.status}）。請確認 Fine-grained PAT 已勾選 market-ai-dashboard 與 Actions: Read and write！`);
+    }
+    if (preResp.ok) {
+      const preJson = await preResp.json();
+      (preJson.workflow_runs || []).forEach(r => prevRunIds.add(r.id));
     }
 
-    setCloudProgress(`<div><strong>步驟 2/4：</strong>雲端已接單！正即時抓取 <code>${tickersCsv}</code> 的股價、前十大持倉、板塊與 10 年 NTM P/E（約 35–55 秒）…</div>`);
-
-    // Poll workflow runs to track completion
-    let runId = null;
-    for (let attempt = 0; attempt < 35; attempt++) {
-      await new Promise(r => setTimeout(r, 4000));
-      const runsResp = await fetch(
-        `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/actions/workflows/${GH_WORKFLOW}/runs?per_page=5&_=${Date.now()}`,
-        { headers }
-      );
-      if (!runsResp.ok) continue;
-      const runsJson = await runsResp.json();
-      const runs = runsJson.workflow_runs || [];
-      let target = runId ? runs.find(r => r.id === runId) : runs.find(r => new Date(r.created_at).getTime() >= triggerTs - 15000);
-      if (target) {
-        runId = target.id;
-        const elapsed = Math.round((Date.now() - triggerTs) / 1000);
-        if (target.status === "completed") {
-          if (target.conclusion !== "success") {
-            throw new Error(`雲端執行失敗（${target.conclusion}），請點擊 GitHub Actions 查看記錄。`);
-          }
-          setCloudProgress(`<div><strong>步驟 3/4：</strong>雲端抓取與部署完成（耗時 ${elapsed} 秒），正等待 GitHub Pages CDN 生效並重載全頁數據…</div>`);
-          await new Promise(r => setTimeout(r, 3000));
-          await fetchDashboardData(false);
-          ACTIVE_ETFS = [...(DATA.default_etfs || ACTIVE_ETFS)];
-          saveActiveEtfs();
-          renderAll();
-          showToast(`✅ 全儀表板已依 ${ACTIVE_ETFS.join(" / ")} 重新抓取並更新完成！`);
-          break;
-        } else {
-          setCloudProgress(`<div><strong>步驟 2/4（已耗時 ${elapsed} 秒）：</strong>GitHub Actions 狀態 <code>${target.status}</code> — 正抓取最新持倉、P/E、VIX 與 AI 數據並重新部署…</div>`);
-        }
+    // Step 1: Dispatch workflow
+    const disp = await fetch(
+      `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/actions/workflows/${GH_WORKFLOW}/dispatches`,
+      {
+        method: "POST",
+        headers: postHeaders,
+        body: JSON.stringify({ ref: "main", inputs: { tickers: tickersCsv } })
       }
+    );
+    if (!disp.ok) {
+      const errTxt = await disp.text();
+      if (disp.status === 403) {
+        throw new Error(`觸發被拒（HTTP 403）：你的 Token 缺少「Actions: Read and write」寫入權限！請重設 Token。`);
+      }
+      throw new Error(`觸發失敗（HTTP ${disp.status}）：${errTxt.slice(0, 140)}`);
+    }
+
+    setCloudProgress(`<div><strong>步驟 2/4：</strong>✅ GitHub Actions 已接單！等待排程啟動以抓取 <code>${tickersCsv}</code>（通常 35–55 秒）…</div>`);
+
+    // Step 2: Poll by new Run ID (clock-independent!)
+    let runId = null;
+    let completedOk = false;
+    for (let attempt = 1; attempt <= 40; attempt++) {
+      await new Promise(r => setTimeout(r, 3000));
+      const elapsed = Math.round((Date.now() - triggerTs) / 1000);
+      const runsResp = await fetch(
+        `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/actions/workflows/${GH_WORKFLOW}/runs?per_page=10&_=${Date.now()}`,
+        { headers: getHeaders }
+      );
+      if (!runsResp.ok) {
+        setCloudProgress(`<div><strong>步驟 2/4（${elapsed} 秒）：</strong>查詢狀態重試中（HTTP ${runsResp.status}）…</div>`);
+        continue;
+      }
+      const runs = (await runsResp.json()).workflow_runs || [];
+      let target = runId
+        ? runs.find(r => r.id === runId)
+        : runs.find(r => !prevRunIds.has(r.id) && r.event === "workflow_dispatch") || runs.find(r => !prevRunIds.has(r.id));
+
+      if (!target) {
+        setCloudProgress(`<div><strong>步驟 2/4（已等 ${elapsed} 秒）：</strong>等待 GitHub Actions 啟動新任務中… <a href="https://github.com/${GH_OWNER}/${GH_REPO}/actions" target="_blank" rel="noopener noreferrer" class="underline" style="color:var(--primary);">開啟 Actions 查看 ↗</a></div>`);
+        continue;
+      }
+
+      runId = target.id;
+      const runLink = `<a href="${target.html_url}" target="_blank" rel="noopener noreferrer" class="underline" style="color:var(--primary);">查看即時日誌 ↗</a>`;
+      if (target.status === "completed") {
+        if (target.conclusion !== "success") {
+          throw new Error(`雲端執行失敗（${target.conclusion}）— ${target.html_url}`);
+        }
+        setCloudProgress(`<div><strong>步驟 3/4（耗時 ${elapsed} 秒）：</strong>雲端抓取與計算完成！正即時載入全新數據（含 <code>${tickersCsv}</code>）…</div>`);
+        // Immediately fetch from raw.githubusercontent.com so we don't wait for GitHub Pages CDN cache!
+        await new Promise(r => setTimeout(r, 1500));
+        DATA = await fetchFreshDashboardJson(ACTIVE_ETFS);
+        ACTIVE_ETFS = [...(DATA.default_etfs || ACTIVE_ETFS)];
+        saveActiveEtfs();
+        renderAll();
+        completedOk = true;
+        showToast(`✅ 全儀表板已依 ${ACTIVE_ETFS.join(" / ")} 即時更新完成！`);
+        break;
+      } else {
+        setCloudProgress(`<div><strong>步驟 2/4（已耗時 ${elapsed} 秒）：</strong>任務執行中（<code>${target.status}</code>）— 正抓取股價、前十大持倉、板塊、NTM P/E 與最新新聞… ${runLink}</div>`);
+      }
+    }
+
+    if (!completedOk) {
+      throw new Error(`等待超過 120 秒尚未回傳完成狀態。請前往 GitHub Actions 確認任務是否已執行完成，再按一次刷新載入最新資料。`);
     }
   } catch (err) {
     console.error(err);
-    setCloudProgress(`<div style="color:var(--error);">❌ ${err.message}</div>`);
-    showToast("雲端重算失敗，請檢查 Token 權限");
+    LAST_CLOUD_ERROR = err.message || String(err);
+    showToast("雲端重算失敗，請查看上方紅色錯誤說明");
   } finally {
     IS_CLOUD_REFRESHING = false;
     icon.classList.remove("spinning");
@@ -2028,8 +2159,16 @@ function openSyncModal() {
   const tok = getSavedToken();
   document.getElementById("gh-token-input").value = tok;
   document.getElementById("gh-token-status").textContent = tok
-    ? "✅ 本機已儲存 Token，點擊「刷新整個儀表板」即自動雲端全量抓取。"
+    ? "✅ 本機已儲存 Token，可點「🔍 測試權限」確認是否有效。"
     : "尚未設定 Token（僅儲存於此瀏覽器 localStorage）。";
+  const aiSt = DATA?.meta?.feed_status?.ai_synthesis || "";
+  const aiPill = document.getElementById("ai-status-modal-pill");
+  if (aiPill) {
+    const isOn = aiSt.startsWith("ok");
+    aiPill.textContent = isOn ? "已啟用 (Gemini 2.5 Flash)" : "尚未設定 GEMINI_API_KEY";
+    aiPill.style.background = isOn ? "color-mix(in srgb,var(--success) 18%,transparent)" : "color-mix(in srgb,var(--warning) 18%,transparent)";
+    aiPill.style.color = isOn ? "var(--success)" : "var(--warning)";
+  }
   document.getElementById("sync-modal").classList.add("open");
 }
 function closeSyncModal() {
@@ -2054,16 +2193,34 @@ document.getElementById("close-sync-modal").addEventListener("click", closeSyncM
 document.getElementById("sync-modal").addEventListener("click", e => {
   if (e.target.id === "sync-modal") closeSyncModal();
 });
-document.getElementById("save-token-btn").addEventListener("click", () => {
+document.getElementById("test-token-btn").addEventListener("click", async () => {
+  const val = document.getElementById("gh-token-input").value.trim();
+  const st = document.getElementById("gh-token-status");
+  st.textContent = "測試連線中…";
+  const res = await testGitHubToken(val);
+  st.textContent = res.msg;
+  st.style.color = res.ok ? "var(--success)" : "var(--error)";
+});
+document.getElementById("save-token-btn").addEventListener("click", async () => {
   const val = document.getElementById("gh-token-input").value.trim();
   if (!val) {
     showToast("請貼上 GitHub Token");
     return;
   }
+  const st = document.getElementById("gh-token-status");
+  st.textContent = "驗證 Token 中…";
+  const res = await testGitHubToken(val);
+  st.textContent = res.msg;
+  st.style.color = res.ok ? "var(--success)" : "var(--error)";
+  if (!res.ok) {
+    showToast("Token 驗證未通過，請檢查權限設定");
+    return;
+  }
   setSavedToken(val);
+  LAST_CLOUD_ERROR = "";
   closeSyncModal();
   renderTopPortfolioBar();
-  showToast("✅ 已儲存 Token！現在可按「刷新整個儀表板」自動抓取任何新 ETF");
+  showToast("✅ Token 驗證通過並已儲存！現在可直接按「刷新整個儀表板」");
 });
 document.getElementById("clear-token-btn").addEventListener("click", () => {
   setSavedToken("");

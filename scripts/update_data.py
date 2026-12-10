@@ -1204,45 +1204,106 @@ def refresh_executive_summary_live(data: dict[str, Any], active_etfs: list[str],
 
 def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str], today_str: str) -> str:
     """
-    Optional FREE-tier Gemini 2.5 Flash synthesis when GEMINI_API_KEY is configured in GitHub Secrets.
-    Polishes executive_summary headline/bullets and etf_commentary_100 into cohesive Traditional Chinese.
-    Cost: $0 on Google AI Studio Free Tier (1 call/day).
+    Full-dashboard FREE-tier Gemini 2.5 Flash editorial synthesis when GEMINI_API_KEY is configured in GitHub Secrets.
+    Synthesizes Executive Summary, Past & Upcoming News/Catalysts, FactSet weekly takeaways,
+    <=100-char ETF commentary, and per-ETF deep sector insight cards for ALL active ETFs (including newly added ones).
+    Cost: $0 on Google AI Studio Free Tier (1 request/day).
     """
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not api_key:
-        return f"disabled (live-feeds mode, $0)"
+        return "not-configured (需於 GitHub Secrets 加入免費 GEMINI_API_KEY)"
+
+    # Gather extra English headlines for richer AI synthesis (especially for newly added US ETFs like SCHD)
+    en_q = f"({ ' OR '.join(active_etfs[:5]) } OR S&P 500 OR Federal Reserve OR AI chips) when:7d"
+    en_url = "https://news.google.com/rss/search?" + urllib.parse.urlencode(
+        {"q": en_q, "hl": "en-US", "gl": "US", "ceid": "US:en"}
+    )
+    en_resp = safe_get(en_url, timeout=15)
+    en_news = parse_rss_items(en_resp.text, limit=8) if en_resp else []
+
+    etf_briefs = {}
+    for sym in active_etfs:
+        m = data.get("etf_catalog", {}).get(sym, {})
+        q = data.get("market_quotes", {}).get(sym, {})
+        etf_briefs[sym] = {
+            "name": m.get("name"),
+            "price": q.get("price"),
+            "chg_pct": q.get("chg_pct"),
+            "ntm_pe": q.get("ntm_pe"),
+            "mean_10y": m.get("mean_10y"),
+            "from_52w_high_pct": q.get("from_52w_high_pct"),
+            "vol_60d": q.get("vol_60d"),
+            "expense_ratio": m.get("expense_ratio"),
+            "top_holdings": m.get("top_holdings"),
+            "sectors": m.get("sector_focus"),
+        }
 
     prompt_ctx = {
         "date": today_str,
         "active_etfs": active_etfs,
-        "quotes": {k: data["market_quotes"].get(k) for k in active_etfs},
-        "vix": data["sentiment"].get("vix", {}).get("latest"),
-        "cnn": data["sentiment"].get("cnn", {}).get("score"),
+        "etfs": etf_briefs,
+        "overlaps": data.get("portfolio_analysis", {}).get("overlap_stocks", [])[:6],
+        "vix": data["sentiment"].get("vix", {}),
+        "cnn": data["sentiment"].get("cnn", {}),
         "aaii_latest": data["sentiment"].get("aaii_weekly", [{}])[-1],
-        "factset_latest_articles": data.get("factset", {}).get("latest_articles", [])[:3],
-        "live_past_news": [e["title"] for e in data.get("events", {}).get("past", [])[:6]],
-        "live_next_catalysts": [f"{e['date']} {e['title']}" for e in data.get("events", {}).get("next", [])[:5]],
+        "factset_metrics": {
+            "report_date": data.get("factset", {}).get("report_date"),
+            "forward_pe": data.get("factset", {}).get("forward_pe"),
+            "target_price": data.get("factset", {}).get("target_price"),
+            "guidance_pos_pct": data.get("factset", {}).get("guidance_pos_pct"),
+            "revisions_headline": data.get("factset", {}).get("revisions", {}).get("headline"),
+        },
+        "factset_latest_rss": data.get("factset", {}).get("latest_articles", [])[:4],
+        "zh_past_news": [{"date": e.get("date"), "title": e.get("title"), "url": e.get("url", "")} for e in data.get("events", {}).get("past", [])[:8]],
+        "en_past_news": [{"date": a.get("date_iso"), "title": a.get("title"), "summary": a.get("summary", "")[:140]} for a in en_news],
+        "upcoming_calendar": [{"date": e.get("date"), "cat": e.get("cat"), "title": e.get("title"), "desc": e.get("desc")} for e in data.get("events", {}).get("next", [])[:8]],
         "gpu_latest": data.get("ai_compute", {}).get("gpu_daily", [{}])[-1],
+        "tokens_per_day_t": data.get("ai_compute", {}).get("tokens_per_day_t"),
+        "openrouter_live": data.get("ai_compute", {}).get("openrouter_live"),
     }
+
     instruction = (
-        "你是專業繁體中文美股與 AI 算力投資研究員。根據以下今日最新數據，輸出純 JSON（不要 markdown code fence），格式："
-        '{"regime_badge":"12字內格局標籤","headline":"50字內頂部一句話總結",'
-        '"bullet_etf":"80字內持倉估值與風險總結","bullet_ai":"75字內AI算力最新變化",'
-        '"bullet_news":"80字內最新新聞與下一催化","bullet_sentiment":"75字內情緒與VIX判讀",'
-        '"etf_commentary_100":"嚴格95字以內繁體中文短評，結尾必須包含（非投資建議）"}。\n\n'
+        "你是頂尖繁體中文美股、ETF 投資組合與 AI 算力研究員。請根據以下今日實盤數據與最新新聞，用精煉專業的繁體中文輸出純 JSON（不可有 markdown 標記），嚴格遵守以下結構：\n"
+        "{\n"
+        '  "regime_badge": "14字內市場格局標籤",\n'
+        '  "headline": "55字內頂部一句話大總結",\n'
+        '  "bullet_etf": "95字內總結 active_etfs 估值定位、重疊度與板塊風險",\n'
+        '  "bullet_ai": "85字內總結 AI 算力、GPU 租金與 Token 趨勢",\n'
+        '  "bullet_news": "95字內總結近一週最大宏觀/財報事件與未來一週最關鍵催化",\n'
+        '  "bullet_sentiment": "85字內總結 CNN、AAII 與 VIX 讀數及對持倉波動的意義（不要解釋指標定義）",\n'
+        '  "etf_commentary_100": "嚴格 95 字以內的極簡點評，涵蓋目前 active_etfs 估值與波動風險，結尾必須包含（非投資建議）",\n'
+        '  "factset_ai_summary": "110字內繁體中文總結 FactSet 最新週報與盈利預估上修/下修趨勢",\n'
+        '  "past_events": [\n'
+        '    {"date":"MM/DD（週X）","cat":"macro 或 tech","tag":"4字標籤","impact":"影響哪些 active_etfs","tone":"error|success|warning|primary","title":"32字內精煉繁中標題","desc":"65-95字深度分析事件數據與對持倉的影響","url":"對應原文連結或空字串"}\n'
+        "  ],\n"
+        '  "next_events": [\n'
+        '    {"date":"MM/DD（週X）","cat":"macro 或 tech","tag":"4字標籤","impact":"影響哪些 active_etfs","tone":"error|warning|primary|muted","title":"32字內催化標題","desc":"55-85字說明市場共識預期與觀察重點"}\n'
+        "  ],\n"
+        '  "etf_insights": [\n'
+        '    {"symbol":"ETF代號","title":"ETF 標題與定位","metrics":"關鍵估值與風險指標一行","body":"85-110字針對此 ETF 成分股、估值與在組合中角色的深度短評"}\n'
+        "  ]\n"
+        "}\n"
+        "規則：past_events 輸出 5 則、next_events 輸出 5-6 則（保留 upcoming_calendar 真實日期）、etf_insights 必須為 active_etfs 中「每一檔」都生成一張深度分析卡！\n\n"
         + json.dumps(prompt_ctx, ensure_ascii=False)
     )
+
     url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
     try:
         resp = requests.post(
             url,
-            json={"contents": [{"parts": [{"text": instruction}]}], "generationConfig": {"responseMimeType": "application/json"}},
-            timeout=30,
+            json={
+                "contents": [{"parts": [{"text": instruction}]}],
+                "generationConfig": {"responseMimeType": "application/json", "temperature": 0.3},
+            },
+            timeout=50,
         )
         if resp.status_code != 200:
-            return f"fallback (HTTP {resp.status_code})"
+            return f"error (HTTP {resp.status_code})"
         raw_txt = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
+        # Strip accidental markdown fence if present
+        raw_txt = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_txt.strip())
         parsed = json.loads(raw_txt)
+
         ex = data["executive_summary"]
         if parsed.get("regime_badge"):
             ex["regime_badge"] = parsed["regime_badge"]
@@ -1251,11 +1312,27 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
         for i, k in enumerate(("bullet_etf", "bullet_ai", "bullet_news", "bullet_sentiment")):
             if parsed.get(k) and i < len(ex["bullets"]):
                 ex["bullets"][i]["text"] = parsed[k]
-        if parsed.get("etf_commentary_100") and len(parsed["etf_commentary_100"]) <= 100:
-            data["etf_commentary_100"] = parsed["etf_commentary_100"]
-        return f"ok (gemini-2.5-flash, {today_str})"
+
+        if parsed.get("etf_commentary_100"):
+            c100 = parsed["etf_commentary_100"].strip()
+            if len(c100) <= 100:
+                data["etf_commentary_100"] = c100
+
+        if parsed.get("factset_ai_summary"):
+            data.setdefault("factset", {})["ai_weekly_summary"] = parsed["factset_ai_summary"]
+
+        if isinstance(parsed.get("past_events"), list) and len(parsed["past_events"]) >= 3:
+            data["events"]["past"] = parsed["past_events"][:6]
+
+        if isinstance(parsed.get("next_events"), list) and len(parsed["next_events"]) >= 3:
+            data["events"]["next"] = parsed["next_events"][:6]
+
+        if isinstance(parsed.get("etf_insights"), list) and parsed["etf_insights"]:
+            data.setdefault("sector_research", {})["etf_insights"] = parsed["etf_insights"]
+
+        return f"ok (gemini-2.5-flash 全頁 AI 總結, {today_str})"
     except Exception as exc:
-        print(f"[WARN] Gemini synthesis skipped: {exc}")
+        print(f"[WARN] Gemini synthesis failed: {exc}")
         return f"fallback ({today_str})"
 
 
