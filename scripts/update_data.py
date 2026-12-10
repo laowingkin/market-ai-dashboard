@@ -18,6 +18,8 @@ import json
 import math
 import os
 import re
+import signal
+import time
 import urllib.parse
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -1312,8 +1314,19 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
     raw_txt = None
     used_provider = ""
 
-    # Helper for OpenAI-compatible Chat Completions (GitHub Models & OpenRouter)
-    def call_openai_compat(endpoint: str, bearer: str, model_id: str, extra_headers: dict[str, str] | None = None) -> str | None:
+    def _alarm_handler(_signum: int, _frame: Any) -> None:
+        raise TimeoutError("Wall-clock AI timeout exceeded")
+
+    # Helper for OpenAI-compatible Chat Completions with STRICT kernel wall-clock timeout
+    # (prevents OpenRouter ': OPENROUTER PROCESSING' keep-alive comments from hanging requests forever!)
+    def call_openai_compat(
+        endpoint: str,
+        bearer: str,
+        model_id: str,
+        extra_headers: dict[str, str] | None = None,
+        use_json_mode: bool = True,
+        wall_sec: int = 25,
+    ) -> str | None:
         hdrs = {
             "Authorization": f"Bearer {bearer}",
             "Content-Type": "application/json",
@@ -1321,74 +1334,95 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
         }
         if extra_headers:
             hdrs.update(extra_headers)
-        r = requests.post(
-            endpoint,
-            headers=hdrs,
-            json={
-                "model": model_id,
-                "messages": [
-                    {"role": "system", "content": system_msg},
-                    {"role": "user", "content": user_msg},
-                ],
-                "temperature": 0.3,
-                "response_format": {"type": "json_object"},
-            },
-            timeout=55,
-        )
-        if r.status_code == 200:
-            return r.json()["choices"][0]["message"]["content"]
-        print(f"[WARN] {endpoint} ({model_id}) HTTP {r.status_code}: {r.text[:180]}")
-        return None
+        body: dict[str, Any] = {
+            "model": model_id,
+            "messages": [
+                {"role": "system", "content": system_msg},
+                {"role": "user", "content": user_msg},
+            ],
+            "temperature": 0.3,
+            "max_tokens": 2200,
+        }
+        if use_json_mode:
+            body["response_format"] = {"type": "json_object"}
 
-    # 1. OpenRouter (HK-direct, $0 on :free models! Auto-discovers live :free models so IDs never rot)
+        t0 = time.monotonic()
+        print(f"[INFO] AI calling {model_id} (max {wall_sec}s)...", flush=True)
+        old_handler = None
+        has_alarm = hasattr(signal, "SIGALRM")
+        if has_alarm:
+            old_handler = signal.signal(signal.SIGALRM, _alarm_handler)
+            signal.alarm(wall_sec)
+        try:
+            r = requests.post(endpoint, headers=hdrs, json=body, timeout=(8, wall_sec))
+            elapsed = round(time.monotonic() - t0, 1)
+            if r.status_code == 200:
+                content = r.json()["choices"][0]["message"]["content"]
+                print(f"[INFO] AI {model_id} succeeded in {elapsed}s", flush=True)
+                return content
+            print(f"[WARN] {endpoint} ({model_id}) HTTP {r.status_code} ({elapsed}s): {r.text[:180]}", flush=True)
+            return None
+        finally:
+            if has_alarm:
+                signal.alarm(0)
+                if old_handler is not None:
+                    signal.signal(signal.SIGALRM, old_handler)
+
+    # 1. OpenRouter (HK-direct, $0 on :free models! Prioritize fast non-reasoning models + strict 25s wall-clock cap)
     if or_key and not raw_txt:
-        or_candidates: list[str] = []
-        m_resp = safe_get("https://openrouter.ai/api/v1/models", timeout=15)
+        or_candidates: list[str] = ["openrouter/free"]
+        slow_keywords = ("r1", "thinking", "reasoner", "qwq", "o1", "o3", "deep-research")
+        m_resp = safe_get("https://openrouter.ai/api/v1/models", timeout=10)
         if m_resp:
             try:
                 free_ids = [
                     m["id"] for m in m_resp.json().get("data", [])
                     if str(m.get("id", "")).endswith(":free")
+                    and not any(sk in str(m.get("id", "")).lower() for sk in slow_keywords)
                 ]
-                for pref in ("deepseek", "qwen", "llama-3.3-70b", "gemini", "gemma-3-27b", "mistral"):
+                for pref in ("llama-3.3-70b", "gemma-3-27b", "qwen", "mistral", "deepseek"):
                     for fid in free_ids:
                         if pref in fid.lower() and fid not in or_candidates:
                             or_candidates.append(fid)
-                            if len(or_candidates) >= 5:
+                            if len(or_candidates) >= 4:
                                 break
-                    if len(or_candidates) >= 5:
+                    if len(or_candidates) >= 4:
                         break
             except Exception:
                 pass
-        or_candidates.extend(["openrouter/free", "deepseek/deepseek-chat", "openai/gpt-4o-mini"])
-        for m_id in list(dict.fromkeys(or_candidates))[:6]:
+        for m_id in list(dict.fromkeys(or_candidates))[:3]:
             try:
+                # Avoid forcing response_format on :free routers (some free backends stall/reject it)
                 raw_txt = call_openai_compat(
                     "https://openrouter.ai/api/v1/chat/completions",
                     or_key,
                     m_id,
-                    {"HTTP-Referer": "https://laowingkin.github.io/market-ai-dashboard/"},
+                    {"HTTP-Referer": "https://laowingkin.github.io/market-ai-dashboard/", "X-Title": "Market AI Dashboard"},
+                    use_json_mode=False,
+                    wall_sec=25,
                 )
                 if raw_txt:
                     used_provider = f"OpenRouter ({m_id})"
                     break
             except Exception as exc:
-                print(f"[WARN] OpenRouter {m_id}: {exc}")
+                print(f"[WARN] OpenRouter {m_id}: {exc}", flush=True)
 
-    # 2. Groq (HK-direct, $0 free tier, 1,000 req/day)
+    # 2. Groq (HK-direct, $0 free tier, 1,000 req/day, ultra-fast)
     if groq_key and not raw_txt:
-        for m_id in ("llama-3.3-70b-versatile", "qwen/qwen3-32b", "llama-3.1-8b-instant"):
+        for m_id in ("llama-3.3-70b-versatile", "llama-3.1-8b-instant"):
             try:
                 raw_txt = call_openai_compat(
                     "https://api.groq.com/openai/v1/chat/completions",
                     groq_key,
                     m_id,
+                    use_json_mode=True,
+                    wall_sec=20,
                 )
                 if raw_txt:
                     used_provider = f"Groq ({m_id})"
                     break
             except Exception as exc:
-                print(f"[WARN] Groq {m_id}: {exc}")
+                print(f"[WARN] Groq {m_id}: {exc}", flush=True)
 
     # 3. DeepSeek (HK-direct, best Chinese financial prose, ~$0.03/mo)
     if ds_key and not raw_txt:
@@ -1397,13 +1431,15 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
                 "https://api.deepseek.com/chat/completions",
                 ds_key,
                 "deepseek-chat",
+                use_json_mode=True,
+                wall_sec=25,
             )
             if raw_txt:
                 used_provider = "DeepSeek (deepseek-chat)"
         except Exception as exc:
-            print(f"[WARN] DeepSeek: {exc}")
+            print(f"[WARN] DeepSeek: {exc}", flush=True)
 
-    # 3. Optional Gemini API fallback
+    # 4. Optional Gemini API fallback
     if gem_key and not raw_txt:
         try:
             g_url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gem_key}"
@@ -1413,19 +1449,24 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
                     "contents": [{"parts": [{"text": system_msg + "\n" + user_msg}]}],
                     "generationConfig": {"responseMimeType": "application/json", "temperature": 0.3},
                 },
-                timeout=50,
+                timeout=(8, 25),
             )
             if r.status_code == 200:
                 raw_txt = r.json()["candidates"][0]["content"]["parts"][0]["text"]
                 used_provider = "Gemini 2.5 Flash"
         except Exception as exc:
-            print(f"[WARN] Gemini fallback: {exc}")
+            print(f"[WARN] Gemini fallback: {exc}", flush=True)
 
     if not raw_txt:
         return f"fallback ({today_str})"
 
     try:
         raw_txt = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_txt.strip())
+        # Extract outermost JSON object cleanly in case a free model adds brief intro/outro text
+        j_start = raw_txt.find("{")
+        j_end = raw_txt.rfind("}")
+        if j_start != -1 and j_end > j_start:
+            raw_txt = raw_txt[j_start:j_end + 1]
         parsed = json.loads(raw_txt)
 
         ex = data["executive_summary"]
