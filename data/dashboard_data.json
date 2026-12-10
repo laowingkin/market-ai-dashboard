@@ -1,67 +1,65 @@
 {
   "meta": {
-    "last_updated_utc": "2026-12-10T13:36:27Z",
+    "last_updated_utc": "2026-12-10T13:38:29Z",
     "last_updated_date": "2026-12-10",
     "schedule_note": "每日美股盤後 22:30 UTC（香港時間翌晨 06:30）自動更新",
     "repo_url": "https://github.com/laowingkin/market-ai-dashboard",
     "workflow_url": "https://github.com/laowingkin/market-ai-dashboard/actions/workflows/daily-update.yml",
     "feed_status": {
-      "yfinance_prices": "ok (4/4 ETFs, 2026-12-10) | ok (4/4 indices)",
-      "historyofmarket_pe": "ok (QQQ,USD,VOO, 2026-12-10)",
-      "vix_volatility": "ok (21.01, 2026-12-10)",
+      "yfinance_prices": "ok (3/3 ETFs, 2026-12-10) | ok (4/4 indices)",
+      "historyofmarket_pe": "ok (QQQ,USD, 2026-12-10)",
+      "vix_volatility": "ok (21.07, 2026-12-10)",
       "cnn_fear_greed": "ok (27 Fear, 2026-12-10)",
       "aaii_sentiment": "ok (22 weeks, latest 2026-12-09)",
       "silicon_data_gpu": "carried (2026-12-10)",
       "tokens_per_day": "ok (360.4T baseline, 2026-12-10)",
       "factset_rss": "ok (5 articles, latest 2026-12-07)",
       "openrouter_api": "ok (474 models, open $0.66 vs closed $4.5/M)",
-      "live_news_calendar": "ok (4 live news, 3 upcoming earnings, 2026-12-10)",
+      "live_news_calendar": "ok (8 live news, 3 upcoming earnings, 2026-12-10)",
       "ai_synthesis": "ok (DeepSeek (deepseek-chat), 2026-12-10)"
     },
     "active_etfs": [
       "QQQ",
       "SPMO",
-      "USD",
-      "VOO"
+      "USD"
     ]
   },
   "executive_summary": {
-    "as_of": "2026-12-10（追蹤 4 檔：QQQ / SPMO / USD / VOO）",
+    "as_of": "2026-12-10（追蹤 3 檔：QQQ / SPMO / USD）",
     "regime_badge": "鷹派升息壓制高估值",
     "regime_tone": "warning",
-    "headline": "聯儲局再升息、CPI前夕零售降溫，AI晶片財報撐盤但半導體波動加劇",
+    "headline": "聯儲局再升息一碼、CPI前夕VIX升至21，博通AI晶片營收+245%與台積電11月銷售強勁撐起半導體逆勢突圍",
     "bullets": [
       {
         "section": "sec-etf",
         "label": "持倉 ETF 估值",
         "tone": "primary",
-        "text": "QQQ前瞻PE 18.1低於十年均值24，SPMO 14.9亦折價，VOO 17.1；惟USD 2倍槓桿波動135%、回撤65.8%風險極高。重疊集中NVDA 35.5%、AAPL 20.2%、MU 17.2%，半導體與科技板塊共振放大回撤"
+        "text": "QQQ前瞻PE 18.1倍低於十年均值24倍、回撤13.9%，SPMO 14.9倍但回撤達21%，USD 2倍槓桿波動135%、回撤65.8%；三檔重疊MU 11%、AMD 8%、AAPL 20.2%，半導體與大型科技集中風險高"
       },
       {
         "section": "sec-ai",
         "label": "AI 算力需求",
         "tone": "success",
-        "text": "B200租金7.68美元、H100 3.19美元，Token週量494.7兆；開源模型中位價0.66美元/百萬Token，閉源4.5美元，推理成本續降利好算力需求擴散"
+        "text": "B200租金7.68美元、H100 3.19美元維持高位，Token週量494.7兆續創高；OpenRouter 474個模型、開源中位價0.66美元對閉源4.5美元，推理成本曲線持續下探"
       },
       {
         "section": "sec-events",
         "label": "重點新聞催化",
         "tone": "warning",
-        "text": "AVGO AI晶片營收+245%且財測超預期、TSMC 11月銷售強勁，利好USD、QQQ；惟聯儲局再升息、11月零售僅+0.2%創18個月低，利空VOO、SPMO。下週CPI、PPI、零售與ORCL、MU財報為關鍵"
+        "text": "聯儲局升息一碼、CPI預估月跌0.1%，博通AI晶片營收+245%且財測強勁、台積電11月銷售跳增，利好USD、QQQ；零售銷售年增3.4%創18個月低點，利空SPMO消費權重；下週緊盯12/10 CPI與12/17美光財報"
       },
       {
         "section": "sec-sentiment",
         "label": "市場情緒＋VIX",
         "tone": "error",
-        "text": "CNN恐懼指數27（一週前42）、AAII看空35.8%、VIX 21.01高於全年均值18.64，情緒偏防禦但未極端，持倉宜控槓桿、防CPI前波動"
+        "text": "CNN恐懼貪婪27（一週前42）續處恐懼，AAII看多41.5%、看空35.8%，VIX 21.07高於2026均值18.64；情緒偏空但未極端，USD 2倍槓桿波動放大，宜控管部位"
       }
     ]
   },
   "default_etfs": [
     "QQQ",
     "SPMO",
-    "USD",
-    "VOO"
+    "USD"
   ],
   "etf_catalog": {
     "QQQ": {
@@ -254,8 +252,8 @@
       "symbol": "USD",
       "name": "ProShares Ultra Semiconductors",
       "zh_name": "2× 槓桿美股半導體",
-      "role": "持倉槓桿",
-      "is_benchmark": false,
+      "role": "市場基準",
+      "is_benchmark": true,
       "color": "#f43f5e",
       "series_key": "usd",
       "expense_ratio": "0.95%",
@@ -292,99 +290,6 @@
       ],
       "top_holdings": "NVDA 29.2% · AVGO 12.2% · MU 6.2% · AMD 5.5%",
       "sector_focus": "資訊科技 100%"
-    },
-    "VOO": {
-      "symbol": "VOO",
-      "name": "Vanguard S&P 500 ETF",
-      "zh_name": "標普 500 市場基準",
-      "role": "市場基準",
-      "is_benchmark": true,
-      "color": "#94a3b8",
-      "series_key": "voo",
-      "expense_ratio": "0.03%",
-      "leverage": "1×",
-      "mean_10y": 19.1,
-      "pe_source": "consensus_10y",
-      "holdings": [
-        {
-          "symbol": "AAPL",
-          "name": "Apple Inc",
-          "weight_pct": 7.7
-        },
-        {
-          "symbol": "NVDA",
-          "name": "NVIDIA Corp",
-          "weight_pct": 7.58
-        },
-        {
-          "symbol": "MSFT",
-          "name": "Microsoft Corp",
-          "weight_pct": 5.93
-        },
-        {
-          "symbol": "AMZN",
-          "name": "Amazon.com Inc",
-          "weight_pct": 3.61
-        },
-        {
-          "symbol": "GOOGL",
-          "name": "Alphabet Inc Class A",
-          "weight_pct": 2.52
-        },
-        {
-          "symbol": "AVGO",
-          "name": "Broadcom Inc",
-          "weight_pct": 2.37
-        },
-        {
-          "symbol": "META",
-          "name": "Meta Platforms Inc Class A",
-          "weight_pct": 2.08
-        },
-        {
-          "symbol": "GOOG",
-          "name": "Alphabet Inc Class C",
-          "weight_pct": 2.02
-        },
-        {
-          "symbol": "LLY",
-          "name": "Eli Lilly and Co",
-          "weight_pct": 1.74
-        },
-        {
-          "symbol": "TSLA",
-          "name": "Tesla Inc",
-          "weight_pct": 1.72
-        }
-      ],
-      "sectors": [
-        {
-          "sector": "資訊科技",
-          "weight_pct": 38.2
-        },
-        {
-          "sector": "金融",
-          "weight_pct": 12.0
-        },
-        {
-          "sector": "醫療保健",
-          "weight_pct": 10.3
-        },
-        {
-          "sector": "非必需消費",
-          "weight_pct": 9.2
-        },
-        {
-          "sector": "通訊服務",
-          "weight_pct": 8.4
-        },
-        {
-          "sector": "工業",
-          "weight_pct": 7.6
-        }
-      ],
-      "top_holdings": "AAPL 7.7% · NVDA 7.6% · MSFT 5.9% · AMZN 3.6% · GOOGL 2.5%",
-      "sector_focus": "資訊科技 38%、金融 12%、醫療保健 10%"
     }
   },
   "market_quotes": {
@@ -401,8 +306,8 @@
       "chg_pct": 3.29
     },
     "VIX": {
-      "price": 21.01,
-      "chg_pct": 1.35
+      "price": 21.07,
+      "chg_pct": 1.64
     },
     "QQQ": {
       "price": 653.69,
@@ -929,7 +834,7 @@
       "era": "2026-12-10 每日自動追蹤"
     }
   ],
-  "etf_commentary_100": "QQQ、SPMO估值低於十年均值具緩衝，VOO分散度佳；USD 2倍槓桿波動135%、回撤65.8%，CPI前宜減碼高Beta（非投資建議）",
+  "etf_commentary_100": "QQQ估值低於十年均值但鷹派升息壓抑久期；SPMO動能集中科技醫療、回撤21%；USD 2倍槓桿波動135%，財報週震幅劇烈，須嚴控倉位（非投資建議）",
   "sector_research": {
     "qqq_vs_voo_ratio": 1.06,
     "qqq_vs_voo_trough": 1.01,
@@ -1035,15 +940,15 @@
     "etf_insights": [
       {
         "symbol": "QQQ",
-        "title": "Invesco QQQ Trust｜納斯達克100大型成長",
-        "metrics": "前瞻PE 18.1（十年均值24）｜60日波動32.4%｜52週回撤13.9%｜費率0.20%",
-        "body": "成分以資訊科技54%、通訊12%、非必需消費12%為主，AAPL 8.8%、NVDA 6.3%、MSFT 6.2%。前瞻PE 18.1顯著低於十年均值24，估值具緩衝；惟升息環境壓縮高久期成長股，CPI為短線關鍵，適合作核心成長配置但需控波動。"
+        "title": "Invesco QQQ Trust：納斯達克100大型科技核心",
+        "metrics": "前瞻PE 18.1倍（十年均值24倍）｜回撤13.9%｜60日波動32.4%｜費率0.20%",
+        "body": "前五大AAPL 8.8%、NVDA 6.3%、MSFT 6.2%、AMZN 4.8%、TSLA 3.7%，科技佔54%。估值低於十年均值提供緩衝，但聯儲局升息壓抑久期，CPI為短線關鍵；與SPMO重疊AAPL 20.2%、GOOGL 7.9%，宜注意集中度。"
       },
       {
         "symbol": "SPMO",
-        "title": "Invesco S&P 500 Momentum ETF｜標普500動能因子",
-        "metrics": "前瞻PE 14.9（十年均值20.5）｜60日波動34.3%｜52週回撤21.0%｜費率0.13%",
-        "body": "持有AAPL 11.4%、MU 7.4%、JNJ 5.5%、GOOGL 4.9%、AMD 4.7%，科技47%、醫療13%。動能因子在震盪市易追高殺低，52週回撤21%反映因子波動；估值折價提供緩衝，但MU財報與CPI將主導短線方向。"
+        "title": "Invesco S&P 500 Momentum ETF：標普500動能因子",
+        "metrics": "前瞻PE 14.9倍（均值20.5倍）｜回撤21.0%｜60日波動34.3%｜費率0.13%",
+        "body": "持股AAPL 11.4%、MU 7.4%、JNJ 5.5%、GOOGL 4.9%、AMD 4.7%，科技47%、醫療13%。動能因子在利率高檔與零售放緩下易劇烈輪動，回撤21%顯示追高風險；與QQQ重疊AAPL、GOOGL，組合分散效果有限。"
       }
     ]
   },
@@ -1295,7 +1200,7 @@
       }
     ],
     "latest_rss_date": "2026-12-07",
-    "ai_weekly_summary": "FactSet 12/4：標普前瞻PE 17.5、目標9066點，Q4與2026全年EPS預估罕見連續第三季上修，顛覆20年下修慣性；52%產業獲上修，惟2027年預估是否高估成焦點"
+    "ai_weekly_summary": "FactSet 12/4週報：S&P 500前瞻PE 17.5倍、目標9066點，分析師正面指引比例52%；Q4與CY2026 EPS預估罕見連續第三季上修，顛覆20年下修慣性，惟2027年預估是否高估引發爭議"
   },
   "ai_compute": {
     "tokens_per_day_t": 494.7,
@@ -1638,9 +1543,9 @@
         "cat": "macro",
         "tag": "聯儲升息",
         "tone": "error",
-        "title": "聯儲局再升息，主席Warsh力挺鷹派立場",
-        "key_figures": "聯儲局再度升息｜利率續處高位，主席Warsh強調抗通脹優先",
-        "desc": "FOMC會後聲明比較顯示政策立場轉鷹，主席Warsh無視股市震盪與特朗普降息要求，堅持再升一碼以壓制通脹；市場對2027年降息定價進一步收斂，長端利率維持高位，壓抑高久期成長股估值。",
+        "title": "聯儲局再升息一碼，主席Warsh強調對抗通脹",
+        "key_figures": "聯邦基金利率上調一碼｜主席Warsh稱通脹仍高、無視特朗普降息要求",
+        "desc": "FOMC如預期升息一碼，會後聲明延續鷹派措辭，主席Warsh公開表示為壓制通脹不惜承受股市波動，並拒絕回應白宮降息施壓；點陣圖暗示利率將維持高位更久，市場對2027年減息定價進一步收斂。",
         "etf_impacts": [
           {
             "dir": "bearish",
@@ -1648,55 +1553,54 @@
               "QQQ",
               "SPMO"
             ],
-            "note": "成長股久期長，貼現率上升壓縮前瞻PE，SPMO動能股敏感度更高"
+            "note": "高利率壓抑高PE成長股估值久期，QQQ與SPMO折現率上升"
           },
           {
-            "dir": "bearish",
+            "dir": "mixed",
             "etfs": [
-              "VOO"
+              "USD"
             ],
-            "note": "利率高位壓抑整體估值與消費信貸，大盤上行空間受限"
+            "note": "費半逆勢漲逾3%抵銷利率壓力，但2倍槓桿放大回撤"
           }
         ],
-        "impact": "利空 QQQ/SPMO/VOO｜中性 USD",
+        "impact": "利空QQQ、SPMO｜USD震盪偏多",
         "url": "https://www.cnbc.com/2026/12/09/fed-decision-redline.html"
       },
       {
         "date": "12/09（週三）",
         "cat": "earnings",
-        "tag": "AVGO財報",
+        "tag": "博通財報",
         "tone": "success",
-        "title": "博通AI晶片營收飆245%，財測強勁超預期",
-        "key_figures": "AI晶片營收+245% YoY｜Q4業績勝預期、下季指引高於市場",
-        "desc": "博通第四季業績超預期，AI相關晶片銷售年增245%，並給出高於共識的下季營收指引，顯示客製化ASIC與網通需求強勁；惟AI資本開支疑慮仍引發半導體板塊震盪，股價反應分歧。",
+        "title": "博通Q4超預期，AI晶片營收飆245%並給強勁財測",
+        "key_figures": "AI晶片營收+245% YoY｜EPS與營收雙超預期、下季財測高於市場",
+        "desc": "博通公布Q4財報，AI客製化晶片銷售年增245%，帶動整體營收與EPS雙雙超越共識，並給出高於分析師預期的下季指引；惟AI資本支出疑慮仍引發板塊賣壓，股價反應分歧。",
         "etf_impacts": [
           {
             "dir": "bullish",
             "etfs": [
               "USD"
             ],
-            "note": "AVGO權重12.2%，2倍槓桿放大財報利多，單日漲6.72%"
+            "note": "AVGO佔USD權重12.2%，2倍槓桿直接放大財報利多"
           },
           {
             "dir": "bullish",
             "etfs": [
-              "QQQ",
-              "VOO"
+              "QQQ"
             ],
-            "note": "AVGO為兩者成分股，AI營收驗證支撐科技權重表現"
+            "note": "半導體權重股走強支撐QQQ科技板塊表現"
           }
         ],
-        "impact": "利好 USD/QQQ/VOO",
+        "impact": "利好USD、QQQ",
         "url": "https://www.cnbc.com/2026/12/09/broadcom-avgo-q4-2026-earnings-report.html"
       },
       {
         "date": "12/10（週四）",
         "cat": "earnings",
-        "tag": "TSMC銷售",
+        "tag": "台積電銷售",
         "tone": "success",
         "title": "台積電11月銷售跳增，AI晶片需求續強",
-        "key_figures": "11月營收強勁跳增｜AI晶片全球需求維持高位",
-        "desc": "台積電公布11月銷售顯著跳增，反映AI加速器與先進製程訂單能見度仍高，為半導體供應鏈提供需求驗證；惟市場對AI資本開支可持續性存疑，板塊波動仍大。",
+        "key_figures": "11月營收年增強勁｜AI晶片全球需求維持高檔",
+        "desc": "台積電公布11月合併營收明顯跳增，反映AI加速器與先進製程訂單滿載，為半導體供應鏈第四季旺季提供實證；惟市場對2027年資本支出與AI變現節奏仍存疑，股價反應溫和。",
         "etf_impacts": [
           {
             "dir": "bullish",
@@ -1704,59 +1608,65 @@
               "USD",
               "QQQ"
             ],
-            "note": "半導體需求驗證支撐NVDA、AMD權重，USD槓桿放大正向反應"
+            "note": "台積電為AI供應鏈核心，需求強勁利多半導體與科技權重"
           }
         ],
-        "impact": "利好 USD/QQQ",
+        "impact": "利好USD、QQQ",
         "url": "https://www.cnbc.com/2026/12/10/tsmcs-trade-surge-november.html"
       },
       {
         "date": "12/10（週四）",
         "cat": "macro",
-        "tag": "零售降溫",
+        "tag": "零售放緩",
         "tone": "warning",
-        "title": "11月零售僅增0.2%，創18個月最低增速",
-        "key_figures": "11月零售月增0.2%、年增3.4%｜增速為18個月低",
-        "desc": "CNBC/NRF零售監測顯示11月零售月增0.2%、年增3.4%，雖假期消費啟動但增速放緩至18個月低點，反映高利率與就業降溫侵蝕消費力；對消費與金融權重構成壓力。",
+        "title": "11月零售銷售年增3.4%，創18個月最低增速",
+        "key_figures": "月增0.2%、年增3.4%｜為18個月最慢增速",
+        "desc": "CNBC/NRF零售監測顯示11月零售銷售月增0.2%、年增3.4%，雖假期消費仍持續但增速降至18個月低點，反映高利率與5%債息侵蝕可支配所得，消費韌性出現裂縫。",
         "etf_impacts": [
           {
             "dir": "bearish",
             "etfs": [
-              "VOO",
               "SPMO"
             ],
-            "note": "消費與金融權重受壓，SPMO含消費動能股，盈利預期下修風險升"
+            "note": "SPMO含非必需消費曝險，消費放緩壓抑動能因子表現"
           },
           {
-            "dir": "bullish",
+            "dir": "mixed",
             "etfs": [
               "QQQ"
             ],
-            "note": "消費降溫強化通脹回落預期，稍緩解利率壓力，科技相對抗跌"
+            "note": "消費降溫強化減息預期，惟短線壓抑亞馬遜、特斯拉權重"
           }
         ],
-        "impact": "利空 VOO/SPMO｜微利好 QQQ",
+        "impact": "利空SPMO｜QQQ多空交錯",
         "url": "https://www.cnbc.com/2026/12/10/november-retail-sales-holiday-spending.html"
       },
       {
         "date": "12/10（週四）",
         "cat": "tech",
-        "tag": "NVDA申報",
+        "tag": "輝達補交",
         "tone": "warning",
-        "title": "輝達補交季報消除最壞情境，惟監管壓力未解",
-        "key_figures": "10-Q延遲申報完成｜股價回升，CEO黃仁勳赴國會面臨調查",
-        "desc": "輝達補交季度財報，移除市場對「最壞情境」的疑慮，股價回升；但CEO黃仁勳需赴國會山莊面對調查，監管與政治風險升溫，為半導體龍頭估值增添不確定性。",
+        "title": "輝達補交季報移除最壞情境，黃仁勳赴國會",
+        "key_figures": "10-Q延遲申報完成｜股價盤中走高、CEO將赴國會作證",
+        "desc": "輝達補交延遲的季度10-Q財報，消除市場對「最壞情境」的疑慮，股價應聲走高；惟執行長黃仁勳須赴國會山莊面對調查與聽證，政治與監管不確定性仍為AI龍頭估值蒙上陰影。",
         "etf_impacts": [
           {
-            "dir": "mixed",
+            "dir": "bullish",
             "etfs": [
               "USD",
               "QQQ"
             ],
-            "note": "NVDA權重29.2%與6.3%，申報完成利好但國會調查構成波動風險"
+            "note": "NVDA佔USD 29.2%、QQQ 6.3%，補交財報消除尾部風險"
+          },
+          {
+            "dir": "mixed",
+            "etfs": [
+              "SPMO"
+            ],
+            "note": "國會調查不確定性壓抑動能因子追價意願"
           }
         ],
-        "impact": "中性偏多 USD/QQQ",
+        "impact": "利好USD、QQQ｜SPMO中性",
         "url": "https://www.cnbc.com/2026/12/10/nvidia-10-q-jensen-huang-investigations.html"
       }
     ],
@@ -1766,82 +1676,76 @@
         "cat": "macro",
         "tag": "CPI通脹",
         "tone": "error",
-        "title": "11月CPI公布，左右2027鷹派升息定價",
+        "title": "美國11月CPI與核心CPI公布，左右鷹派升息定價",
         "key_figures": "共識整體CPI年增3.7%、月跌0.1%｜核心年增2.9%",
-        "desc": "市場預估整體CPI月跌0.1%、年增3.7%，核心年增2.9%。若核心高於預期，將強化聯儲局鷹派立場、推升債息並壓縮成長股估值；若低於預期則緩解升息焦慮，利好高Beta。",
+        "desc": "市場預估整體CPI月跌0.1%、年增3.7%，核心年增2.9%；若核心高於預期將強化聯儲局續升息立場、推升VIX並壓抑高PE成長股，若低於預期則可緩解估值壓力。",
         "etf_impacts": [
           {
             "dir": "bearish",
             "etfs": [
               "QQQ",
-              "SPMO",
-              "USD"
+              "SPMO"
             ],
-            "note": "核心超預期推升貼現率，高久期與槓桿ETF跌幅放大"
+            "note": "核心CPI超預期將推高利率預期，壓抑高估值成長股"
           },
           {
             "dir": "bullish",
             "etfs": [
-              "VOO"
+              "USD"
             ],
-            "note": "若CPI降溫，防禦型大盤相對受益、波動收斂"
+            "note": "通脹降溫可望帶動半導體風險偏好回升"
           }
         ],
-        "impact": "超預期利空成長｜低預期利好大盤"
+        "impact": "CPI超預期利空QQQ、SPMO"
       },
       {
         "date": "12/10（週四）",
         "cat": "tech",
-        "tag": "COST財報",
+        "tag": "好市多財報",
         "tone": "primary",
         "title": "Costco季度財報，檢視消費韌性",
-        "key_figures": "共識EPS $4.93｜預估營收 $75.0B",
-        "desc": "市場預期EPS 4.93美元、營收750億美元。若同店銷售與會員續約率超預期，顯示消費分層下龍頭韌性；若低於預期，恐加深零售降溫與VOO消費權重壓力。",
+        "key_figures": "共識EPS $4.93｜預估營收$75.0B",
+        "desc": "市場預期EPS 4.93美元、營收750億美元；若同店銷售與會員續約率超預期，可望緩解零售放緩疑慮，反之將加深消費降溫擔憂。",
         "etf_impacts": [
           {
             "dir": "mixed",
             "etfs": [
-              "VOO"
+              "SPMO",
+              "QQQ"
             ],
-            "note": "COST為VOO成分股，超預期支撐消費板塊，遜預期則拖累"
+            "note": "消費龍頭財報為非必需消費與防禦類股風向標"
           }
         ],
-        "impact": "中性偏多 VOO"
+        "impact": "消費風向標"
       },
       {
         "date": "12/14（週一）",
         "cat": "tech",
-        "tag": "ORCL財報",
+        "tag": "甲骨文財報",
         "tone": "primary",
-        "title": "甲骨文財報，雲端與AI訂單能見度",
-        "key_figures": "共識EPS $1.89｜預估營收 $21.3B",
-        "desc": "市場預期EPS 1.89美元、營收213億美元。焦點在OCI雲端增速與AI算力訂單積壓；超預期可提振QQQ軟體與雲端權重，遜預期則加深AI資本開支疑慮。",
+        "title": "Oracle季度財報，聚焦雲端與AI訂單",
+        "key_figures": "共識EPS $1.89｜預估營收$21.3B",
+        "desc": "市場預期EPS 1.89美元、營收213億美元；觀察OCI雲端成長與AI推論訂單積壓（RPO），若超預期可提振AI算力敘事，支撐QQQ與USD。",
         "etf_impacts": [
           {
             "dir": "bullish",
             "etfs": [
-              "QQQ"
-            ],
-            "note": "ORCL為QQQ成分，雲端AI訂單超預期可帶動科技權重"
-          },
-          {
-            "dir": "mixed",
-            "etfs": [
+              "QQQ",
               "USD"
             ],
-            "note": "AI訂單若強勁，間接支撐半導體需求預期"
+            "note": "雲端AI訂單超預期可強化算力需求敘事，帶動半導體"
           }
         ],
-        "impact": "超預期利好 QQQ"
+        "impact": "AI雲端風向標"
       },
       {
         "date": "12/15（週二）",
         "cat": "macro",
         "tag": "PPI物價",
         "tone": "warning",
-        "title": "11月PPI公布，為PCE提供領先線索",
-        "key_figures": "市場聚焦企業端批發物價｜為12/23 PCE關鍵前哨",
-        "desc": "PPI追蹤企業端批發物價，為12月23日PCE提供領先線索。若PPI高於預期，將強化通脹黏性與鷹派定價；若降溫，則緩解利率壓力、利好成長股估值修復。",
+        "title": "美國11月PPI公布，為PCE提供領先線索",
+        "key_figures": "市場關注核心PPI月增率｜為12/23 PCE關鍵前哨",
+        "desc": "生產者物價追蹤企業端批發成本，若核心PPI高於預期將預示PCE黏性、強化鷹派立場；低於預期則有助利率預期回落。",
         "etf_impacts": [
           {
             "dir": "bearish",
@@ -1849,54 +1753,48 @@
               "QQQ",
               "SPMO"
             ],
-            "note": "PPI超預期推升利率預期，壓縮成長股估值"
-          },
-          {
-            "dir": "bullish",
-            "etfs": [
-              "VOO"
-            ],
-            "note": "PPI降溫降低利率不確定性，利好大盤穩定"
+            "note": "PPI超預期推升通脹黏性擔憂，壓抑成長股估值"
           }
         ],
-        "impact": "超預期利空成長｜降溫利好大盤"
+        "impact": "PPI超預期利空成長股"
       },
       {
         "date": "12/17（週四）",
         "cat": "tech",
-        "tag": "MU財報",
+        "tag": "美光財報",
         "tone": "primary",
-        "title": "美光財報，HBM與記憶體週期驗證",
-        "key_figures": "共識EPS $38.26｜預估營收 $61.9B",
-        "desc": "市場預期EPS 38.26美元、營收619億美元。焦點在HBM供給與AI記憶體定價；超預期可強化半導體多頭並推升USD，遜預期則因MU在SPMO權重7.4%、USD 6.2%而放大回撤。",
+        "title": "美光季度財報，HBM與記憶體週期關鍵",
+        "key_figures": "共識EPS $38.26｜預估營收$61.9B",
+        "desc": "市場預期EPS 38.26美元、營收619億美元；HBM供給與DRAM報價為AI算力鏈核心，超預期可望推升半導體，低於預期則加劇USD槓桿回撤。",
         "etf_impacts": [
           {
             "dir": "bullish",
             "etfs": [
               "USD",
-              "SPMO"
+              "SPMO",
+              "QQQ"
             ],
-            "note": "MU權重6.2%與7.4%，HBM超預期槓桿放大正向"
+            "note": "MU佔USD 6.2%、SPMO 7.4%、QQQ，財報超預期三檔同受惠"
           },
           {
             "dir": "bearish",
             "etfs": [
-              "QQQ"
+              "USD"
             ],
-            "note": "若記憶體週期見頂訊號浮現，科技權重承壓"
+            "note": "若HBM指引遜色，2倍槓桿將放大回撤"
           }
         ],
-        "impact": "超預期利好 USD/SPMO"
+        "impact": "美光財報主導半導體方向"
       }
     ]
   },
   "sentiment": {
     "vix": {
-      "latest": 21.01,
+      "latest": 21.07,
       "date": "2026-12-10",
       "prev_close": 20.73,
-      "chg_pts": 0.28,
-      "chg_pct": 1.35,
+      "chg_pts": 0.34,
+      "chg_pct": 1.64,
       "intraday_high": 22.16,
       "intraday_low": 20.97,
       "status_zh": "偏高警戒",
@@ -2019,7 +1917,7 @@
         },
         {
           "d": "2026-12-10",
-          "v": 21.01
+          "v": 21.07
         }
       ]
     },
@@ -2201,15 +2099,14 @@
       ]
     }
   },
-  "benchmark": "VOO",
+  "benchmark": "USD",
   "portfolio_analysis": {
     "active_etfs": [
       "QQQ",
       "SPMO",
-      "USD",
-      "VOO"
+      "USD"
     ],
-    "benchmark": "VOO",
+    "benchmark": "USD",
     "overlap_stocks": [
       {
         "ticker": "MU",
@@ -2228,8 +2125,8 @@
             "weight_pct": 6.17
           }
         ],
-        "sum_weight": 17.2,
-        "held_count": 3
+        "sum_weight": 11.0,
+        "held_count": 2
       },
       {
         "ticker": "AMD",
@@ -2248,27 +2145,7 @@
             "weight_pct": 5.52
           }
         ],
-        "sum_weight": 13.5,
-        "held_count": 3
-      },
-      {
-        "ticker": "NVDA",
-        "name": "NVIDIA Corp",
-        "etfs": [
-          {
-            "etf": "QQQ",
-            "weight_pct": 6.26
-          },
-          {
-            "etf": "USD",
-            "weight_pct": 29.2
-          },
-          {
-            "etf": "VOO",
-            "weight_pct": 7.58
-          }
-        ],
-        "sum_weight": 35.5,
+        "sum_weight": 8.0,
         "held_count": 2
       },
       {
@@ -2282,10 +2159,6 @@
           {
             "etf": "SPMO",
             "weight_pct": 11.44
-          },
-          {
-            "etf": "VOO",
-            "weight_pct": 7.7
           }
         ],
         "sum_weight": 20.2,
@@ -2302,136 +2175,52 @@
           {
             "etf": "SPMO",
             "weight_pct": 4.94
-          },
-          {
-            "etf": "VOO",
-            "weight_pct": 2.52
           }
         ],
         "sum_weight": 7.9,
         "held_count": 2
       },
       {
-        "ticker": "AVGO",
-        "name": "Broadcom Inc",
+        "ticker": "NVDA",
+        "name": "NVIDIA Corp",
         "etfs": [
+          {
+            "etf": "QQQ",
+            "weight_pct": 6.26
+          },
           {
             "etf": "USD",
-            "weight_pct": 12.2
-          },
-          {
-            "etf": "VOO",
-            "weight_pct": 2.37
+            "weight_pct": 29.2
           }
         ],
-        "sum_weight": 12.2,
-        "held_count": 1
-      },
-      {
-        "ticker": "MSFT",
-        "name": "Microsoft Corp",
-        "etfs": [
-          {
-            "etf": "QQQ",
-            "weight_pct": 6.16
-          },
-          {
-            "etf": "VOO",
-            "weight_pct": 5.93
-          }
-        ],
-        "sum_weight": 6.2,
-        "held_count": 1
-      },
-      {
-        "ticker": "AMZN",
-        "name": "Amazon.com Inc",
-        "etfs": [
-          {
-            "etf": "QQQ",
-            "weight_pct": 4.76
-          },
-          {
-            "etf": "VOO",
-            "weight_pct": 3.61
-          }
-        ],
-        "sum_weight": 4.8,
-        "held_count": 1
-      },
-      {
-        "ticker": "GOOG",
-        "name": "Alphabet Inc Class C",
-        "etfs": [
-          {
-            "etf": "SPMO",
-            "weight_pct": 3.97
-          },
-          {
-            "etf": "VOO",
-            "weight_pct": 2.02
-          }
-        ],
-        "sum_weight": 4.0,
-        "held_count": 1
-      },
-      {
-        "ticker": "TSLA",
-        "name": "Tesla Inc",
-        "etfs": [
-          {
-            "etf": "QQQ",
-            "weight_pct": 3.7
-          },
-          {
-            "etf": "VOO",
-            "weight_pct": 1.72
-          }
-        ],
-        "sum_weight": 3.7,
-        "held_count": 1
-      },
-      {
-        "ticker": "META",
-        "name": "Meta Platforms Inc Class A",
-        "etfs": [
-          {
-            "etf": "QQQ",
-            "weight_pct": 3.21
-          },
-          {
-            "etf": "VOO",
-            "weight_pct": 2.08
-          }
-        ],
-        "sum_weight": 3.2,
+        "sum_weight": 6.3,
         "held_count": 1
       }
     ],
     "aggregate_sectors": [
       {
         "sector": "資訊科技",
-        "avg_weight_pct": 67.2
+        "avg_weight_pct": 50.8
       },
       {
         "sector": "通訊服務",
-        "avg_weight_pct": 7.1
+        "avg_weight_pct": 10.7
       },
       {
         "sector": "醫療保健",
-        "avg_weight_pct": 5.9
+        "avg_weight_pct": 8.9
       },
       {
         "sector": "工業",
-        "avg_weight_pct": 4.6
+        "avg_weight_pct": 6.9
       },
       {
         "sector": "非必需消費",
-        "avg_weight_pct": 4.0
+        "avg_weight_pct": 6.0
       },
       {
         "sector": "金融",
-        "avg_weight_pct": 2.6
+        "avg_weight_pct": 3.9
       }
     ],
     "relative_valuations": [
@@ -2440,27 +2229,20 @@
         "ntm_pe": 18.1,
         "mean_10y": 24.0,
         "vs_mean_pct": -24.6,
-        "vs_benchmark_ratio": 1.06
+        "vs_benchmark_ratio": 1.4
       },
       {
         "symbol": "SPMO",
         "ntm_pe": 14.9,
         "mean_10y": 20.5,
         "vs_mean_pct": -27.3,
-        "vs_benchmark_ratio": 0.87
+        "vs_benchmark_ratio": 1.16
       },
       {
         "symbol": "USD",
         "ntm_pe": 12.9,
         "mean_10y": 17.5,
         "vs_mean_pct": -26.3,
-        "vs_benchmark_ratio": 0.75
-      },
-      {
-        "symbol": "VOO",
-        "ntm_pe": 17.1,
-        "mean_10y": 19.1,
-        "vs_mean_pct": -10.5,
         "vs_benchmark_ratio": null
       }
     ]

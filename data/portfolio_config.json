@@ -1,4 +1,8 @@
 {
-  "active_etfs": ["QQQ", "SPMO", "USD", "VOO"],
-  "benchmark": "VOO"
+  "active_etfs": [
+    "QQQ",
+    "SPMO",
+    "USD"
+  ],
+  "benchmark": "USD"
 }
