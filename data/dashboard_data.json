@@ -13,7 +13,13 @@
       "aaii_sentiment": "ok (22 weeks, latest 2026-12-09)",
       "silicon_data_gpu": "carried (2026-12-10)",
       "tokens_per_day": "ok (360.4T baseline, 2026-12-10)"
-    }
+    },
+    "active_etfs": [
+      "QQQ",
+      "SPMO",
+      "USD",
+      "VOO"
+    ]
   },
   "executive_summary": {
     "as_of": "2026-12-10（美股 12/09 盤後）",
@@ -65,10 +71,83 @@
       "expense_ratio": "0.20%",
       "leverage": "1×",
       "mean_10y": 24.0,
-      "pe_range_note": "17.5×–19.1×（LSEG/HoM/SA）",
+      "pe_source": "consensus_10y",
+      "holdings": [
+        {
+          "symbol": "AAPL",
+          "name": "Apple",
+          "weight_pct": 8.9
+        },
+        {
+          "symbol": "NVDA",
+          "name": "NVIDIA",
+          "weight_pct": 8.6
+        },
+        {
+          "symbol": "MSFT",
+          "name": "Microsoft",
+          "weight_pct": 7.9
+        },
+        {
+          "symbol": "AVGO",
+          "name": "Broadcom",
+          "weight_pct": 5.2
+        },
+        {
+          "symbol": "AMZN",
+          "name": "Amazon",
+          "weight_pct": 5.1
+        },
+        {
+          "symbol": "META",
+          "name": "Meta Platforms",
+          "weight_pct": 4.5
+        },
+        {
+          "symbol": "TSLA",
+          "name": "Tesla",
+          "weight_pct": 3.4
+        },
+        {
+          "symbol": "GOOGL",
+          "name": "Alphabet A",
+          "weight_pct": 2.9
+        },
+        {
+          "symbol": "COST",
+          "name": "Costco",
+          "weight_pct": 2.7
+        },
+        {
+          "symbol": "MU",
+          "name": "Micron Technology",
+          "weight_pct": 2.4
+        }
+      ],
+      "sectors": [
+        {
+          "sector": "資訊科技",
+          "weight_pct": 51.2
+        },
+        {
+          "sector": "通訊服務",
+          "weight_pct": 16.0
+        },
+        {
+          "sector": "非必需消費",
+          "weight_pct": 13.1
+        },
+        {
+          "sector": "醫療保健",
+          "weight_pct": 6.1
+        },
+        {
+          "sector": "必需消費",
+          "weight_pct": 5.8
+        }
+      ],
       "top_holdings": "AAPL 8.9% · NVDA 8.6% · MSFT 7.9% · AVGO 5.2% · AMZN 5.1%",
-      "sector_focus": "資訊科技 ~51%、通訊服務 ~16%、非必需消費 ~13%",
-      "risk_tag": "中高波動・AI 巨頭核心"
+      "sector_focus": "資訊科技 51%、通訊服務 16%、非必需消費 13%"
     },
     "SPMO": {
       "symbol": "SPMO",
@@ -81,10 +160,83 @@
       "expense_ratio": "0.13%",
       "leverage": "1×",
       "mean_10y": 20.5,
-      "pe_range_note": "13.5×–17.9×（SA/Invesco）",
-      "top_holdings": "AAPL 11.9% · MU 7.9% · JNJ 5.9% · AMD 5.4% · GOOGL 4.9% · XOM 3.7%",
-      "sector_focus": "2026/09 換倉 54 檔：不含 NVDA/MSFT/AVGO，改重倉記憶體/晶片設備 (~20%)＋防禦/能源",
-      "risk_tag": "60D 波動 34.5%・半年換倉風險"
+      "pe_source": "consensus_10y",
+      "holdings": [
+        {
+          "symbol": "AAPL",
+          "name": "Apple",
+          "weight_pct": 11.9
+        },
+        {
+          "symbol": "MU",
+          "name": "Micron Technology",
+          "weight_pct": 7.9
+        },
+        {
+          "symbol": "JNJ",
+          "name": "Johnson & Johnson",
+          "weight_pct": 5.9
+        },
+        {
+          "symbol": "AMD",
+          "name": "AMD",
+          "weight_pct": 5.4
+        },
+        {
+          "symbol": "GOOGL",
+          "name": "Alphabet A",
+          "weight_pct": 4.9
+        },
+        {
+          "symbol": "XOM",
+          "name": "Exxon Mobil",
+          "weight_pct": 3.7
+        },
+        {
+          "symbol": "INTC",
+          "name": "Intel",
+          "weight_pct": 3.1
+        },
+        {
+          "symbol": "LRCX",
+          "name": "Lam Research",
+          "weight_pct": 2.8
+        },
+        {
+          "symbol": "AMAT",
+          "name": "Applied Materials",
+          "weight_pct": 2.5
+        },
+        {
+          "symbol": "KLAC",
+          "name": "KLA Corp",
+          "weight_pct": 2.3
+        }
+      ],
+      "sectors": [
+        {
+          "sector": "資訊科技",
+          "weight_pct": 38.5
+        },
+        {
+          "sector": "醫療保健",
+          "weight_pct": 14.2
+        },
+        {
+          "sector": "能源",
+          "weight_pct": 10.4
+        },
+        {
+          "sector": "工業",
+          "weight_pct": 10.1
+        },
+        {
+          "sector": "通訊服務",
+          "weight_pct": 9.8
+        }
+      ],
+      "top_holdings": "AAPL 11.9% · MU 7.9% · JNJ 5.9% · AMD 5.4% · GOOGL 4.9%",
+      "sector_focus": "資訊科技 38%、醫療保健 14%、能源 10%"
     },
     "USD": {
       "symbol": "USD",
@@ -97,10 +249,67 @@
       "expense_ratio": "0.95%",
       "leverage": "2× 每日槓桿",
       "mean_10y": 17.5,
-      "pe_range_note": "底層 SOX 12.3×（2011+ 均值 17.5×）",
-      "top_holdings": "底層 DJ US Semiconductors：NVDA · AVGO · MU · AMD · TXN · LRCX · AMAT · KLAC",
-      "sector_focus": "100% 美國半導體（Q4 盈利預估 +128%、營收 +87%）",
-      "risk_tag": "極高波動・VIX>20 損耗劇烈"
+      "pe_source": "consensus_10y",
+      "holdings": [
+        {
+          "symbol": "NVDA",
+          "name": "NVIDIA",
+          "weight_pct": 24.5
+        },
+        {
+          "symbol": "AVGO",
+          "name": "Broadcom",
+          "weight_pct": 18.2
+        },
+        {
+          "symbol": "AMD",
+          "name": "AMD",
+          "weight_pct": 8.8
+        },
+        {
+          "symbol": "MU",
+          "name": "Micron Technology",
+          "weight_pct": 7.6
+        },
+        {
+          "symbol": "TXN",
+          "name": "Texas Instruments",
+          "weight_pct": 5.4
+        },
+        {
+          "symbol": "QCOM",
+          "name": "Qualcomm",
+          "weight_pct": 5.2
+        },
+        {
+          "symbol": "LRCX",
+          "name": "Lam Research",
+          "weight_pct": 4.9
+        },
+        {
+          "symbol": "AMAT",
+          "name": "Applied Materials",
+          "weight_pct": 4.8
+        },
+        {
+          "symbol": "KLAC",
+          "name": "KLA Corp",
+          "weight_pct": 4.4
+        },
+        {
+          "symbol": "INTC",
+          "name": "Intel",
+          "weight_pct": 3.8
+        }
+      ],
+      "sectors": [
+        {
+          "sector": "資訊科技",
+          "weight_pct": 100.0
+        }
+      ],
+      "top_holdings": "NVDA 24.5% · AVGO 18.2% · AMD 8.8% · MU 7.6% · TXN 5.4%",
+      "sector_focus": "資訊科技 100%"
     },
     "VOO": {
       "symbol": "VOO",
@@ -113,90 +322,83 @@
       "expense_ratio": "0.03%",
       "leverage": "1×",
       "mean_10y": 19.1,
-      "pe_range_note": "17.0×–17.5×（HoM/FactSet）",
+      "pe_source": "consensus_10y",
+      "holdings": [
+        {
+          "symbol": "AAPL",
+          "name": "Apple",
+          "weight_pct": 7.7
+        },
+        {
+          "symbol": "NVDA",
+          "name": "NVIDIA",
+          "weight_pct": 7.6
+        },
+        {
+          "symbol": "MSFT",
+          "name": "Microsoft",
+          "weight_pct": 5.9
+        },
+        {
+          "symbol": "AMZN",
+          "name": "Amazon",
+          "weight_pct": 3.6
+        },
+        {
+          "symbol": "AVGO",
+          "name": "Broadcom",
+          "weight_pct": 2.4
+        },
+        {
+          "symbol": "META",
+          "name": "Meta Platforms",
+          "weight_pct": 2.3
+        },
+        {
+          "symbol": "GOOGL",
+          "name": "Alphabet A",
+          "weight_pct": 2.2
+        },
+        {
+          "symbol": "TSLA",
+          "name": "Tesla",
+          "weight_pct": 1.9
+        },
+        {
+          "symbol": "BRK.B",
+          "name": "Berkshire Hathaway",
+          "weight_pct": 1.7
+        },
+        {
+          "symbol": "JPM",
+          "name": "JPMorgan Chase",
+          "weight_pct": 1.6
+        }
+      ],
+      "sectors": [
+        {
+          "sector": "資訊科技",
+          "weight_pct": 32.4
+        },
+        {
+          "sector": "金融",
+          "weight_pct": 13.4
+        },
+        {
+          "sector": "醫療保健",
+          "weight_pct": 11.2
+        },
+        {
+          "sector": "非必需消費",
+          "weight_pct": 10.6
+        },
+        {
+          "sector": "通訊服務",
+          "weight_pct": 9.3
+        }
+      ],
       "top_holdings": "AAPL 7.7% · NVDA 7.6% · MSFT 5.9% · AMZN 3.6% · AVGO 2.4%",
-      "sector_focus": "美國大型股全市場基準（IT ~32%、金融 ~13%、醫療 ~11%）",
-      "risk_tag": "基準波動・核心壓艙石"
-    },
-    "SMH": {
-      "symbol": "SMH",
-      "name": "VanEck Semiconductor ETF",
-      "zh_name": "半導體龍頭（1×）",
-      "role": "可選追蹤",
-      "is_benchmark": false,
-      "color": "#f59e0b",
-      "series_key": "smh",
-      "expense_ratio": "0.35%",
-      "leverage": "1×",
-      "mean_10y": 19.2,
-      "pe_range_note": "約 14.5×–16.0×（含 TSM/NVDA/AVGO）",
-      "top_holdings": "NVDA · TSM · AVGO · MU · AMAT · LRCX · KLAC · AMD",
-      "sector_focus": "全球上市半導體 25 強（無槓桿損耗，可作 USD 替代對照）",
-      "risk_tag": "高波動・無槓桿耗損"
-    },
-    "SOXX": {
-      "symbol": "SOXX",
-      "name": "iShares Semiconductor ETF",
-      "zh_name": "費城半導體 ETF（1×）",
-      "role": "可選追蹤",
-      "is_benchmark": false,
-      "color": "#06b6d4",
-      "series_key": "soxx",
-      "expense_ratio": "0.35%",
-      "leverage": "1×",
-      "mean_10y": 17.5,
-      "pe_range_note": "緊貼費半 SOX 約 12.3×–13.5×",
-      "top_holdings": "AVGO · NVDA · AMD · MU · TXN · QCOM · LRCX · KLAC",
-      "sector_focus": "30 檔美國掛牌半導體（權重較 SMH 分散）",
-      "risk_tag": "高波動・費半基準"
-    },
-    "XLK": {
-      "symbol": "XLK",
-      "name": "Technology Select Sector SPDR",
-      "zh_name": "標普資訊科技板塊",
-      "role": "可選追蹤",
-      "is_benchmark": false,
-      "color": "#a855f7",
-      "series_key": "xlk",
-      "expense_ratio": "0.09%",
-      "leverage": "1×",
-      "mean_10y": 22.8,
-      "pe_range_note": "FactSet IT 板塊約 19.8×",
-      "top_holdings": "AAPL · NVDA · MSFT · AVGO · ORCL · CRM · AMD",
-      "sector_focus": "純資訊科技（不含 AMZN/META/GOOGL），Q4 淨利率達 33.2%",
-      "risk_tag": "中高波動・純 IT 龍頭"
-    },
-    "SPY": {
-      "symbol": "SPY",
-      "name": "SPDR S&P 500 ETF Trust",
-      "zh_name": "標普 500（SPDR）",
-      "role": "可選基準",
-      "is_benchmark": true,
-      "color": "#64748b",
-      "series_key": "voo",
-      "expense_ratio": "0.09%",
-      "leverage": "1×",
-      "mean_10y": 19.1,
-      "pe_range_note": "與 VOO 同追蹤 S&P 500（17.5×）",
-      "top_holdings": "AAPL 7.7% · NVDA 7.6% · MSFT 5.9% · AMZN 3.6% · AVGO 2.4%",
-      "sector_focus": "S&P 500 高流動性基準（期權最活躍）",
-      "risk_tag": "基準波動"
-    },
-    "MAGS": {
-      "symbol": "MAGS",
-      "name": "Roundhill Magnificent Seven ETF",
-      "zh_name": "美股七巨頭等權",
-      "role": "可選追蹤",
-      "is_benchmark": false,
-      "color": "#ec4899",
-      "series_key": "mags",
-      "expense_ratio": "0.29%",
-      "leverage": "1×",
-      "mean_10y": 27.5,
-      "pe_range_note": "約 21.8×（2026 大幅壓縮）",
-      "top_holdings": "AAPL · MSFT · NVDA · AMZN · GOOGL · META · TSLA（各約 14.3%）",
-      "sector_focus": "7 檔超大市值科技巨頭等權重配置",
-      "risk_tag": "高集中度・巨頭風向標"
+      "sector_focus": "資訊科技 32%、金融 13%、醫療保健 11%"
     }
   },
   "market_quotes": {
@@ -246,41 +448,6 @@
       "ntm_pe": 17.1,
       "mean_10y": 19.1,
       "from_52w_high_pct": -7.3
-    },
-    "SMH": {
-      "price": 435.76,
-      "chg_pct": 3.04,
-      "ntm_pe": 15.2,
-      "mean_10y": 19.2,
-      "from_52w_high_pct": -35.1
-    },
-    "SOXX": {
-      "price": 135.55,
-      "chg_pct": 3.51,
-      "ntm_pe": 12.9,
-      "mean_10y": 17.5,
-      "from_52w_high_pct": -38.0
-    },
-    "XLK": {
-      "price": 160.87,
-      "chg_pct": 0.83,
-      "ntm_pe": 19.8,
-      "mean_10y": 22.8,
-      "from_52w_high_pct": -20.9
-    },
-    "SPY": {
-      "price": 724.75,
-      "chg_pct": 0.05,
-      "ntm_pe": 17.1,
-      "mean_10y": 19.1,
-      "from_52w_high_pct": -7.3
-    },
-    "MAGS": {
-      "price": 64.09,
-      "chg_pct": -1.49,
-      "ntm_pe": 21.8,
-      "mean_10y": 27.5,
-      "from_52w_high_pct": -14.3
     }
   },
   "etf_ntm_pe_history": [
@@ -290,10 +457,6 @@
       "spmo": 18.0,
       "usd": 14.8,
       "voo": 16.9,
-      "smh": 15.8,
-      "soxx": 14.8,
-      "xlk": 16.2,
-      "mags": 24.5,
       "era": "2015 Q1"
     },
     {
@@ -302,10 +465,6 @@
       "spmo": 18.4,
       "usd": 15.1,
       "voo": 16.8,
-      "smh": 16.0,
-      "soxx": 15.1,
-      "xlk": 16.4,
-      "mags": 25.0,
       "era": "2015 Q2"
     },
     {
@@ -314,10 +473,6 @@
       "spmo": 17.2,
       "usd": 13.5,
       "voo": 15.6,
-      "smh": 14.4,
-      "soxx": 13.5,
-      "xlk": 15.2,
-      "mags": 23.2,
       "era": "2015 Q3 人民幣貶值回調"
     },
     {
@@ -326,10 +481,6 @@
       "spmo": 18.1,
       "usd": 14.2,
       "voo": 16.4,
-      "smh": 15.2,
-      "soxx": 14.2,
-      "xlk": 16.0,
-      "mags": 24.8,
       "era": "2015 年底（SPMO 成立）"
     },
     {
@@ -338,10 +489,6 @@
       "spmo": 17.5,
       "usd": 14.5,
       "voo": 16.6,
-      "smh": 15.4,
-      "soxx": 14.5,
-      "xlk": 15.8,
-      "mags": 24.0,
       "era": "2016 Q1 油價恐慌後反彈"
     },
     {
@@ -350,10 +497,6 @@
       "spmo": 17.4,
       "usd": 14.9,
       "voo": 16.8,
-      "smh": 15.7,
-      "soxx": 14.9,
-      "xlk": 16.1,
-      "mags": 24.2,
       "era": "2016 Q2 英國脫歐公投"
     },
     {
@@ -362,10 +505,6 @@
       "spmo": 17.8,
       "usd": 15.4,
       "voo": 17.0,
-      "smh": 16.2,
-      "soxx": 15.4,
-      "xlk": 16.8,
-      "mags": 25.1,
       "era": "2016 Q3"
     },
     {
@@ -374,10 +513,6 @@
       "spmo": 17.6,
       "usd": 15.6,
       "voo": 17.2,
-      "smh": 16.5,
-      "soxx": 15.6,
-      "xlk": 16.9,
-      "mags": 24.6,
       "era": "2016 年底"
     },
     {
@@ -386,10 +521,6 @@
       "spmo": 18.9,
       "usd": 16.0,
       "voo": 17.7,
-      "smh": 16.9,
-      "soxx": 16.0,
-      "xlk": 17.6,
-      "mags": 25.8,
       "era": "2017 Q1"
     },
     {
@@ -398,10 +529,6 @@
       "spmo": 19.5,
       "usd": 16.3,
       "voo": 17.8,
-      "smh": 17.2,
-      "soxx": 16.3,
-      "xlk": 18.0,
-      "mags": 26.4,
       "era": "2017 Q2"
     },
     {
@@ -410,10 +537,6 @@
       "spmo": 19.9,
       "usd": 16.1,
       "voo": 18.0,
-      "smh": 17.1,
-      "soxx": 16.1,
-      "xlk": 18.4,
-      "mags": 26.9,
       "era": "2017 Q3"
     },
     {
@@ -422,10 +545,6 @@
       "spmo": 20.4,
       "usd": 16.2,
       "voo": 18.2,
-      "smh": 17.4,
-      "soxx": 16.2,
-      "xlk": 18.8,
-      "mags": 27.5,
       "era": "2017 年底（減稅法案通過）"
     },
     {
@@ -434,10 +553,6 @@
       "spmo": 19.6,
       "usd": 15.4,
       "voo": 16.7,
-      "smh": 16.3,
-      "soxx": 15.4,
-      "xlk": 18.1,
-      "mags": 26.2,
       "era": "2018 Q1 Volmageddon"
     },
     {
@@ -446,10 +561,6 @@
       "spmo": 20.1,
       "usd": 14.9,
       "voo": 16.5,
-      "smh": 15.8,
-      "soxx": 14.9,
-      "xlk": 18.5,
-      "mags": 27.0,
       "era": "2018 Q2"
     },
     {
@@ -458,10 +569,6 @@
       "spmo": 20.5,
       "usd": 14.6,
       "voo": 17.0,
-      "smh": 15.6,
-      "soxx": 14.6,
-      "xlk": 19.0,
-      "mags": 27.4,
       "era": "2018 Q3 週期高點"
     },
     {
@@ -470,10 +577,6 @@
       "spmo": 16.2,
       "usd": 12.8,
       "voo": 14.5,
-      "smh": 13.7,
-      "soxx": 12.8,
-      "xlk": 15.8,
-      "mags": 22.1,
       "era": "2018/12 升息縮表谷底"
     },
     {
@@ -482,10 +585,6 @@
       "spmo": 18.6,
       "usd": 15.8,
       "voo": 16.5,
-      "smh": 16.8,
-      "soxx": 15.8,
-      "xlk": 18.4,
-      "mags": 25.0,
       "era": "2019 Q1 Fed 轉鴿"
     },
     {
@@ -494,10 +593,6 @@
       "spmo": 19.4,
       "usd": 16.5,
       "voo": 17.0,
-      "smh": 17.6,
-      "soxx": 16.5,
-      "xlk": 19.2,
-      "mags": 25.9,
       "era": "2019 Q2"
     },
     {
@@ -506,10 +601,6 @@
       "spmo": 19.9,
       "usd": 17.2,
       "voo": 17.2,
-      "smh": 18.3,
-      "soxx": 17.2,
-      "xlk": 19.8,
-      "mags": 26.2,
       "era": "2019 Q3 預防性降息"
     },
     {
@@ -518,10 +609,6 @@
       "spmo": 20.8,
       "usd": 18.9,
       "voo": 18.5,
-      "smh": 20.1,
-      "soxx": 18.9,
-      "xlk": 21.6,
-      "mags": 28.4,
       "era": "2019 年底"
     },
     {
@@ -530,10 +617,6 @@
       "spmo": 18.5,
       "usd": 15.5,
       "voo": 15.4,
-      "smh": 16.8,
-      "soxx": 15.5,
-      "xlk": 19.2,
-      "mags": 25.8,
       "era": "2020/03 疫情熔斷谷底"
     },
     {
@@ -542,10 +625,6 @@
       "spmo": 23.4,
       "usd": 21.2,
       "voo": 21.5,
-      "smh": 22.4,
-      "soxx": 21.2,
-      "xlk": 25.0,
-      "mags": 33.8,
       "era": "2020 Q2 無限 QE 修復"
     },
     {
@@ -554,10 +633,6 @@
       "spmo": 25.1,
       "usd": 22.8,
       "voo": 21.9,
-      "smh": 24.0,
-      "soxx": 22.8,
-      "xlk": 26.4,
-      "mags": 35.6,
       "era": "2020 Q3"
     },
     {
@@ -566,10 +641,6 @@
       "spmo": 26.2,
       "usd": 24.5,
       "voo": 22.4,
-      "smh": 25.6,
-      "soxx": 24.5,
-      "xlk": 27.2,
-      "mags": 36.4,
       "era": "2020 年底（寬鬆高峰）"
     },
     {
@@ -578,10 +649,6 @@
       "spmo": 25.0,
       "usd": 23.9,
       "voo": 22.1,
-      "smh": 25.0,
-      "soxx": 23.9,
-      "xlk": 26.5,
-      "mags": 34.5,
       "era": "2021 Q1"
     },
     {
@@ -590,10 +657,6 @@
       "spmo": 24.4,
       "usd": 22.6,
       "voo": 21.6,
-      "smh": 23.8,
-      "soxx": 22.6,
-      "xlk": 26.8,
-      "mags": 34.9,
       "era": "2021 Q2 盈利高速追趕"
     },
     {
@@ -602,10 +665,6 @@
       "spmo": 24.1,
       "usd": 21.8,
       "voo": 20.6,
-      "smh": 22.9,
-      "soxx": 21.8,
-      "xlk": 26.1,
-      "mags": 33.4,
       "era": "2021 Q3"
     },
     {
@@ -614,10 +673,6 @@
       "spmo": 24.8,
       "usd": 23.8,
       "voo": 21.4,
-      "smh": 24.9,
-      "soxx": 23.8,
-      "xlk": 27.5,
-      "mags": 34.8,
       "era": "2021 年底（零利率尾聲）"
     },
     {
@@ -626,10 +681,6 @@
       "spmo": 21.0,
       "usd": 19.6,
       "voo": 19.5,
-      "smh": 20.8,
-      "soxx": 19.6,
-      "xlk": 24.2,
-      "mags": 30.2,
       "era": "2022 Q1 暴力升息啟動"
     },
     {
@@ -638,10 +689,6 @@
       "spmo": 16.5,
       "usd": 15.2,
       "voo": 16.0,
-      "smh": 16.4,
-      "soxx": 15.2,
-      "xlk": 19.8,
-      "mags": 24.6,
       "era": "2022 Q2 殺估值谷底"
     },
     {
@@ -650,10 +697,6 @@
       "spmo": 14.8,
       "usd": 14.4,
       "voo": 15.4,
-      "smh": 15.5,
-      "soxx": 14.4,
-      "xlk": 19.0,
-      "mags": 23.5,
       "era": "2022 Q3（SPMO 轉能源/醫療）"
     },
     {
@@ -662,10 +705,6 @@
       "spmo": 14.6,
       "usd": 16.5,
       "voo": 16.8,
-      "smh": 17.5,
-      "soxx": 16.5,
-      "xlk": 20.2,
-      "mags": 23.8,
       "era": "2022 年底熊市尾聲"
     },
     {
@@ -674,10 +713,6 @@
       "spmo": 15.8,
       "usd": 19.8,
       "voo": 18.0,
-      "smh": 21.0,
-      "soxx": 19.8,
-      "xlk": 22.6,
-      "mags": 27.8,
       "era": "2023 Q1 ChatGPT 浪潮"
     },
     {
@@ -686,10 +721,6 @@
       "spmo": 17.6,
       "usd": 22.9,
       "voo": 19.1,
-      "smh": 24.1,
-      "soxx": 22.9,
-      "xlk": 25.4,
-      "mags": 31.2,
       "era": "2023 Q2 NVDA 爆發指引"
     },
     {
@@ -698,10 +729,6 @@
       "spmo": 18.2,
       "usd": 21.4,
       "voo": 18.1,
-      "smh": 22.6,
-      "soxx": 21.4,
-      "xlk": 23.8,
-      "mags": 28.9,
       "era": "2023 Q3 債息衝 5% 回調"
     },
     {
@@ -710,10 +737,6 @@
       "spmo": 19.8,
       "usd": 23.7,
       "voo": 19.7,
-      "smh": 24.8,
-      "soxx": 23.7,
-      "xlk": 25.6,
-      "mags": 30.4,
       "era": "2023 年底（AI 啟動年）"
     },
     {
@@ -722,10 +745,6 @@
       "spmo": 22.8,
       "usd": 26.8,
       "voo": 20.9,
-      "smh": 27.9,
-      "soxx": 26.8,
-      "xlk": 27.1,
-      "mags": 31.0,
       "era": "2024 Q1 SPMO 全面轉入 AI"
     },
     {
@@ -734,10 +753,6 @@
       "spmo": 24.5,
       "usd": 29.7,
       "voo": 21.2,
-      "smh": 30.5,
-      "soxx": 29.7,
-      "xlk": 28.4,
-      "mags": 32.6,
       "era": "2024/06 半導體估值峰（SOX 29.7×）"
     },
     {
@@ -746,10 +761,6 @@
       "spmo": 24.9,
       "usd": 26.4,
       "voo": 21.5,
-      "smh": 27.6,
-      "soxx": 26.4,
-      "xlk": 27.8,
-      "mags": 31.4,
       "era": "2024 Q3 Fed 首次降息"
     },
     {
@@ -758,10 +769,6 @@
       "spmo": 25.4,
       "usd": 25.8,
       "voo": 21.9,
-      "smh": 27.0,
-      "soxx": 25.8,
-      "xlk": 28.2,
-      "mags": 32.0,
       "era": "2024 年底"
     },
     {
@@ -770,10 +777,6 @@
       "spmo": 24.2,
       "usd": 22.9,
       "voo": 20.5,
-      "smh": 24.2,
-      "soxx": 22.9,
-      "xlk": 25.8,
-      "mags": 28.6,
       "era": "2025 Q1 DeepSeek／關稅震盪"
     },
     {
@@ -782,10 +785,6 @@
       "spmo": 26.4,
       "usd": 24.8,
       "voo": 21.8,
-      "smh": 26.1,
-      "soxx": 24.8,
-      "xlk": 27.2,
-      "mags": 30.4,
       "era": "2025 Q2 估值修復"
     },
     {
@@ -794,10 +793,6 @@
       "spmo": 27.1,
       "usd": 25.0,
       "voo": 22.1,
-      "smh": 26.4,
-      "soxx": 25.0,
-      "xlk": 27.5,
-      "mags": 30.9,
       "era": "2025/07（SPMO 實測 27.1×）"
     },
     {
@@ -806,10 +801,6 @@
       "spmo": 27.8,
       "usd": 25.2,
       "voo": 22.5,
-      "smh": 26.6,
-      "soxx": 25.2,
-      "xlk": 27.8,
-      "mags": 31.2,
       "era": "2025/09 SPMO 動能估值峰（27.8×）"
     },
     {
@@ -818,10 +809,6 @@
       "spmo": 25.6,
       "usd": 24.1,
       "voo": 22.3,
-      "smh": 25.6,
-      "soxx": 24.1,
-      "xlk": 27.1,
-      "mags": 29.8,
       "era": "2025 年底"
     },
     {
@@ -830,10 +817,6 @@
       "spmo": 24.0,
       "usd": 23.8,
       "voo": 21.9,
-      "smh": 25.2,
-      "soxx": 23.8,
-      "xlk": 26.3,
-      "mags": 28.9,
       "era": "2026/01"
     },
     {
@@ -842,10 +825,6 @@
       "spmo": 22.2,
       "usd": 23.1,
       "voo": 21.4,
-      "smh": 24.5,
-      "soxx": 23.1,
-      "xlk": 25.0,
-      "mags": 27.5,
       "era": "2026/02 Agent 流量破 50%"
     },
     {
@@ -854,10 +833,6 @@
       "spmo": 20.1,
       "usd": 22.4,
       "voo": 20.8,
-      "smh": 23.8,
-      "soxx": 22.4,
-      "xlk": 23.6,
-      "mags": 26.1,
       "era": "2026/03 SPMO 半年再平衡（20.1×）"
     },
     {
@@ -866,10 +841,6 @@
       "spmo": 21.0,
       "usd": 23.2,
       "voo": 20.9,
-      "smh": 24.5,
-      "soxx": 23.2,
-      "xlk": 24.1,
-      "mags": 26.8,
       "era": "2026/04"
     },
     {
@@ -878,10 +849,6 @@
       "spmo": 21.8,
       "usd": 24.0,
       "voo": 21.0,
-      "smh": 25.4,
-      "soxx": 24.0,
-      "xlk": 24.8,
-      "mags": 27.4,
       "era": "2026/05"
     },
     {
@@ -890,10 +857,6 @@
       "spmo": 22.4,
       "usd": 24.6,
       "voo": 21.1,
-      "smh": 26.0,
-      "soxx": 24.6,
-      "xlk": 25.2,
-      "mags": 27.9,
       "era": "2026/06 費半創 12,736 歷史新高"
     },
     {
@@ -902,10 +865,6 @@
       "spmo": 21.1,
       "usd": 23.2,
       "voo": 20.6,
-      "smh": 24.7,
-      "soxx": 23.2,
-      "xlk": 24.6,
-      "mags": 26.9,
       "era": "2026/07"
     },
     {
@@ -914,10 +873,6 @@
       "spmo": 19.8,
       "usd": 21.7,
       "voo": 20.1,
-      "smh": 23.2,
-      "soxx": 21.7,
-      "xlk": 23.9,
-      "mags": 25.8,
       "era": "2026/08 估值開始收斂"
     },
     {
@@ -926,10 +881,6 @@
       "spmo": 16.4,
       "usd": 19.2,
       "voo": 19.0,
-      "smh": 20.9,
-      "soxx": 19.2,
-      "xlk": 23.0,
-      "mags": 24.6,
       "era": "2026/09 SPMO 半年大換倉（換 54 檔）"
     },
     {
@@ -938,10 +889,6 @@
       "spmo": 14.9,
       "usd": 16.4,
       "voo": 18.8,
-      "smh": 18.4,
-      "soxx": 16.4,
-      "xlk": 22.1,
-      "mags": 23.8,
       "era": "2026/10 SPMO 降倍至 14.9×"
     },
     {
@@ -950,10 +897,6 @@
       "spmo": 14.6,
       "usd": 13.8,
       "voo": 18.2,
-      "smh": 16.2,
-      "soxx": 13.8,
-      "xlk": 20.6,
-      "mags": 22.6,
       "era": "2026/11 上旬債息走升壓估值"
     },
     {
@@ -962,10 +905,6 @@
       "spmo": 14.1,
       "usd": 10.6,
       "voo": 17.6,
-      "smh": 13.5,
-      "soxx": 10.6,
-      "xlk": 18.2,
-      "mags": 20.4,
       "era": "2026/11/20 AI 急殺谷底（VIX 觸 40.03）"
     },
     {
@@ -974,10 +913,6 @@
       "spmo": 14.5,
       "usd": 11.4,
       "voo": 17.6,
-      "smh": 14.3,
-      "soxx": 11.4,
-      "xlk": 19.1,
-      "mags": 21.1,
       "era": "2026/11/26 QQQ/VOO 溢價觸 1.01×（2007 新低）"
     },
     {
@@ -986,10 +921,6 @@
       "spmo": 14.7,
       "usd": 11.9,
       "voo": 17.5,
-      "smh": 14.8,
-      "soxx": 11.9,
-      "xlk": 19.5,
-      "mags": 21.6,
       "era": "2026/12/04 FactSet 報告基準日"
     },
     {
@@ -998,10 +929,6 @@
       "spmo": 14.9,
       "usd": 12.3,
       "voo": 17.5,
-      "smh": 15.2,
-      "soxx": 12.3,
-      "xlk": 19.8,
-      "mags": 21.8,
       "era": "2026/12/09 盤後實測（AVGO/MU 帶動反彈）"
     },
     {
@@ -1010,10 +937,6 @@
       "spmo": 14.9,
       "usd": 12.9,
       "voo": 17.1,
-      "smh": 15.2,
-      "soxx": 12.9,
-      "xlk": 19.8,
-      "mags": 21.8,
       "era": "2026-12-10 每日自動追蹤"
     }
   ],
@@ -1282,7 +1205,86 @@
         "eps": 1,
         "rev": 4
       }
-    ]
+    ],
+    "revisions": {
+      "headline": "罕見連續第 3 季上修！Q4 2026 與 CY 2026 盈利預估逆勢走升（顛覆 20 年歷史慣性）",
+      "consecutive_up_quarters": 3,
+      "q4_dollar_sep30": 93.52,
+      "q4_dollar_nov30": 95.05,
+      "q4_dollar_dec04": 94.94,
+      "q4_rev_2m_pct": 1.6,
+      "q4_rev_to_dec04_pct": 1.5,
+      "hist_2m_avg_5y_pct": -1.9,
+      "hist_2m_avg_10y_pct": -2.0,
+      "hist_2m_avg_15y_pct": -2.5,
+      "hist_2m_avg_20y_pct": -3.1,
+      "cy26_dollar_sep30": 361.95,
+      "cy26_dollar_oct29": 363.94,
+      "cy26_dollar_nov30": 367.2,
+      "cy26_rev_2m_pct": 1.5,
+      "q4_sectors_up": 4,
+      "q4_sectors_down": 7,
+      "q4_top_up": "能源 (+24.1%)、資訊科技/半導體",
+      "q4_top_down": "公用事業 (-9.8%)",
+      "cy26_sectors_up": 8,
+      "cy26_sectors_down": 3,
+      "cy26_top_up": "能源 (+11.0%)、資訊科技",
+      "growth_revision_timeline": [
+        {
+          "date": "2026-07-10",
+          "label": "07/10",
+          "q4_yoy": 24.3,
+          "cy26_yoy": 24.2,
+          "note": "年中預估：Q4 +24.3% / 全年 +24.2%"
+        },
+        {
+          "date": "2026-09-25",
+          "label": "09/25",
+          "q4_yoy": 26.8,
+          "cy26_yoy": 31.8,
+          "note": "Q3 季末前大幅上調"
+        },
+        {
+          "date": "2026-09-30",
+          "label": "09/30",
+          "q4_yoy": 27.6,
+          "cy26_yoy": 32.4,
+          "note": "Q4 季初基準：Q4 $93.52 / CY26 $361.95"
+        },
+        {
+          "date": "2026-10-30",
+          "label": "10/30",
+          "q4_yoy": 28.4,
+          "cy26_yoy": 33.0,
+          "note": "首月逆勢上修 +0.6%（CY26 升至 $363.94）"
+        },
+        {
+          "date": "2026-11-20",
+          "label": "11/20",
+          "q4_yoy": 29.1,
+          "cy26_yoy": 33.8,
+          "note": "Q3 財報 84% 勝預期帶動連續上調"
+        },
+        {
+          "date": "2026-12-04",
+          "label": "12/04",
+          "q4_yoy": 29.5,
+          "cy26_yoy": 34.4,
+          "note": "最新：Q4 升至 +29.5% ($94.94) / CY26 +34.4% ($367.20)"
+        }
+      ],
+      "cy27_projection": {
+        "cy25_est_start": 274.36,
+        "cy25_actual": 274.72,
+        "cy26_current_est": 367.2,
+        "cy27_current_est": 427.7,
+        "hist_25y_overest_pct": 5.9,
+        "cy27_stress_floor": 402.64,
+        "hist_ex_crisis_overest_pct": 0.6,
+        "cy27_normal_implied": 425.3,
+        "note": "即使扣除 25 年平均高估幅度 5.9%，CY27 EPS 仍達 $402.64（排除 2001/08/09/20 危機年則達 $425.30），皆創 1996 年以來新高。"
+      }
+    }
   },
   "ai_compute": {
     "tokens_per_day_t": 494.7,
@@ -2023,5 +2025,255 @@
         }
       ]
     }
+  },
+  "benchmark": "VOO",
+  "portfolio_analysis": {
+    "active_etfs": [
+      "QQQ",
+      "SPMO",
+      "USD",
+      "VOO"
+    ],
+    "benchmark": "VOO",
+    "overlap_stocks": [
+      {
+        "ticker": "MU",
+        "name": "Micron Technology",
+        "etfs": [
+          {
+            "etf": "QQQ",
+            "weight_pct": 2.4
+          },
+          {
+            "etf": "SPMO",
+            "weight_pct": 7.9
+          },
+          {
+            "etf": "USD",
+            "weight_pct": 7.6
+          }
+        ],
+        "sum_weight": 17.9,
+        "held_count": 3
+      },
+      {
+        "ticker": "NVDA",
+        "name": "NVIDIA",
+        "etfs": [
+          {
+            "etf": "QQQ",
+            "weight_pct": 8.6
+          },
+          {
+            "etf": "USD",
+            "weight_pct": 24.5
+          },
+          {
+            "etf": "VOO",
+            "weight_pct": 7.6
+          }
+        ],
+        "sum_weight": 33.1,
+        "held_count": 2
+      },
+      {
+        "ticker": "AVGO",
+        "name": "Broadcom",
+        "etfs": [
+          {
+            "etf": "QQQ",
+            "weight_pct": 5.2
+          },
+          {
+            "etf": "USD",
+            "weight_pct": 18.2
+          },
+          {
+            "etf": "VOO",
+            "weight_pct": 2.4
+          }
+        ],
+        "sum_weight": 23.4,
+        "held_count": 2
+      },
+      {
+        "ticker": "AAPL",
+        "name": "Apple",
+        "etfs": [
+          {
+            "etf": "QQQ",
+            "weight_pct": 8.9
+          },
+          {
+            "etf": "SPMO",
+            "weight_pct": 11.9
+          },
+          {
+            "etf": "VOO",
+            "weight_pct": 7.7
+          }
+        ],
+        "sum_weight": 20.8,
+        "held_count": 2
+      },
+      {
+        "ticker": "GOOGL",
+        "name": "Alphabet A",
+        "etfs": [
+          {
+            "etf": "QQQ",
+            "weight_pct": 2.9
+          },
+          {
+            "etf": "SPMO",
+            "weight_pct": 4.9
+          },
+          {
+            "etf": "VOO",
+            "weight_pct": 2.2
+          }
+        ],
+        "sum_weight": 7.8,
+        "held_count": 2
+      },
+      {
+        "ticker": "AMD",
+        "name": "AMD",
+        "etfs": [
+          {
+            "etf": "SPMO",
+            "weight_pct": 5.4
+          },
+          {
+            "etf": "USD",
+            "weight_pct": 8.8
+          }
+        ],
+        "sum_weight": 14.2,
+        "held_count": 2
+      },
+      {
+        "ticker": "LRCX",
+        "name": "Lam Research",
+        "etfs": [
+          {
+            "etf": "SPMO",
+            "weight_pct": 2.8
+          },
+          {
+            "etf": "USD",
+            "weight_pct": 4.9
+          }
+        ],
+        "sum_weight": 7.7,
+        "held_count": 2
+      },
+      {
+        "ticker": "AMAT",
+        "name": "Applied Materials",
+        "etfs": [
+          {
+            "etf": "SPMO",
+            "weight_pct": 2.5
+          },
+          {
+            "etf": "USD",
+            "weight_pct": 4.8
+          }
+        ],
+        "sum_weight": 7.3,
+        "held_count": 2
+      },
+      {
+        "ticker": "INTC",
+        "name": "Intel",
+        "etfs": [
+          {
+            "etf": "SPMO",
+            "weight_pct": 3.1
+          },
+          {
+            "etf": "USD",
+            "weight_pct": 3.8
+          }
+        ],
+        "sum_weight": 6.9,
+        "held_count": 2
+      },
+      {
+        "ticker": "KLAC",
+        "name": "KLA Corp",
+        "etfs": [
+          {
+            "etf": "SPMO",
+            "weight_pct": 2.3
+          },
+          {
+            "etf": "USD",
+            "weight_pct": 4.4
+          }
+        ],
+        "sum_weight": 6.7,
+        "held_count": 2
+      },
+      {
+        "ticker": "MSFT",
+        "name": "Microsoft",
+        "etfs": [
+          {
+            "etf": "QQQ",
+            "weight_pct": 7.9
+          },
+          {
+            "etf": "VOO",
+            "weight_pct": 5.9
+          }
+        ],
+        "sum_weight": 7.9,
+        "held_count": 1
+      },
+      {
+        "ticker": "AMZN",
+        "name": "Amazon",
+        "etfs": [
+          {
+            "etf": "QQQ",
+            "weight_pct": 5.1
+          },
+          {
+            "etf": "VOO",
+            "weight_pct": 3.6
+          }
+        ],
+        "sum_weight": 5.1,
+        "held_count": 1
+      }
+    ],
+    "aggregate_sectors": [
+      {
+        "sector": "資訊科技",
+        "avg_weight_pct": 63.2
+      },
+      {
+        "sector": "通訊服務",
+        "avg_weight_pct": 8.6
+      },
+      {
+        "sector": "醫療保健",
+        "avg_weight_pct": 6.8
+      },
+      {
+        "sector": "非必需消費",
+        "avg_weight_pct": 4.4
+      },
+      {
+        "sector": "能源",
+        "avg_weight_pct": 3.5
+      },
+      {
+        "sector": "工業",
+        "avg_weight_pct": 3.4
+      }
+    ]
   }
 }
