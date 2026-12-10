@@ -1284,7 +1284,7 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
     }
 
     system_msg = (
-        "你是專業繁體中文美股、ETF 投資組合與 AI 算力研究員。請嚴格輸出合法純 JSON（不可有 markdown 標記或額外說明），所有文字必須使用精煉、具數據支撐的繁體中文。"
+        "你是專業繁體中文美股、ETF 投資組合與 AI 算力研究員。請嚴格輸出合法純 JSON（不可有 markdown 標記或額外說明），所有文字必須使用精煉、具數據支撐的繁體中文。JSON 字串內容內切勿使用英文雙引號 \"（改用繁體引號「」），不可有尾隨逗號。"
     )
     user_msg = (
         "請根據以下今日最新實盤數據、新聞與 FactSet 動態，輸出以下 JSON 結構：\n"
@@ -1313,6 +1313,7 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
 
     raw_txt = None
     used_provider = ""
+    last_routed_model = ""
 
     def _alarm_handler(_signum: int, _frame: Any) -> None:
         raise TimeoutError("Wall-clock AI timeout exceeded")
@@ -1327,6 +1328,7 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
         use_json_mode: bool = True,
         wall_sec: int = 25,
     ) -> str | None:
+        nonlocal last_routed_model
         hdrs = {
             "Authorization": f"Bearer {bearer}",
             "Content-Type": "application/json",
@@ -1360,9 +1362,11 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
             r = requests.post(endpoint, headers=hdrs, json=body, timeout=(8, wall_sec))
             elapsed = round(time.monotonic() - t0, 1)
             if r.status_code == 200:
-                msg_obj = r.json()["choices"][0]["message"]
+                rj = r.json()
+                last_routed_model = str(rj.get("model") or model_id)
+                msg_obj = rj["choices"][0]["message"]
                 content = msg_obj.get("content") or ""
-                print(f"[INFO] AI {model_id} succeeded in {elapsed}s (len={len(content)})", flush=True)
+                print(f"[INFO] AI {model_id} -> {last_routed_model} succeeded in {elapsed}s (len={len(content)})", flush=True)
                 return content
             print(f"[WARN] {endpoint} ({model_id}) HTTP {r.status_code} ({elapsed}s): {r.text[:180]}", flush=True)
             return None
@@ -1380,14 +1384,23 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
         cleaned = re.sub(r"<think>[\s\S]*?</think>", "", cleaned).strip()
         j_start = cleaned.find("{")
         j_end = cleaned.rfind("}")
-        if j_start == -1 or j_end <= j_start:
+        if j_start == -1:
             return None
+        snippet = cleaned[j_start:j_end + 1] if j_end > j_start else cleaned[j_start:]
         try:
-            obj = json.loads(cleaned[j_start:j_end + 1])
+            obj = json.loads(snippet)
             if isinstance(obj, dict) and (obj.get("headline") or obj.get("past_events")):
                 return obj
         except Exception as exc:
-            print(f"[WARN] JSON parse err: {exc} | snippet: {cleaned[:140]}", flush=True)
+            print(f"[WARN] Strict JSON parse err ({exc}); attempting json_repair...", flush=True)
+            try:
+                from json_repair import repair_json  # type: ignore
+                repaired = repair_json(snippet, return_objects=True)
+                if isinstance(repaired, dict) and (repaired.get("headline") or repaired.get("past_events")):
+                    print("[INFO] json_repair recovered valid AI JSON!", flush=True)
+                    return repaired
+            except Exception as exc2:
+                print(f"[WARN] json_repair failed: {exc2}", flush=True)
         return None
 
     parsed: dict[str, Any] | None = None
@@ -1452,7 +1465,7 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
             or_candidates.extend(["google/gemini-2.5-flash", "openai/gpt-4o-mini", "deepseek/deepseek-chat"])
         or_candidates.append("openrouter/free")
 
-        slow_keywords = ("r1", "thinking", "reasoner", "qwq", "o1", "o3", "deep-research", "toolcall", "1.7b", "muse-ember", "ultra-550b")
+        slow_keywords = ("r1", "thinking", "reasoner", "qwq", "o1", "o3", "deep-research", "toolcall", "1.7b", "muse-ember", "ultra-550b", "flint-v1.1")
         m_resp = safe_get("https://openrouter.ai/api/v1/models", timeout=8)
         if m_resp:
             try:
@@ -1462,20 +1475,20 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
                     if str(m.get("id", "")).endswith(":free")
                     and not any(sk in str(m.get("id", "")).lower() for sk in slow_keywords)
                 ]
-                for pref in ("flint", "qwen", "llama", "mistral", "gemma", "nemotron-3.5-super"):
+                for pref in ("qwen", "llama", "mistral", "gemma", "nemotron-3.5-super"):
                     for fid in free_ids:
                         if pref in fid.lower() and fid not in or_candidates:
                             or_candidates.append(fid)
-                            if len(or_candidates) >= 6:
+                            if len(or_candidates) >= 5:
                                 break
-                    if len(or_candidates) >= 6:
+                    if len(or_candidates) >= 5:
                         break
             except Exception as exc:
                 print(f"[WARN] OpenRouter model list: {exc}", flush=True)
 
         t_budget = time.monotonic()
-        budget_limit = 50 if not or_is_free_tier else 38
-        for m_id in list(dict.fromkeys(or_candidates))[:6]:
+        budget_limit = 50 if not or_is_free_tier else 42
+        for m_id in list(dict.fromkeys(or_candidates))[:5]:
             if time.monotonic() - t_budget > budget_limit:
                 print(f"[WARN] OpenRouter AI budget ({budget_limit}s) reached", flush=True)
                 break
@@ -1487,12 +1500,12 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
                     m_id,
                     {"HTTP-Referer": "https://laowingkin.github.io/market-ai-dashboard/", "X-Title": "Market AI Dashboard"},
                     use_json_mode=not is_free,
-                    wall_sec=32 if not is_free else 20,
+                    wall_sec=32 if (not is_free or m_id == "openrouter/free") else 18,
                 )
                 cand_obj = parse_ai_json(cand_txt)
                 if cand_obj:
                     parsed = cand_obj
-                    used_provider = f"OpenRouter ({m_id})"
+                    used_provider = f"OpenRouter ({last_routed_model or m_id})"
                     break
             except Exception as exc:
                 print(f"[WARN] OpenRouter {m_id}: {exc}", flush=True)
