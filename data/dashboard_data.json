@@ -1,6 +1,6 @@
 {
   "meta": {
-    "last_updated_utc": "2026-12-10T09:02:13Z",
+    "last_updated_utc": "2026-12-10T09:19:03Z",
     "last_updated_date": "2026-12-10",
     "schedule_note": "每日美股盤後 22:30 UTC（香港時間翌晨 06:30）自動更新",
     "repo_url": "https://github.com/laowingkin/market-ai-dashboard",
@@ -8,15 +8,15 @@
     "feed_status": {
       "yfinance_prices": "ok (4/4 ETFs, 2026-12-10) | ok (4/4 indices)",
       "historyofmarket_pe": "ok (QQQ,USD,VOO, 2026-12-10)",
-      "vix_volatility": "ok (22.02, 2026-12-10)",
+      "vix_volatility": "ok (21.57, 2026-12-10)",
       "cnn_fear_greed": "ok (29 Fear, 2026-12-10)",
       "aaii_sentiment": "ok (22 weeks, latest 2026-12-09)",
       "silicon_data_gpu": "carried (2026-12-10)",
       "tokens_per_day": "ok (360.4T baseline, 2026-12-10)",
       "factset_rss": "ok (5 articles, latest 2026-12-07)",
       "openrouter_api": "ok (474 models, open $0.66 vs closed $4.5/M)",
-      "live_news_calendar": "ok (4 live news, 3 upcoming earnings, 2026-12-10)",
-      "ai_synthesis": "not-configured (需於 GitHub Secrets 加入 OPENROUTER_API_KEY / GROQ_API_KEY / DEEPSEEK_API_KEY)"
+      "live_news_calendar": "ok (8 live news, 3 upcoming earnings, 2026-12-10)",
+      "ai_synthesis": "fallback (2026-12-10)"
     },
     "active_etfs": [
       "QQQ",
@@ -27,7 +27,7 @@
   },
   "executive_summary": {
     "as_of": "2026-12-10（追蹤 4 檔：QQQ / SPMO / USD / VOO）",
-    "regime_badge": "每日即時同步 × VIX 22.0（高波動警戒）",
+    "regime_badge": "每日即時同步 × VIX 21.6（高波動警戒）",
     "regime_tone": "warning",
     "headline": "估值已殺至近十年低位，但 Fed 轉鷹與 VIX > 20 令短線高波動未完；AI 算力現貨仍緊缺、持倉半導體集中度須控風險。",
     "bullets": [
@@ -47,13 +47,13 @@
         "section": "sec-events",
         "label": "重點新聞催化",
         "tone": "warning",
-        "text": "最新焦點：【美股盤前1209】聯準會(FOMC)即將展開！點陣圖將成今晚重點！｜豐雲學堂 2026 年 12 月 - 永豐金證券。下一關鍵催化：12/10（週四） 美國 11 月 CPI 與核心 CPI（08:30 ET）＋ 初請失業金。"
+        "text": "最新焦點：博通（AVGO）財報超預期，AI 晶片撐起下季營收成長 - 口袋證券。下一關鍵催化：12/10（週四） 美國 11 月 CPI 與核心 CPI（08:30 ET）＋ 初請失業金。"
       },
       {
         "section": "sec-sentiment",
         "label": "市場情緒＋VIX",
         "tone": "error",
-        "text": "CNN 恐懼貪婪 29（恐懼）、AAII 散戶牛熊差 +5.7%（看多 41.5% / 看空 35.8%）、VIX 收 22.02（+6.22%）。VIX > 20 偏高警戒，槓桿 ETF 須防震盪耗損。"
+        "text": "CNN 恐懼貪婪 29（恐懼）、AAII 散戶牛熊差 +5.7%（看多 41.5% / 看空 35.8%）、VIX 收 21.57（+4.05%）。VIX > 20 偏高警戒，槓桿 ETF 須防震盪耗損。"
       }
     ]
   },
@@ -401,8 +401,8 @@
       "chg_pct": 3.29
     },
     "VIX": {
-      "price": 22.02,
-      "chg_pct": 6.22
+      "price": 21.57,
+      "chg_pct": 4.05
     },
     "QQQ": {
       "price": 653.69,
@@ -1645,6 +1645,17 @@
   "events": {
     "past": [
       {
+        "date": "12/10（週四）",
+        "date_iso": "2026-12-10",
+        "cat": "tech",
+        "tag": "持倉／科技要聞",
+        "impact": "追蹤 QQQ/SPMO/USD",
+        "tone": "primary",
+        "title": "博通（AVGO）財報超預期，AI 晶片撐起下季營收成長 - 口袋證券",
+        "desc": "來源：口袋證券（每日自動抓取最新新聞，點擊標題可檢視原文）。",
+        "url": "https://news.google.com/rss/articles/CBMiZkFVX3lxTFBIUmFSa2E5NVpsX01ESzRVcXJEdks0VUZlekVVY051VDdmMUpFZjdVUU9EVU4zZ0RQeV9vYWJtTnk3MXlhZFhjUmJBUzcwZ0hYWkk0SEVxVGpoY1Nuc2s2Z2ZCUFk0Zw?oc=5"
+      },
+      {
         "date": "12/09（週三）",
         "date_iso": "2026-12-09",
         "cat": "macro",
@@ -1667,6 +1678,17 @@
         "url": "https://news.google.com/rss/articles/CBMi6gJBVV95cUxNMkVZWi15MktqS3IwdUR6czJHNi0wR1FteUxSdXJsN1RXekJrZzFtdklmZVhpa2dreTNlRXdsVDdsY0RPX1dZajI0LWJ0bFgwejV3dVp5dmRiYXJIUVBScnI5V1RzVjF2S0pUaTJ0Q1NwSUU5Nm04Q1dtUEs1LS1yTnBVQWJrczlrTUZEMW1ya2dIQ2JibnhPX3VOQXhCVnVqbFBNQnZtRk10WGJfa2xSMXhRQW1rOF9BOFM2WWNiZ2ozNXZTUF9OejVJS2toM2Y3RmR5Qlo4MC1WenRDakc4YmswaE9MUS1SZjBzZWpmcFZ3UHZScW9aTVQ1LWpvTWxqWFBvb04tZkx4b2Nob2wySE9tYzF5MlBVWEJ4djA1OW51bE1LckYwYXpFZmlRZnNMaFh2ZlhPNDR5ZFRubGp4YjZ0TlpiN2VHOUpIMjllamVRZHNEdTJ4R2JRY09uX2pIUTlsYVY3aDl3QQ?oc=5"
       },
       {
+        "date": "12/09（週三）",
+        "date_iso": "2026-12-09",
+        "cat": "tech",
+        "tag": "持倉／科技要聞",
+        "impact": "追蹤 QQQ/SPMO/USD",
+        "tone": "primary",
+        "title": "博通第四季業績勝預期受AI晶片銷售急升帶動美股US Stocks Quote - 外圍新聞內容Golbal News Content - AAstocks",
+        "desc": "來源：AAstocks（每日自動抓取最新新聞，點擊標題可檢視原文）。",
+        "url": "https://news.google.com/rss/articles/CBMiiwFBVV95cUxQTjZxTWFRZ0xYMGxzS0VGaWVmWUdMb3J5STFhaDVwRUJ5YWFaUVdrekJnSEw4MjdXQ0dRZzNhaGJHWXFwWExaRTNnUVEzTmk0NmZYQ05HNmt5TDVPU2RablVHdTVQWnNGRmV4Wlo5OWJnRWswQ0x3cGhGWmhvb0ZGVmFSRUl1anZjN3JJ?oc=5"
+      },
+      {
         "date": "12/08（週二）",
         "date_iso": "2026-12-08",
         "cat": "macro",
@@ -1687,6 +1709,28 @@
         "title": "摩根士丹利策略師看好美股年底反彈 預計聯準會會議將提振市場 | 美股動態 | 國際 - 經濟日報",
         "desc": "來源：經濟日報（每日自動抓取最新新聞，點擊標題可檢視原文）。",
         "url": "https://news.google.com/rss/articles/CBMiXEFVX3lxTFBPYXYwb3NJVTdrOGQ0eGVvQ2RVS01QR2RwaGNTVFh2c1I1SFh0dFJZdEpqZTRmTlNrczVJcWdkd08yeXhMTkltQnh6cUJfQ2FXcTk0c05HTWFWRkR4?oc=5"
+      },
+      {
+        "date": "12/07（週一）",
+        "date_iso": "2026-12-07",
+        "cat": "tech",
+        "tag": "持倉／科技要聞",
+        "impact": "追蹤 QQQ/SPMO/USD",
+        "tone": "primary",
+        "title": "《美股主題週報》邊緣運算—QCOM、AAPL、TSM - 台視全球資訊網",
+        "desc": "來源：台視全球資訊網（每日自動抓取最新新聞，點擊標題可檢視原文）。",
+        "url": "https://news.google.com/rss/articles/CBMinAFBVV95cUxOQmNTelhTMVIya1FzdFh5ZkFpZHlXU0s0aFR2WVlGeEZZMmRzcWNBUGs4YUZXT1AyOWFwMXZyc1JGS1B6aWVxUldzVEI3enBZRUVqcU82R3JzS29KRmgwNzVzTzYxV0YxRVdwOXJGM1d6RUlaV0Y1YWtFcGVsVHk5cUc1WWxxOWduTGNPclJTckRIVVh3ZFhkemNmNEk?oc=5"
+      },
+      {
+        "date": "12/04（週五）",
+        "date_iso": "2026-12-04",
+        "cat": "tech",
+        "tag": "持倉／科技要聞",
+        "impact": "追蹤 QQQ/SPMO/USD",
+        "tone": "primary",
+        "title": "【美股盤前1204】費半逆勢大漲！資安類股大幅走強？｜豐雲學堂 2026 年 12 月 - 永豐金證券",
+        "desc": "來源：永豐金證券（每日自動抓取最新新聞，點擊標題可檢視原文）。",
+        "url": "https://news.google.com/rss/articles/CBMi5wJBVV95cUxPZWlpcE9FM2docmExSDVWeExGckFuS1I0SHIzZnJhT082RE11b2pMamRSMkZWUkc0clFwVzRsak0wQVVHc2JaNjZoUlNEeUtpdHJCUzJQVFpLcTdzZG00ZVNzMS1UVmtPc0VMemlaUmhTR1hPMDhuWWlSZDR6RlBYWGZfWUx4c1B0bmVRcUZCM2F4YmRobDFHS2RsdDBjUmFzWnJWc1VWa1c3QWNNMm1naklwNHdyOTA2X3JWVTJ3WWduUktPZXdNZlVYeU91UW9fZHU2NGFWLWgyRWo0eXNPaDZRMUVRUHFIX2R3YzJTV1JoR1ZyUnJVM3JzMXdfUDVXeHpCNVR1SnAzYmF4alhaN3JfMGowY251WDdZTXptOGpTTkE3ek1VN1kxQTZNUWRPWnY5blNSdzFDYU1RVC1CUEk0ajJreUxNZFd6VVZYb2dRbk5TRDlzNDRIQU9fSk4yd1BJVHNRdw?oc=5"
       }
     ],
     "next": [
@@ -1774,13 +1818,13 @@
   },
   "sentiment": {
     "vix": {
-      "latest": 22.02,
+      "latest": 21.57,
       "date": "2026-12-10",
       "prev_close": 20.73,
-      "chg_pts": 1.29,
-      "chg_pct": 6.22,
+      "chg_pts": 0.84,
+      "chg_pct": 4.05,
       "intraday_high": 22.16,
-      "intraday_low": 21.6,
+      "intraday_low": 21.51,
       "status_zh": "偏高警戒",
       "avg_2026": 18.64,
       "avg_2025": 18.93,
@@ -1901,7 +1945,7 @@
         },
         {
           "d": "2026-12-10",
-          "v": 22.02
+          "v": 21.57
         }
       ]
     },
