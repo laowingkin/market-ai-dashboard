@@ -170,13 +170,15 @@
 
       <div class="subcard p-3 text-xs space-y-1.5">
         <div class="font-bold flex items-center justify-between">
-          <span>🤖 每日 AI 全頁深度總結（內建 GitHub Models・免費 $0・香港直連）</span>
-          <span id="ai-status-modal-pill" class="text-[10.5px] px-2 py-0.5 rounded-full" style="background:color-mix(in srgb,var(--success) 18%,transparent);color:var(--success);">自動啟用</span>
+          <span>🤖 每日 AI 全頁深度總結（香港直連・免 VPN・可 $0 免費）</span>
+          <span id="ai-status-modal-pill" class="text-[10.5px] px-2 py-0.5 rounded-full" style="background:color-mix(in srgb,var(--warning) 18%,transparent);color:var(--warning);">檢查中</span>
         </div>
-        <div style="color:var(--muted-foreground);">已直接串接 GitHub Actions 內建 <strong>GitHub Models (GPT-4.1-mini)</strong>，無需 VPN、免申請 Google AI Studio，每日自動用 AI 重寫全頁大總結、新聞分析、FactSet 解讀及各 ETF 深度短評。亦支援可選 OpenRouter Key 切換其他模型：</div>
-        <div class="flex flex-wrap items-center gap-2 pt-1">
-          <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener noreferrer" class="pill-btn px-2.5 py-1 rounded text-xs no-underline">選配：OpenRouter Key（香港直連）↗</a>
-          <a href="https://github.com/laowingkin/market-ai-dashboard/settings/secrets/actions/new" target="_blank" rel="noopener noreferrer" class="pill-btn px-2.5 py-1 rounded text-xs no-underline">設定 OPENROUTER_API_KEY ↗</a>
+        <div style="color:var(--muted-foreground);">支援以下<strong>香港免 VPN 直連</strong>平台，任選其一申請 Key 並貼至 GitHub Secrets 即可每日自動用 AI 撰寫全頁繁中深度總結：</div>
+        <div class="flex flex-wrap items-center gap-1.5 pt-1">
+          <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener noreferrer" class="pill-btn px-2 py-1 rounded text-xs no-underline">1. OpenRouter (免費 :free) ↗</a>
+          <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer" class="pill-btn px-2 py-1 rounded text-xs no-underline">2. Groq (免費 1000次/日) ↗</a>
+          <a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener noreferrer" class="pill-btn px-2 py-1 rounded text-xs no-underline">3. DeepSeek (繁中極強) ↗</a>
+          <a href="https://github.com/laowingkin/market-ai-dashboard/settings/secrets/actions/new" target="_blank" rel="noopener noreferrer" class="pill-btn active px-2.5 py-1 rounded text-xs no-underline">貼到 GitHub Secrets ↗</a>
         </div>
       </div>
 

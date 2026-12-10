@@ -1211,11 +1211,12 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
     Generates full Traditional Chinese Executive Summary, Past & Upcoming News/Catalysts,
     FactSet weekly takeaways, <=100-char ETF commentary, and per-ETF deep insight cards for ALL active ETFs.
     """
-    gh_token = os.environ.get("GITHUB_TOKEN", "").strip()
     or_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+    groq_key = os.environ.get("GROQ_API_KEY", "").strip()
+    ds_key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
     gem_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if not (gh_token or or_key or gem_key):
-        return "disabled (no token in local run)"
+    if not (or_key or groq_key or ds_key or gem_key):
+        return "not-configured (需於 GitHub Secrets 加入 OPENROUTER_API_KEY / GROQ_API_KEY / DEEPSEEK_API_KEY)"
 
     # Gather compact English headlines for richer synthesis (especially newly added ETFs like SCHD)
     en_q = f"({' OR '.join(active_etfs[:5])} OR S&P 500 OR Federal Reserve OR AI chips) when:7d"
@@ -1339,9 +1340,28 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
         print(f"[WARN] {endpoint} ({model_id}) HTTP {r.status_code}: {r.text[:180]}")
         return None
 
-    # 1. Try OpenRouter if user explicitly configured OPENROUTER_API_KEY
+    # 1. OpenRouter (HK-direct, $0 on :free models! Auto-discovers live :free models so IDs never rot)
     if or_key and not raw_txt:
-        for m_id in ("deepseek/deepseek-chat-v3-0324:free", "google/gemini-2.0-flash-exp:free", "openai/gpt-4o-mini"):
+        or_candidates: list[str] = []
+        m_resp = safe_get("https://openrouter.ai/api/v1/models", timeout=15)
+        if m_resp:
+            try:
+                free_ids = [
+                    m["id"] for m in m_resp.json().get("data", [])
+                    if str(m.get("id", "")).endswith(":free")
+                ]
+                for pref in ("deepseek", "qwen", "llama-3.3-70b", "gemini", "gemma-3-27b", "mistral"):
+                    for fid in free_ids:
+                        if pref in fid.lower() and fid not in or_candidates:
+                            or_candidates.append(fid)
+                            if len(or_candidates) >= 5:
+                                break
+                    if len(or_candidates) >= 5:
+                        break
+            except Exception:
+                pass
+        or_candidates.extend(["openrouter/free", "deepseek/deepseek-chat", "openai/gpt-4o-mini"])
+        for m_id in list(dict.fromkeys(or_candidates))[:6]:
             try:
                 raw_txt = call_openai_compat(
                     "https://openrouter.ai/api/v1/chat/completions",
@@ -1350,25 +1370,38 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
                     {"HTTP-Referer": "https://laowingkin.github.io/market-ai-dashboard/"},
                 )
                 if raw_txt:
-                    used_provider = f"OpenRouter {m_id}"
+                    used_provider = f"OpenRouter ({m_id})"
                     break
             except Exception as exc:
                 print(f"[WARN] OpenRouter {m_id}: {exc}")
 
-    # 2. Try built-in ZERO-SETUP GitHub Models via GITHUB_TOKEN ($0, works in HK!)
-    if gh_token and not raw_txt:
-        for m_id in ("openai/gpt-4.1-mini", "openai/gpt-4o-mini"):
+    # 2. Groq (HK-direct, $0 free tier, 1,000 req/day)
+    if groq_key and not raw_txt:
+        for m_id in ("llama-3.3-70b-versatile", "qwen/qwen3-32b", "llama-3.1-8b-instant"):
             try:
                 raw_txt = call_openai_compat(
-                    "https://models.github.ai/inference/chat/completions",
-                    gh_token,
+                    "https://api.groq.com/openai/v1/chat/completions",
+                    groq_key,
                     m_id,
                 )
                 if raw_txt:
-                    used_provider = f"GitHub Models ({m_id})"
+                    used_provider = f"Groq ({m_id})"
                     break
             except Exception as exc:
-                print(f"[WARN] GitHub Models {m_id}: {exc}")
+                print(f"[WARN] Groq {m_id}: {exc}")
+
+    # 3. DeepSeek (HK-direct, best Chinese financial prose, ~$0.03/mo)
+    if ds_key and not raw_txt:
+        try:
+            raw_txt = call_openai_compat(
+                "https://api.deepseek.com/chat/completions",
+                ds_key,
+                "deepseek-chat",
+            )
+            if raw_txt:
+                used_provider = "DeepSeek (deepseek-chat)"
+        except Exception as exc:
+            print(f"[WARN] DeepSeek: {exc}")
 
     # 3. Optional Gemini API fallback
     if gem_key and not raw_txt:
