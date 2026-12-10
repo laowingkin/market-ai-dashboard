@@ -1,6 +1,6 @@
 {
   "meta": {
-    "last_updated_utc": "2026-12-10T08:25:29Z",
+    "last_updated_utc": "2026-12-10T08:27:46Z",
     "last_updated_date": "2026-12-10",
     "schedule_note": "每日美股盤後 22:30 UTC（香港時間翌晨 06:30）自動更新",
     "repo_url": "https://github.com/laowingkin/market-ai-dashboard",
@@ -31,7 +31,7 @@
         "section": "sec-etf",
         "label": "持倉 ETF 估值",
         "tone": "primary",
-        "text": "目前分析範圍：QQQ 18.1×（對均值 -25%）、SPMO 22.8×（對均值 +11%）、USD 12.9×（對均值 -26%）、VOO 17.1×（對均值 -10%）。組合最大板塊為資訊科技（均權約 67.2%），跨 ETF 重疊核心股為 MU、AMD、NVDA、AAPL。"
+        "text": "目前分析範圍：QQQ 18.1×（對均值 -25%）、SPMO 14.9×（對均值 -27%）、USD 12.9×（對均值 -26%）、VOO 17.1×（對均值 -10%）。組合最大板塊為資訊科技（均權約 67.2%），跨 ETF 重疊核心股為 MU、AMD、NVDA、AAPL。"
       },
       {
         "section": "sec-ai",
@@ -260,11 +260,6 @@
       "pe_source": "consensus_10y",
       "holdings": [
         {
-          "symbol": "IQMM",
-          "name": "ProShares GENIUS Money Market ET",
-          "weight_pct": 37.3
-        },
-        {
           "symbol": "NVDA",
           "name": "NVIDIA Corp",
           "weight_pct": 29.2
@@ -291,7 +286,7 @@
           "weight_pct": 100.0
         }
       ],
-      "top_holdings": "IQMM 37.3% · NVDA 29.2% · AVGO 12.2% · MU 6.2% · AMD 5.5%",
+      "top_holdings": "NVDA 29.2% · AVGO 12.2% · MU 6.2% · AMD 5.5%",
       "sector_focus": "資訊科技 100%"
     },
     "VOO": {
@@ -2259,10 +2254,10 @@
       },
       {
         "symbol": "SPMO",
-        "ntm_pe": 22.8,
+        "ntm_pe": 14.9,
         "mean_10y": 20.5,
-        "vs_mean_pct": 11.2,
-        "vs_benchmark_ratio": 1.33
+        "vs_mean_pct": -27.3,
+        "vs_benchmark_ratio": 0.87
       },
       {
         "symbol": "USD",
