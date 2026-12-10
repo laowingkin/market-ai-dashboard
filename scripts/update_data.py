@@ -164,6 +164,35 @@ CORE_DEFAULTS: dict[str, dict[str, Any]] = {
             {"sector": "資訊科技", "weight_pct": 100.0},
         ],
     },
+    "QLD": {
+        "name": "ProShares Ultra QQQ (2× Nasdaq-100)",
+        "zh_name": "2× 槓桿納斯達克 100",
+        "role": "持倉 2× 納指",
+        "color": "#a855f7",
+        "expense_ratio": "0.95%",
+        "leverage": "2× 每日槓桿",
+        "mean_10y": 24.0,
+        "pe_source": "nasdaq100_2x",
+        "holdings": [
+            {"symbol": "AAPL", "name": "Apple", "weight_pct": 8.9},
+            {"symbol": "NVDA", "name": "NVIDIA", "weight_pct": 8.6},
+            {"symbol": "MSFT", "name": "Microsoft", "weight_pct": 7.9},
+            {"symbol": "AVGO", "name": "Broadcom", "weight_pct": 5.2},
+            {"symbol": "AMZN", "name": "Amazon", "weight_pct": 5.1},
+            {"symbol": "META", "name": "Meta Platforms", "weight_pct": 4.5},
+            {"symbol": "TSLA", "name": "Tesla", "weight_pct": 3.4},
+            {"symbol": "GOOGL", "name": "Alphabet A", "weight_pct": 2.9},
+            {"symbol": "COST", "name": "Costco", "weight_pct": 2.7},
+            {"symbol": "MU", "name": "Micron Technology", "weight_pct": 2.4},
+        ],
+        "sectors": [
+            {"sector": "資訊科技", "weight_pct": 51.2},
+            {"sector": "通訊服務", "weight_pct": 16.0},
+            {"sector": "非必需消費", "weight_pct": 13.1},
+            {"sector": "醫療保健", "weight_pct": 6.1},
+            {"sector": "必需消費", "weight_pct": 5.8},
+        ],
+    },
     "VOO": {
         "name": "Vanguard S&P 500 ETF",
         "zh_name": "標普 500 市場基準",
@@ -517,6 +546,7 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
         "SPY": None,
         "USD": scrape_hom_html_pe("https://historyofmarket.com/semi/semi-fwdpe/"),
     }
+    hom_pe["QLD"] = hom_pe["QQQ"]
     hom_pe["SPY"] = hom_pe["VOO"]
     hom_pe["IVV"] = hom_pe["VOO"]
 
@@ -562,15 +592,25 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
             if hom_pe.get(sym) or sa_d.get("forward_pe") or yf_d.get("forwardPE"):
                 ok_pe.append(sym)
 
-        # Resolve holdings & sectors (prefer fresh live data; fallback to verified core)
-        holdings = yf_d.get("holdings") or sa_d.get("holdings") or prev_meta.get("holdings") or core.get("holdings") or []
-        sectors = yf_d.get("sectors") or prev_meta.get("sectors") or core.get("sectors") or []
+        # Resolve holdings & sectors (for leveraged swap ETF QLD, prefer QQQ's real Nasdaq-100 constituents!)
+        if sym == "QLD":
+            qqq_ref = new_catalog.get("QQQ") or existing_catalog.get("QQQ") or CORE_DEFAULTS["QQQ"]
+            holdings = qqq_ref.get("holdings") or core.get("holdings") or []
+            sectors = qqq_ref.get("sectors") or core.get("sectors") or []
+        else:
+            holdings = yf_d.get("holdings") or sa_d.get("holdings") or prev_meta.get("holdings") or core.get("holdings") or []
+            sectors = yf_d.get("sectors") or prev_meta.get("sectors") or core.get("sectors") or []
 
-        # Resolve 10Y mean & series injection for non-core newly added ETFs
+        # Resolve 10Y mean & series injection
         mean_10y = core.get("mean_10y") or prev_meta.get("mean_10y")
         pe_source = core.get("pe_source") or prev_meta.get("pe_source") or "live_pe_10y_detrended"
 
-        if sym not in CORE_DEFAULTS and yf_d.get("monthly_prices") and live_pe:
+        if sym == "QLD":
+            # QLD tracks 2x Nasdaq-100 -> mirror QQQ's 10Y Nasdaq-100 NTM P/E curve
+            for r in hist_rows:
+                if "qqq" in r and "qld" not in r:
+                    r["qld"] = r["qqq"]
+        elif sym not in CORE_DEFAULTS and yf_d.get("monthly_prices") and live_pe:
             series_map, calc_mean = build_detrended_pe_series(yf_d["monthly_prices"], float(live_pe), hist_dates)
             mean_10y = calc_mean
             pe_source = "live_pe_10y_detrended"
@@ -583,7 +623,7 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
         if mean_10y is not None:
             q["mean_10y"] = mean_10y
 
-        is_bench = (sym == benchmark) or (sym in BENCHMARK_SET)
+        is_bench = (sym == benchmark) and (sym in BENCHMARK_SET)
         color = core.get("color") or prev_meta.get("color") or PALETTE[idx % len(PALETTE)]
         name = yf_d.get("name") or core.get("name") or prev_meta.get("name") or sym
         zh_name = core.get("zh_name") or yf_d.get("category") or prev_meta.get("zh_name") or name
@@ -597,7 +637,7 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
             "symbol": sym,
             "name": name,
             "zh_name": zh_name,
-            "role": "市場基準" if is_bench else (core.get("role") or "自選持倉"),
+            "role": "市場基準" if is_bench else (core.get("role") or "實盤持倉"),
             "is_benchmark": is_bench,
             "color": color,
             "series_key": sk,
@@ -623,8 +663,7 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
         pe_val = data["market_quotes"].get(sym, {}).get("ntm_pe")
         if pe_val is not None:
             today_row[sk] = pe_val
-    # Keep core keys populated so switching back never drops history
-    for core_sym in ("QQQ", "SPMO", "USD", "VOO"):
+    for core_sym in ("QQQ", "SPMO", "USD", "QLD", "VOO"):
         sk = core_sym.lower()
         if sk not in today_row and hist_rows and sk in hist_rows[-1]:
             today_row[sk] = hist_rows[-1][sk]
@@ -634,6 +673,9 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
     else:
         hist_rows.append(today_row)
 
+    # Enrich portfolio_sheet with live yfinance prices before recomputing portfolio-weighted analytics
+    enrich_portfolio_sheet_live(data)
+
     # Recompute dynamic portfolio overlap, aggregate sectors, and executive summary
     recompute_portfolio_analysis(data, active_etfs, benchmark, today_str)
 
@@ -642,42 +684,84 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
     return q_st, pe_st
 
 
+def _leverage_multiplier(sym: str, catalog_entry: dict[str, Any]) -> float:
+    lev_s = str(catalog_entry.get("leverage", "1")).lower()
+    if "3×" in lev_s or "3x" in lev_s:
+        return 3.0
+    if "2×" in lev_s or "2x" in lev_s or sym in ("QLD", "USD", "SSO", "TQQQ"):
+        return 3.0 if sym == "TQQQ" else 2.0
+    return 1.0
+
+
 def recompute_portfolio_analysis(
     data: dict[str, Any], active_etfs: list[str], benchmark: str, today_str: str
 ) -> None:
     catalog = data["etf_catalog"]
     quotes = data["market_quotes"]
 
-    # 1. Constituent overlap across active ETFs (excluding benchmark in held count, but showing benchmark presence too)
+    # Check if we have real portfolio weights from the user's "Beta" Google Sheet
+    ps = data.get("portfolio_sheet") or {}
+    real_weights: dict[str, float] = {}
+    for h in ps.get("holdings") or []:
+        tk = str(h.get("ticker", "")).upper()
+        w = h.get("live_weight_pct")
+        if w is None:
+            w = h.get("weight_pct")
+        if tk in active_etfs and isinstance(w, (int, float)) and w > 0:
+            real_weights[tk] = float(w) / 100.0
+    use_real_weights = len(real_weights) > 0
+
+    # 1. Constituent overlap across active ETFs (weighted by real portfolio mix + effective leverage!)
     stock_map: dict[str, dict[str, Any]] = {}
     for sym in active_etfs:
+        etf_w = real_weights.get(sym, 1.0 / max(1, len(active_etfs))) if use_real_weights else (1.0 / max(1, len(active_etfs)))
+        lev_m = _leverage_multiplier(sym, catalog[sym])
         for h in catalog[sym].get("holdings", []):
             tk = h["symbol"]
             if not tk or tk in ("CASH", "USD"):
                 continue
-            entry = stock_map.setdefault(tk, {"ticker": tk, "name": h["name"], "etfs": [], "sum_weight": 0.0, "held_count": 0})
+            entry = stock_map.setdefault(
+                tk,
+                {
+                    "ticker": tk,
+                    "name": h["name"],
+                    "etfs": [],
+                    "sum_weight": 0.0,
+                    "effective_weight": 0.0,
+                    "held_count": 0,
+                },
+            )
             entry["etfs"].append({"etf": sym, "weight_pct": h["weight_pct"]})
-            if sym != benchmark:
+            if use_real_weights:
+                entry["sum_weight"] += etf_w * float(h["weight_pct"])
+                entry["effective_weight"] += etf_w * lev_m * float(h["weight_pct"])
+                entry["held_count"] += 1
+            elif sym != benchmark:
                 entry["sum_weight"] += float(h["weight_pct"])
+                entry["effective_weight"] += float(h["weight_pct"])
                 entry["held_count"] += 1
 
     overlaps = [v for v in stock_map.values() if len(v["etfs"]) >= 2]
-    overlaps.sort(key=lambda x: (x["held_count"], len(x["etfs"]), x["sum_weight"]), reverse=True)
+    overlaps.sort(key=lambda x: (x["effective_weight"] if use_real_weights else x["held_count"], x["sum_weight"]), reverse=True)
     for ov in overlaps:
-        ov["sum_weight"] = round(ov["sum_weight"], 1)
+        ov["sum_weight"] = round(ov["sum_weight"], 2 if use_real_weights else 1)
+        ov["effective_weight"] = round(ov["effective_weight"], 2)
 
-    # 2. Aggregate sector exposure (equal-weighted average across non-benchmark held ETFs)
-    held_etfs = [s for s in active_etfs if s != benchmark] or active_etfs
+    # 2. Aggregate sector exposure (real market-value weighted when Beta sheet is connected!)
+    held_etfs = active_etfs if use_real_weights else ([s for s in active_etfs if s != benchmark] or active_etfs)
     sec_acc: dict[str, float] = {}
-    sec_count = 0
+    sec_weight_sum = 0.0
     for sym in held_etfs:
         secs = catalog[sym].get("sectors", [])
         if secs:
-            sec_count += 1
+            w = real_weights.get(sym, 0.0) if use_real_weights else 1.0
+            if w <= 0:
+                continue
+            sec_weight_sum += w
             for s in secs:
-                sec_acc[s["sector"]] = sec_acc.get(s["sector"], 0.0) + float(s["weight_pct"])
+                sec_acc[s["sector"]] = sec_acc.get(s["sector"], 0.0) + w * float(s["weight_pct"])
     agg_sectors = [
-        {"sector": k, "avg_weight_pct": round(v / max(1, sec_count), 1)}
+        {"sector": k, "avg_weight_pct": round(v / max(1e-9, sec_weight_sum), 1)}
         for k, v in sec_acc.items()
     ]
     agg_sectors.sort(key=lambda x: x["avg_weight_pct"], reverse=True)
@@ -696,11 +780,13 @@ def recompute_portfolio_analysis(
             "mean_10y": mean,
             "vs_mean_pct": vs_mean,
             "vs_benchmark_ratio": vs_bench,
+            "portfolio_weight_pct": round(real_weights.get(sym, 0.0) * 100, 1) if use_real_weights else None,
         })
 
     data["portfolio_analysis"] = {
         "active_etfs": active_etfs,
         "benchmark": benchmark,
+        "is_real_weighted": use_real_weights,
         "overlap_stocks": overlaps[:12],
         "aggregate_sectors": agg_sectors[:6],
         "relative_valuations": rel_vals,
@@ -712,26 +798,26 @@ def recompute_portfolio_analysis(
             quotes["QQQ"]["ntm_pe"] / quotes["VOO"]["ntm_pe"], 2
         )
 
-    # Dynamically refresh Executive Summary ETF bullet to reflect exact active_etfs
+    # Dynamically refresh Executive Summary ETF bullet to reflect exact active_etfs + Beta status
     ex = data.get("executive_summary")
     if ex and ex.get("bullets"):
         etf_parts = []
         for sym in active_etfs:
             pe = quotes.get(sym, {}).get("ntm_pe")
-            mean = catalog[sym].get("mean_10y")
-            if pe and mean:
-                disc = round(((pe - mean) / mean) * 100)
-                tag = f"{disc:+}%"
-                etf_parts.append(f"{sym} {pe:.1f}×（對均值 {tag}）")
-            elif pe:
-                etf_parts.append(f"{sym} {pe:.1f}×")
+            w_tag = f"（{real_weights[sym]*100:.1f}%）" if (use_real_weights and sym in real_weights) else ""
+            if pe:
+                etf_parts.append(f"{sym}{w_tag} {pe:.1f}×")
             else:
-                etf_parts.append(sym)
+                etf_parts.append(f"{sym}{w_tag}")
         top_ov = "、".join(o["ticker"] for o in overlaps[:4]) if overlaps else "低重疊"
-        top_sec = f"{agg_sectors[0]['sector']}（均權約 {agg_sectors[0]['avg_weight_pct']}%）" if agg_sectors else "多元配置"
-        ex["as_of"] = f"{today_str}（追蹤 {len(active_etfs)} 檔：{' / '.join(active_etfs)}）"
+        w_label = "實盤加權" if use_real_weights else "均權"
+        top_sec = f"{agg_sectors[0]['sector']}（{w_label} {agg_sectors[0]['avg_weight_pct']}%）" if agg_sectors else "多元配置"
+        beta_note = ""
+        if ps.get("current_beta_p3y") and ps.get("target_beta"):
+            beta_note = f"目前組合 Beta {ps['current_beta_p3y']:.2f} vs 目標 {ps['target_beta']:.2f}（達成率 {ps.get('beta_ratio_pct', 100):.0f}%）。"
+        ex["as_of"] = f"{today_str}（Beta 試算表同步 {len(active_etfs)} 檔：{' / '.join(active_etfs)}）" if use_real_weights else f"{today_str}（追蹤 {len(active_etfs)} 檔：{' / '.join(active_etfs)}）"
         ex["bullets"][0]["text"] = (
-            f"目前分析範圍：{'、'.join(etf_parts)}。組合最大板塊為{top_sec}，跨 ETF 重疊核心股為 {top_ov}。"
+            f"{beta_note}實盤持倉：{'、'.join(etf_parts)}。最大板塊為{top_sec}，核心重疊股為 {top_ov}。"
         )
 
 
@@ -1287,12 +1373,20 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
             except Exception:
                 continue
 
+    ps = data.get("portfolio_sheet") or {}
+    ps_map = {str(h.get("ticker", "")).upper(): h for h in (ps.get("holdings") or [])}
+
     etf_briefs = {}
     for sym in active_etfs:
         m = data.get("etf_catalog", {}).get(sym, {})
         q = data.get("market_quotes", {}).get(sym, {})
+        ph = ps_map.get(sym, {})
         etf_briefs[sym] = {
             "name": m.get("name"),
+            "weight_pct": ph.get("live_weight_pct") or ph.get("weight_pct"),
+            "p3y_beta": ph.get("p3y_beta"),
+            "pct_vs_ath": ph.get("pct_vs_ath"),
+            "beta_action": ph.get("beta_action"),
             "price": q.get("price"),
             "chg_pct": q.get("chg_pct"),
             "ntm_pe": q.get("ntm_pe"),
@@ -1307,9 +1401,18 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
     prompt_ctx = {
         "date": today_str,
         "active_etfs": active_etfs,
+        "portfolio_beta": {
+            "current_p3y": ps.get("current_beta_p3y"),
+            "current_p5y": ps.get("current_beta_p5y"),
+            "target_beta": ps.get("target_beta"),
+            "beta_ratio_pct": ps.get("beta_ratio_pct"),
+            "pct_vs_ath": ps.get("pct_vs_ath"),
+            "win_rate_pct": ps.get("win_rate_pct"),
+            "effective_leverage": ps.get("effective_leverage"),
+        } if ps.get("holdings") else None,
         "etfs": etf_briefs,
         "overlaps": [
-            {"ticker": o["ticker"], "sum_w": o["sum_weight"], "etfs": [e["etf"] for e in o["etfs"]]}
+            {"ticker": o["ticker"], "sum_w": o["sum_weight"], "eff_w": o.get("effective_weight"), "etfs": [e["etf"] for e in o["etfs"]]}
             for o in data.get("portfolio_analysis", {}).get("overlap_stocks", [])[:6]
         ],
         "vix": {
@@ -1705,6 +1808,276 @@ def load_existing_dashboard_data(dash_pwd: str) -> dict[str, Any]:
     return json.loads(DATA_PATH.read_text(encoding="utf-8"))
 
 
+def _parse_num(val: Any) -> float | None:
+    if val is None:
+        return None
+    s = str(val).strip()
+    if not s or s in ("-", "—", "N/A", "#N/A", "#DIV/0!"):
+        return None
+    cleaned = re.sub(r"[^0-9.\-]", "", s)
+    if not cleaned or cleaned in ("-", "."):
+        return None
+    try:
+        return float(cleaned)
+    except ValueError:
+        return None
+
+
+def parse_beta_sheet_rows(rows: list[list[Any]], today_str: str) -> dict[str, Any]:
+    """
+    Dynamically parse the user's Google Sheet 'Beta' tab:
+    - Extracts all NON-ZERO holdings (<= Existing > 0), excluding 0-share rows automatically.
+    - Extracts portfolio totals, Current Beta (P3Y/P5Y/P10Y), Target Beta, Beta Ratio, % vs ATH, Win Rate, CAGR.
+    - Extracts the dynamic Distribution (P) Beta Curve with +/-5% tolerance range and current marker.
+    """
+    header_idx = -1
+    col_map: dict[str, int] = {}
+    for idx, row in enumerate(rows):
+        if row and str(row[0]).strip().lower() == "ticker":
+            header_idx = idx
+            for j, cell in enumerate(row):
+                col_map[str(cell).strip().lower()] = j
+            break
+
+    if header_idx == -1:
+        raise ValueError("Could not locate 'Ticker' header row in Beta sheet")
+
+    def col_val(row: list[Any], *names: str) -> Any:
+        for nm in names:
+            j = col_map.get(nm.lower())
+            if j is not None and j < len(row):
+                return row[j]
+        return None
+
+    holdings: list[dict[str, Any]] = []
+    zero_excluded: list[str] = []
+    total_row: list[Any] | None = None
+
+    for row in rows[header_idx + 1:]:
+        if not row or not str(row[0]).strip():
+            continue
+        first = str(row[0]).strip()
+        if first.lower() == "total":
+            total_row = row
+            break
+        ticker = re.sub(r"[^A-Z0-9.\-]", "", first.upper())
+        if not ticker:
+            continue
+        existing_sh = _parse_num(col_val(row, "<= existing", "existing", "shares"))
+        proposed_sh = _parse_num(col_val(row, "proposed"))
+        shares = existing_sh if existing_sh is not None else (proposed_sh or 0.0)
+        if shares <= 0:
+            zero_excluded.append(ticker)
+            continue
+
+        holdings.append({
+            "ticker": ticker,
+            "sheet_price": _parse_num(col_val(row, "price")),
+            "existing_shares": round(shares, 4),
+            "proposed_shares": round(proposed_sh, 4) if proposed_sh is not None else round(shares, 4),
+            "beta_action": str(col_val(row, "beta action") or "Hold").strip(),
+            "beta_adjusted_shares": _parse_num(col_val(row, "beta adjusted")),
+            "sheet_value": _parse_num(col_val(row, "proposed value", "value")),
+            "weight_pct": _parse_num(col_val(row, "%", "weight")),
+            "p3y_beta": _parse_num(col_val(row, "p3y beta")),
+            "p5y_beta": _parse_num(col_val(row, "p5y beta")),
+            "p10y_beta": _parse_num(col_val(row, "p10y beta")),
+            "p3y_sharpe": _parse_num(col_val(row, "p3y sharpe")),
+            "p5y_sharpe": _parse_num(col_val(row, "p5y sharpe")),
+            "p10y_sharpe": _parse_num(col_val(row, "p10y sharpe")),
+            "ath": _parse_num(col_val(row, "all time high", "ath")),
+            "pct_vs_ath": _parse_num(col_val(row, "% vs ath")),
+            "win_rate_pct": _parse_num(col_val(row, "win rate")),
+            "cagr_pct": _parse_num(col_val(row, "cagr")),
+        })
+
+    # Sort non-zero holdings by largest weight first for clean presentation
+    holdings.sort(key=lambda x: x.get("weight_pct") or 0.0, reverse=True)
+
+    summary: dict[str, Any] = {
+        "source": "Google Sheet「Beta」",
+        "synced_date": today_str,
+        "holdings": holdings,
+        "zero_excluded_count": len(zero_excluded),
+        "sheet_total_value": _parse_num(col_val(total_row, "proposed value", "value")) if total_row else None,
+        "current_beta_p3y": _parse_num(col_val(total_row, "p3y beta")) if total_row else None,
+        "current_beta_p5y": _parse_num(col_val(total_row, "p5y beta")) if total_row else None,
+        "current_beta_p10y": _parse_num(col_val(total_row, "p10y beta")) if total_row else None,
+        "pct_vs_ath": _parse_num(col_val(total_row, "% vs ath")) if total_row else None,
+        "win_rate_pct": _parse_num(col_val(total_row, "win rate")) if total_row else None,
+        "cagr_pct": _parse_num(col_val(total_row, "cagr")) if total_row else None,
+        "target_beta": None,
+        "beta_ratio_pct": None,
+        "earliest_date": None,
+        "years_data": None,
+        "beta_range_pct": 5.0,
+        "beta_formula": "Beta = 1.3 + 0.2W + 0.5(1-P)^1.5",
+        "beta_curve": [],
+    }
+
+    # Parse key-value metadata rows & Distribution (P) curve table below Total
+    dist_idx = -1
+    for idx, row in enumerate(rows):
+        if not row:
+            continue
+        k0 = str(row[0]).strip()
+        kl = k0.lower()
+        v1 = row[1] if len(row) > 1 else None
+        if kl == "% vs ath" and _parse_num(v1) is not None:
+            summary["pct_vs_ath"] = _parse_num(v1)
+        elif kl == "p3y beta" and _parse_num(v1) is not None:
+            summary["current_beta_p3y"] = _parse_num(v1)
+        elif kl == "target beta":
+            summary["target_beta"] = _parse_num(v1)
+        elif kl.startswith("beta ratio"):
+            summary["beta_ratio_pct"] = _parse_num(v1)
+        elif kl == "win rate" and _parse_num(v1) is not None:
+            summary["win_rate_pct"] = _parse_num(v1)
+        elif kl == "earliest date" and v1:
+            summary["earliest_date"] = str(v1).strip()
+        elif "years w/ data" in kl:
+            summary["years_data"] = _parse_num(v1)
+        elif kl == "beta range %":
+            summary["beta_range_pct"] = _parse_num(v1) or 5.0
+        elif kl.startswith("beta ="):
+            summary["beta_formula"] = k0
+        elif kl.startswith("distribution (p)"):
+            dist_idx = idx
+
+    if dist_idx != -1:
+        curve = []
+        for row in rows[dist_idx + 1:]:
+            if not row or not str(row[0]).strip():
+                continue
+            p_val = _parse_num(row[0])
+            b_val = _parse_num(row[3]) if len(row) > 3 else None
+            if p_val is None or b_val is None:
+                continue
+            is_curr = len(row) > 4 and "<==" in str(row[4])
+            rng_str = str(row[7]).strip() if len(row) > 7 else ""
+            rng_nums = re.findall(r"\d+\.\d+", rng_str)
+            r_low = float(rng_nums[0]) if len(rng_nums) >= 1 else round(b_val * 0.95, 2)
+            r_high = float(rng_nums[1]) if len(rng_nums) >= 2 else round(b_val * 1.05, 2)
+            curve.append({
+                "p_pct": round(p_val, 1),
+                "freq_pct": _parse_num(row[1]) if len(row) > 1 else 0.0,
+                "above_w_pct": _parse_num(row[2]) if len(row) > 2 else 0.0,
+                "target_beta": round(b_val, 2),
+                "is_current": is_curr,
+                "range_low": r_low,
+                "range_high": r_high,
+            })
+        summary["beta_curve"] = curve
+
+    return summary
+
+
+def fetch_beta_google_sheet(data: dict[str, Any], today_str: str) -> tuple[list[str] | None, str]:
+    """Fetch live portfolio holdings & Beta control data from the user's private Google Sheet via GSHEET_SYNC_URL."""
+    sync_url = os.environ.get("GSHEET_SYNC_URL", "").strip()
+    if not sync_url:
+        # Preserve previously encrypted portfolio_sheet if present
+        prev = data.get("portfolio_sheet")
+        if isinstance(prev, dict) and prev.get("holdings"):
+            tickers = [h["ticker"] for h in prev["holdings"] if h.get("existing_shares", 0) > 0]
+            return tickers or None, f"carried ({len(tickers)} holdings)"
+        return None, "not-configured (需於 GitHub Secrets 加入 GSHEET_SYNC_URL)"
+
+    try:
+        r = requests.get(sync_url, headers=HEADERS, timeout=18, allow_redirects=True)
+        if r.status_code != 200:
+            print(f"[WARN] Google Sheet sync HTTP {r.status_code}", flush=True)
+            return None, f"http-{r.status_code}"
+        payload = r.json()
+        if isinstance(payload, dict) and payload.get("error"):
+            print(f"[WARN] Google Sheet sync error: {payload.get('error')}", flush=True)
+            return None, f"error ({payload.get('error')})"
+        rows = payload.get("rows") if isinstance(payload, dict) else payload
+        if not isinstance(rows, list) or len(rows) < 2:
+            return None, "invalid-rows"
+
+        parsed = parse_beta_sheet_rows(rows, today_str)
+        if not parsed["holdings"]:
+            return None, "no-nonzero-holdings"
+
+        data["portfolio_sheet"] = parsed
+        tickers = [h["ticker"] for h in parsed["holdings"]]
+        cur_b = parsed.get("current_beta_p3y")
+        tgt_b = parsed.get("target_beta")
+        b_info = f"Beta {cur_b:.2f}/{tgt_b:.2f}" if (cur_b and tgt_b) else "Beta synced"
+        # Privacy: NEVER log dollar amounts or share counts!
+        print(f"[INFO] Google Sheet 'Beta' synced: {len(tickers)} non-zero holdings ({b_info})", flush=True)
+        return tickers, f"ok ({len(tickers)} holdings, {b_info}, {today_str})"
+    except Exception as exc:
+        print(f"[WARN] Google Sheet sync failed: {exc}", flush=True)
+        prev = data.get("portfolio_sheet")
+        if isinstance(prev, dict) and prev.get("holdings"):
+            tickers = [h["ticker"] for h in prev["holdings"] if h.get("existing_shares", 0) > 0]
+            return tickers or None, f"carried ({len(tickers)} holdings)"
+        return None, "error"
+
+
+def enrich_portfolio_sheet_live(data: dict[str, Any]) -> None:
+    """Recalculate live market values, actual weights, daily P&L, and effective leverage using fresh yfinance quotes."""
+    ps = data.get("portfolio_sheet")
+    if not isinstance(ps, dict) or not ps.get("holdings"):
+        return
+    quotes = data.get("market_quotes", {})
+    catalog = data.get("etf_catalog", {})
+
+    live_total = 0.0
+    day_pnl_usd = 0.0
+    for h in ps["holdings"]:
+        tk = h["ticker"]
+        sh = float(h.get("existing_shares") or 0.0)
+        q = quotes.get(tk, {})
+        px = q.get("price") or h.get("sheet_price")
+        chg_pct = q.get("chg_pct")
+        if px and sh > 0:
+            val = sh * float(px)
+            h["live_price"] = round(float(px), 2)
+            h["live_value"] = round(val, 2)
+            live_total += val
+            if isinstance(chg_pct, (int, float)):
+                h["chg_pct"] = round(float(chg_pct), 2)
+                prev_val = val / (1.0 + float(chg_pct) / 100.0) if (1.0 + float(chg_pct) / 100.0) > 0 else val
+                day_pnl_usd += (val - prev_val)
+        elif h.get("sheet_value"):
+            h["live_value"] = round(float(h["sheet_value"]), 2)
+            live_total += h["live_value"]
+
+    if live_total > 0:
+        eff_lev = 0.0
+        weighted_p3y = 0.0
+        weighted_p5y = 0.0
+        weighted_p10y = 0.0
+        for h in ps["holdings"]:
+            w_frac = (h.get("live_value") or 0.0) / live_total
+            h["live_weight_pct"] = round(w_frac * 100.0, 1)
+            lev_m = _leverage_multiplier(h["ticker"], catalog.get(h["ticker"], {}))
+            h["leverage_mult"] = lev_m
+            eff_lev += w_frac * lev_m
+            if h.get("p3y_beta") is not None:
+                weighted_p3y += w_frac * float(h["p3y_beta"])
+            if h.get("p5y_beta") is not None:
+                weighted_p5y += w_frac * float(h["p5y_beta"])
+            if h.get("p10y_beta") is not None:
+                weighted_p10y += w_frac * float(h["p10y_beta"])
+
+        ps["live_total_value"] = round(live_total, 2)
+        ps["day_pnl_usd"] = round(day_pnl_usd, 2)
+        prev_tot = live_total - day_pnl_usd
+        ps["day_pnl_pct"] = round((day_pnl_usd / prev_tot) * 100.0, 2) if prev_tot > 0 else 0.0
+        ps["effective_leverage"] = round(eff_lev, 2)
+        # Keep live-weighted betas updated alongside sheet betas
+        if weighted_p3y > 0:
+            ps["live_beta_p3y"] = round(weighted_p3y, 2)
+        if weighted_p5y > 0:
+            ps["live_beta_p5y"] = round(weighted_p5y, 2)
+        if weighted_p10y > 0:
+            ps["live_beta_p10y"] = round(weighted_p10y, 2)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--tickers", type=str, default=None, help="Comma-separated ETF tickers")
@@ -1714,10 +2087,18 @@ def main() -> None:
     today_str = now_utc.strftime("%Y-%m-%d")
     dash_pwd = os.environ.get("DASHBOARD_PASSWORD", "").strip()
 
-    active_etfs, benchmark = load_active_etfs(args.tickers)
     data = load_existing_dashboard_data(dash_pwd)
-
     status = data["meta"].setdefault("feed_status", {})
+
+    # 1. Sync user's private Google Sheet "Beta" first — non-zero holdings become the authoritative ETF list!
+    sheet_tickers, gsheet_st = fetch_beta_google_sheet(data, today_str)
+    status["google_sheet_beta"] = gsheet_st
+    if sheet_tickers:
+        active_etfs = sheet_tickers
+        benchmark = next((t for t in active_etfs if t in BENCHMARK_SET), "VOO")
+    else:
+        active_etfs, benchmark = load_active_etfs(args.tickers)
+
     idx_st, vix_st = update_indices_and_vix(data, today_str)
     q_st, pe_st = update_portfolio(data, active_etfs, benchmark, today_str)
     status["yfinance_prices"] = f"{q_st} | {idx_st}"
@@ -1750,7 +2131,7 @@ def main() -> None:
         DATA_PATH.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         print("[WARN] DASHBOARD_PASSWORD not set; wrote plaintext data/dashboard_data.json", flush=True)
 
-    print("Dashboard v3.2 full-section update complete:", json.dumps(status, ensure_ascii=False))
+    print("Dashboard v3.3 Beta-Sheet update complete:", json.dumps(status, ensure_ascii=False))
 
 
 if __name__ == "__main__":

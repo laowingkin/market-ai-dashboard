@@ -265,15 +265,15 @@
 
   <main class="max-w-7xl mx-auto px-4 sm:px-6 py-4 space-y-5">
 
-    <!-- TOP GLOBAL PORTFOLIO SCOPE SELECTOR & WHOLE-DASHBOARD REFRESH -->
-    <section id="sec-portfolio-bar" class="card p-3.5 sm:p-4 space-y-3">
+    <!-- TOP BETA GOOGLE SHEET PORTFOLIO MIX & BETA CONTROL PANEL -->
+    <section id="sec-portfolio-bar" class="card p-4 sm:p-5 space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2 flex-wrap">
-          <span class="text-xs sm:text-sm font-bold">🎛️ 持倉 ETF 選擇（控制全儀表板分析範圍）</span>
-          <span id="scope-sync-pill" class="text-[11px] px-2 py-0.5 rounded-full tabular-nums" style="background:color-mix(in srgb,var(--success) 16%,transparent);color:var(--success);">已同步</span>
+          <span class="text-sm sm:text-base font-bold">📊 我的「Beta」實盤持倉組合與 Beta 控管</span>
+          <span id="scope-sync-pill" class="text-[11px] px-2 py-0.5 rounded-full tabular-nums" style="background:color-mix(in srgb,var(--success) 16%,transparent);color:var(--success);">自動同步中</span>
         </div>
         <div class="flex items-center gap-1.5 flex-wrap">
-          <button id="reset-etf-btn" class="pill-btn px-2.5 py-1 rounded-lg text-xs cursor-pointer">↺ 預設 (QQQ/SPMO/USD/VOO)</button>
+          <a href="https://docs.google.com/spreadsheets/d/1_b0ZvlANuwgXjpwy4Nu5Gm_TVPl6VaLQl9KCJzihWZ4/edit?gid=678015991#gid=678015991" target="_blank" rel="noopener noreferrer" class="pill-btn px-2.5 py-1.5 rounded-lg text-xs no-underline">📄 開啟 Beta 試算表 ↗</a>
           <button id="refresh-whole-btn" class="pill-btn active px-3.5 py-1.5 rounded-lg text-xs cursor-pointer flex items-center gap-1.5 shadow-sm">
             <span id="refresh-icon">🔄</span>
             <span id="refresh-btn-label">刷新整個儀表板</span>
@@ -281,16 +281,14 @@
         </div>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2">
-        <div id="active-etf-chips" class="flex flex-wrap items-center gap-1.5"></div>
-        <div class="flex items-center gap-1.5 ml-auto flex-wrap">
-          <input id="add-etf-input" type="text" maxlength="10" placeholder="輸入任何 ETF 代號 (如 VGT / SCHD)" class="px-2.5 py-1.5 rounded-lg text-xs border outline-none w-52 uppercase" style="background:var(--content);color:var(--foreground);border-color:var(--border);" />
-          <button id="add-etf-btn" class="pill-btn px-3 py-1.5 rounded-lg text-xs cursor-pointer font-semibold">＋ 加入</button>
-        </div>
-      </div>
+      <!-- Synced Non-Zero Active ETF Chips (Read-Only, Driven by Beta Sheet) -->
+      <div id="active-etf-chips" class="flex flex-wrap items-center gap-1.5"></div>
 
       <!-- Pending / Live Cloud Refresh Progress Banner -->
       <div id="cloud-progress-box" class="hidden p-3 rounded-lg border text-xs space-y-1.5" style="border-color:var(--primary);background:color-mix(in srgb,var(--primary) 10%,var(--content));"></div>
+
+      <!-- Beta Sheet Portfolio KPIs + Target vs Current Beta Control + Holdings Table + Beta Curve -->
+      <div id="beta-portfolio-body" class="space-y-4"></div>
     </section>
 
     <!-- TOP EXECUTIVE SUMMARY -->
@@ -717,45 +715,59 @@ function listDiffersFromBackend() {
 }
 
 function loadActiveEtfs() {
+  // Always follow the authoritative non-zero holdings synced from Google Sheet "Beta" (stored in DATA.default_etfs)
   const serverList = (DATA && DATA.default_etfs && DATA.default_etfs.length)
     ? [...DATA.default_etfs]
-    : ["QQQ", "SPMO", "USD", "VOO"];
-  try {
-    const raw = localStorage.getItem(LS_ETFS_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        ACTIVE_ETFS = parsed.map(s => String(s).toUpperCase());
-        return;
-      }
-    }
-  } catch (_) {}
-  ACTIVE_ETFS = serverList;
+    : ["QQQ", "SPMO", "QLD", "USD"];
+  ACTIVE_ETFS = serverList.map(s => String(s).toUpperCase());
 }
 
 function saveActiveEtfs() {
-  try { localStorage.setItem(LS_ETFS_KEY, JSON.stringify(ACTIVE_ETFS)); } catch (_) {}
+  // No-op: ETF scope is driven automatically by non-zero holdings in Google Sheet "Beta"
 }
 
 /**
- * Dynamically recomputes overlap stocks & aggregate sector weights for the EXACT active ETFs
+ * Dynamically recomputes overlap stocks & aggregate sector weights using REAL portfolio weights from Beta sheet
  */
 function computeDynamicPortfolioScope() {
   const bench = getBenchmarkSymbol();
   const fetched = ACTIVE_ETFS.filter(s => DATA.etf_catalog && DATA.etf_catalog[s]);
-  const stockMap = {};
+  const ps = DATA.portfolio_sheet || {};
+  const realWeights = {};
+  (ps.holdings || []).forEach(h => {
+    const tk = String(h.ticker || "").toUpperCase();
+    const w = (h.live_weight_pct !== undefined && h.live_weight_pct !== null) ? Number(h.live_weight_pct) : Number(h.weight_pct);
+    if (fetched.includes(tk) && w > 0) realWeights[tk] = w / 100;
+  });
+  const useRealWeights = Object.keys(realWeights).length > 0;
 
+  const levMult = (sym, m) => {
+    const ls = String((m && m.leverage) || "").toLowerCase();
+    if (ls.includes("3×") || ls.includes("3x") || sym === "TQQQ") return 3;
+    if (ls.includes("2×") || ls.includes("2x") || ["QLD", "USD", "SSO"].includes(sym)) return 2;
+    return 1;
+  };
+
+  const stockMap = {};
   fetched.forEach(sym => {
     const m = DATA.etf_catalog[sym];
+    const etfW = useRealWeights ? (realWeights[sym] || 0) : (1 / Math.max(1, fetched.length));
+    const lm = levMult(sym, m);
     (m.holdings || []).forEach(h => {
       const tk = h.symbol;
       if (!tk || tk === "CASH") return;
       if (!stockMap[tk]) {
-        stockMap[tk] = { ticker: tk, name: h.name, etfs: [], sum_weight: 0, held_count: 0 };
+        stockMap[tk] = { ticker: tk, name: h.name, etfs: [], sum_weight: 0, effective_weight: 0, held_count: 0 };
       }
-      stockMap[tk].etfs.push({ etf: sym, weight_pct: Number(h.weight_pct) || 0 });
-      if (sym !== bench || fetched.length === 1) {
-        stockMap[tk].sum_weight += Number(h.weight_pct) || 0;
+      const wPct = Number(h.weight_pct) || 0;
+      stockMap[tk].etfs.push({ etf: sym, weight_pct: wPct });
+      if (useRealWeights) {
+        stockMap[tk].sum_weight += etfW * wPct;
+        stockMap[tk].effective_weight += etfW * lm * wPct;
+        stockMap[tk].held_count += 1;
+      } else if (sym !== bench || fetched.length === 1) {
+        stockMap[tk].sum_weight += wPct;
+        stockMap[tk].effective_weight += wPct;
         stockMap[tk].held_count += 1;
       }
     });
@@ -763,24 +775,27 @@ function computeDynamicPortfolioScope() {
 
   const overlaps = Object.values(stockMap)
     .filter(x => x.etfs.length >= 2)
-    .sort((a, b) => (b.held_count - a.held_count) || (b.etfs.length - a.etfs.length) || (b.sum_weight - a.sum_weight));
+    .sort((a, b) => useRealWeights
+      ? (b.effective_weight - a.effective_weight) || (b.sum_weight - a.sum_weight)
+      : (b.held_count - a.held_count) || (b.etfs.length - a.etfs.length) || (b.sum_weight - a.sum_weight));
 
-  const held = fetched.filter(s => s !== bench);
-  const secTarget = held.length ? held : fetched;
+  const secTarget = useRealWeights ? fetched : (fetched.filter(s => s !== bench).length ? fetched.filter(s => s !== bench) : fetched);
   const secAcc = {};
-  let secN = 0;
+  let secWeightSum = 0;
   secTarget.forEach(sym => {
     const secs = DATA.etf_catalog[sym].sectors || [];
     if (secs.length) {
-      secN += 1;
-      secs.forEach(s => { secAcc[s.sector] = (secAcc[s.sector] || 0) + Number(s.weight_pct || 0); });
+      const w = useRealWeights ? (realWeights[sym] || 0) : 1;
+      if (w <= 0) return;
+      secWeightSum += w;
+      secs.forEach(s => { secAcc[s.sector] = (secAcc[s.sector] || 0) + w * Number(s.weight_pct || 0); });
     }
   });
   const aggSectors = Object.entries(secAcc)
-    .map(([sector, sum]) => ({ sector, avg_weight_pct: +(sum / Math.max(1, secN)).toFixed(1) }))
+    .map(([sector, sum]) => ({ sector, avg_weight_pct: +(sum / Math.max(1e-9, secWeightSum)).toFixed(1) }))
     .sort((a, b) => b.avg_weight_pct - a.avg_weight_pct);
 
-  return { bench, fetched, overlaps, aggSectors };
+  return { bench, fetched, overlaps, aggSectors, useRealWeights, realWeights };
 }
 
 function renderHeader() {
@@ -820,55 +835,343 @@ function renderHeader() {
   }).join("");
 }
 
+function fmtUsd(v) {
+  if (v === null || v === undefined || isNaN(v)) return "—";
+  return "$" + Math.round(Number(v)).toLocaleString("en-US");
+}
+
+function renderBetaCurveSvg(ps) {
+  const curve = ps.beta_curve || [];
+  const container = document.getElementById("chart-beta-curve");
+  if (!container || !curve.length) return;
+
+  // Plot left-to-right from 100% ATH -> 45% (or lowest point with meaningful range)
+  const pts = [...curve].sort((a, b) => b.p_pct - a.p_pct);
+  const W = 880, H = 205;
+  const pad = { top: 20, right: 24, bottom: 32, left: 46 };
+  const plotW = W - pad.left - pad.right;
+  const plotH = H - pad.top - pad.bottom;
+
+  const minB = 1.15;
+  const maxB = Math.max(2.15, ...pts.map(p => p.range_high || p.target_beta)) + 0.05;
+  const xPos = i => pad.left + (pts.length === 1 ? plotW / 2 : (i / (pts.length - 1)) * plotW);
+  const yPos = v => pad.top + ((maxB - v) / (maxB - minB)) * plotH;
+
+  const gridColor = getCssVar("--border");
+  const mutedColor = getCssVar("--muted-foreground");
+  const primaryCol = getCssVar("--primary");
+  const successCol = getCssVar("--success");
+  const warnCol = getCssVar("--warning");
+
+  let svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto select-none" style="min-width:540px;">`;
+  for (let b = 1.2; b <= 2.11; b += 0.2) {
+    const y = yPos(b);
+    svg += `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="${gridColor}" stroke-opacity="0.45" stroke-dasharray="3,4" />`;
+    svg += `<text x="${pad.left - 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="${mutedColor}" font-size="10.5">${b.toFixed(1)}×</text>`;
+  }
+
+  // Shaded +/-5% Beta Range tolerance band
+  const upper = pts.map((p, i) => `${xPos(i).toFixed(1)},${yPos(p.range_high).toFixed(1)}`);
+  const lower = [...pts].reverse().map((p, idx) => `${xPos(pts.length - 1 - idx).toFixed(1)},${yPos(p.range_low).toFixed(1)}`);
+  svg += `<polygon points="${upper.concat(lower).join(" ")}" fill="${successCol}" fill-opacity="0.14" />`;
+
+  // Target Beta curve line
+  const linePts = pts.map((p, i) => `${xPos(i).toFixed(1)},${yPos(p.target_beta).toFixed(1)}`).join(" ");
+  svg += `<polyline fill="none" stroke="${primaryCol}" stroke-width="2.5" stroke-linejoin="round" points="${linePts}" />`;
+
+  // Horizontal dashed line for Current Portfolio Beta
+  const curBeta = ps.live_beta_p3y || ps.current_beta_p3y;
+  if (curBeta) {
+    const cy = yPos(curBeta);
+    svg += `<line x1="${pad.left}" y1="${cy.toFixed(1)}" x2="${W - pad.right}" y2="${cy.toFixed(1)}" stroke="${warnCol}" stroke-width="1.4" stroke-dasharray="5,4" />`;
+    svg += `<text x="${W - pad.right - 4}" y="${(cy - 5).toFixed(1)}" text-anchor="end" fill="${warnCol}" font-size="10.5" font-weight="bold">目前 Beta ${curBeta.toFixed(2)}</text>`;
+  }
+
+  // X-axis non-overlapping ticks
+  const tickIdxs = pickXAxisTicks(pts.length, xPos, 64);
+  tickIdxs.forEach(i => {
+    const p = pts[i];
+    const x = xPos(i);
+    const anchor = i === 0 ? "start" : (i === pts.length - 1 ? "end" : "middle");
+    svg += `<text x="${x.toFixed(1)}" y="${H - pad.bottom + 17}" text-anchor="${anchor}" fill="${mutedColor}" font-size="10">${p.p_pct}% ATH</text>`;
+  });
+
+  // Highlight current position on curve
+  const curIdx = pts.findIndex(p => p.is_current);
+  if (curIdx >= 0 && curBeta) {
+    const cx = xPos(curIdx);
+    const cy = yPos(curBeta);
+    svg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="8" fill="${warnCol}" fill-opacity="0.24" />`;
+    svg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.8" fill="${warnCol}" stroke="var(--card)" stroke-width="1.8" />`;
+  }
+
+  // Hover hit rects
+  const colW = plotW / Math.max(1, pts.length - 1);
+  pts.forEach((p, i) => {
+    const x = xPos(i);
+    svg += `<rect class="beta-hit" data-i="${i}" x="${Math.max(pad.left, x - colW / 2).toFixed(1)}" y="${pad.top}" width="${colW.toFixed(1)}" height="${plotH}" fill="transparent" />`;
+  });
+  svg += `</svg>`;
+  container.innerHTML = svg;
+
+  container.querySelectorAll(".beta-hit").forEach(rect => {
+    rect.addEventListener("mousemove", e => {
+      const p = pts[Number(rect.dataset.i)];
+      showTip(e, `<div class="font-bold mb-1">水位 ${p.p_pct}% vs ATH ${p.is_current ? "（📍 目前區間）" : ""}</div>
+        <div>目標 Beta：<strong>${p.target_beta.toFixed(2)}</strong></div>
+        <div>±5% 安全帶：<strong style="color:var(--success);">${p.range_low.toFixed(2)} – ${p.range_high.toFixed(2)}</strong></div>
+        <div style="color:var(--muted-foreground);">歷史高於此水位機率 (W)：${p.above_w_pct}%</div>`);
+    });
+    rect.addEventListener("mouseleave", hideTip);
+  });
+}
+
+function renderBetaPortfolioBody() {
+  const wrap = document.getElementById("beta-portfolio-body");
+  if (!wrap) return;
+  const ps = DATA.portfolio_sheet;
+  if (!ps || !Array.isArray(ps.holdings) || !ps.holdings.length) {
+    wrap.innerHTML = `<div class="subcard p-3.5 text-xs flex flex-wrap items-center justify-between gap-2" style="border-color:color-mix(in srgb,var(--primary) 45%,var(--border));">
+      <div>
+        <strong style="color:var(--primary);">📄 尚未連結「Beta」Google Sheet 即時同步網址：</strong>
+        <span style="color:var(--muted-foreground);">在 GitHub Secrets 加入 <code>GSHEET_SYNC_URL</code> 後按「刷新整個儀表板」，系統即每日自動抓入非零持倉、實際權重、Target Beta vs Current Beta 與動態調倉建議（全程 AES-256 加密）。</span>
+      </div>
+      <a href="https://github.com/${GH_OWNER}/${GH_REPO}/settings/secrets/actions/new" target="_blank" rel="noopener noreferrer" class="pill-btn active px-3 py-1.5 rounded-lg text-xs no-underline shrink-0">前往設定 GSHEET_SYNC_URL ↗</a>
+    </div>`;
+    return;
+  }
+
+  const totalVal = ps.live_total_value || ps.sheet_total_value || 0;
+  const dayUsd = ps.day_pnl_usd;
+  const dayPct = ps.day_pnl_pct;
+  const dayCol = (dayUsd || 0) >= 0 ? "var(--success)" : "var(--error)";
+  const dayTxt = (dayUsd !== undefined && dayUsd !== null)
+    ? `<span style="color:${dayCol};">${dayUsd >= 0 ? "+" : "-"}$${Math.abs(Math.round(dayUsd)).toLocaleString("en-US")} (${dayPct >= 0 ? "+" : ""}${Number(dayPct).toFixed(2)}%)</span>`
+    : `試算表同步 ${ps.synced_date || ""}`;
+
+  const curBeta = ps.live_beta_p3y || ps.current_beta_p3y || 0;
+  const tgtBeta = ps.target_beta || 0;
+  const ratio = tgtBeta > 0 ? Math.round((curBeta / tgtBeta) * 100) : (ps.beta_ratio_pct || 100);
+  const inBand = ratio >= 95 && ratio <= 105;
+  const ratioCol = inBand ? "var(--success)" : (ratio > 105 ? "var(--error)" : "var(--warning)");
+  const ratioStatus = inBand ? "✅ 安全區間 (95–105%)" : (ratio > 105 ? "⚠️ 偏高・宜降槓桿" : "📌 偏低・可增 Beta");
+  const meterPos = Math.max(4, Math.min(96, ((ratio - 80) / 40) * 100));
+
+  const kpiCards = [
+    {
+      label: "總持倉市值 (USD)",
+      val: fmtUsd(totalVal),
+      sub: dayTxt,
+      col: "var(--foreground)"
+    },
+    {
+      label: "目前組合 Beta (P3Y)",
+      val: curBeta ? curBeta.toFixed(2) : "—",
+      sub: `P5Y ${ps.live_beta_p5y || ps.current_beta_p5y || "—"} ｜ P10Y ${ps.live_beta_p10y || ps.current_beta_p10y || "—"}`,
+      col: "var(--primary)"
+    },
+    {
+      label: "目標 Beta (Target)",
+      val: tgtBeta ? tgtBeta.toFixed(2) : "—",
+      sub: `安全帶 ${(tgtBeta * 0.95).toFixed(2)} – ${(tgtBeta * 1.05).toFixed(2)} (±${ps.beta_range_pct || 5}%)`,
+      col: "var(--chart-2)"
+    },
+    {
+      label: "Beta 達成率 (Ratio)",
+      val: `${ratio}%`,
+      sub: `<span style="color:${ratioCol};font-weight:700;">${ratioStatus}</span>`,
+      col: ratioCol
+    },
+    {
+      label: "組合水位 (% vs ATH)",
+      val: ps.pct_vs_ath !== null ? `${ps.pct_vs_ath}%` : "—",
+      sub: `勝率 ${ps.win_rate_pct || "—"}% ｜ 統計 ${ps.years_data || "—"} 年`,
+      col: "var(--warning)"
+    },
+    {
+      label: "加權 CAGR ／ 有效槓桿",
+      val: ps.cagr_pct !== null ? `${ps.cagr_pct}%` : "—",
+      sub: `名目槓桿 <strong>${(ps.effective_leverage || 1).toFixed(2)}×</strong>（含 2× ETF）`,
+      col: "var(--chart-4)"
+    }
+  ];
+
+  // Stacked Allocation Bar
+  const allocBar = ps.holdings.map(h => {
+    const m = getEtfMeta(h.ticker);
+    const w = (h.live_weight_pct !== undefined && h.live_weight_pct !== null) ? h.live_weight_pct : (h.weight_pct || 0);
+    return `<div style="width:${w}%;background:${m.color};" title="${h.ticker}: ${w.toFixed(1)}%" class="h-full flex items-center justify-center text-[10px] font-bold text-white overflow-hidden whitespace-nowrap">${w >= 9 ? `${h.ticker} ${w.toFixed(1)}%` : ""}</div>`;
+  }).join("");
+
+  // Holdings Table (Non-Zero Only)
+  const actionStyle = act => {
+    const a = String(act || "Hold").toLowerCase();
+    if (a.includes("buy")) return { bg: "color-mix(in srgb,var(--success) 16%,transparent)", col: "var(--success)", lbl: "📈 Buy" };
+    if (a.includes("sell")) return { bg: "color-mix(in srgb,var(--error) 16%,transparent)", col: "var(--error)", lbl: "📉 Sell" };
+    return { bg: "color-mix(in srgb,var(--muted-foreground) 14%,transparent)", col: "var(--muted-foreground)", lbl: "⏸ Hold" };
+  };
+
+  const rowsHtml = ps.holdings.map(h => {
+    const m = getEtfMeta(h.ticker);
+    const w = (h.live_weight_pct !== undefined && h.live_weight_pct !== null) ? h.live_weight_pct : (h.weight_pct || 0);
+    const px = h.live_price || h.sheet_price;
+    const val = h.live_value || h.sheet_value;
+    const chg = h.chg_pct;
+    const chgCol = (chg || 0) >= 0 ? "var(--success)" : "var(--error)";
+    const act = actionStyle(h.beta_action);
+    const diffSh = (h.beta_adjusted_shares !== null && h.beta_adjusted_shares !== undefined)
+      ? Math.round(h.beta_adjusted_shares - h.existing_shares)
+      : 0;
+    const adjTxt = diffSh !== 0 ? ` (${diffSh > 0 ? "+" : ""}${diffSh}股)` : "";
+
+    return `<tr class="border-b" style="border-color:var(--card-border);">
+      <td class="py-2 pr-2 font-bold">
+        <span class="inline-flex items-center gap-1.5">
+          <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${m.color};"></span>
+          <span>${h.ticker}</span>
+          ${h.leverage_mult > 1 ? `<span class="px-1 py-0.2 rounded text-[9.5px]" style="background:color-mix(in srgb,var(--error) 16%,transparent);color:var(--error);">${h.leverage_mult}×</span>` : ""}
+        </span>
+      </td>
+      <td class="py-2 px-2 text-right">${Number(h.existing_shares).toLocaleString("en-US")}</td>
+      <td class="py-2 px-2 text-right">
+        <div>${px ? `$${Number(px).toFixed(2)}` : "—"}</div>
+        ${chg !== undefined ? `<div class="text-[10px]" style="color:${chgCol};">${chg >= 0 ? "+" : ""}${Number(chg).toFixed(2)}%</div>` : ""}
+      </td>
+      <td class="py-2 px-2 text-right font-semibold">${fmtUsd(val)}</td>
+      <td class="py-2 px-2 text-right">
+        <div class="font-bold">${w.toFixed(1)}%</div>
+        <div class="w-16 h-1.5 rounded-full overflow-hidden ml-auto mt-0.5" style="background:var(--border);">
+          <div class="h-full rounded-full" style="width:${Math.min(100, w)}%;background:${m.color};"></div>
+        </div>
+      </td>
+      <td class="py-2 px-2 text-right font-semibold">${h.p3y_beta !== null ? h.p3y_beta.toFixed(2) : "—"}</td>
+      <td class="py-2 px-2 text-right">${h.p3y_sharpe !== null ? h.p3y_sharpe.toFixed(2) : "—"}</td>
+      <td class="py-2 px-2 text-right">${h.pct_vs_ath !== null ? `${h.pct_vs_ath}%` : "—"}</td>
+      <td class="py-2 px-2 text-right">${h.cagr_pct !== null ? `${h.cagr_pct}%` : "—"}</td>
+      <td class="py-2 pl-2 text-right">
+        <span class="px-1.5 py-0.5 rounded text-[10.5px] font-bold" style="background:${act.bg};color:${act.col};">${act.lbl}${adjTxt}</span>
+      </td>
+    </tr>`;
+  }).join("");
+
+  wrap.innerHTML = `
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 tabular-nums">
+      ${kpiCards.map(c => `<div class="subcard p-3">
+        <div class="text-[10.5px]" style="color:var(--muted-foreground);">${c.label}</div>
+        <div class="text-lg font-extrabold mt-0.5" style="color:${c.col};">${c.val}</div>
+        <div class="text-[10.5px] mt-0.5 leading-snug" style="color:var(--muted-foreground);">${c.sub}</div>
+      </div>`).join("")}
+    </div>
+
+    <!-- Beta Ratio 95%-105% Target Band Meter + Stacked Portfolio Mix -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+      <div class="subcard p-3.5 space-y-2">
+        <div class="flex items-center justify-between text-xs">
+          <span class="font-bold">🎯 Target Beta 安全帶控管（95% – 105%）</span>
+          <span class="tabular-nums font-bold" style="color:${ratioCol};">目前 ${curBeta.toFixed(2)} / 目標 ${tgtBeta.toFixed(2)}（${ratio}%）</span>
+        </div>
+        <div class="relative h-4 rounded-full overflow-hidden" style="background:var(--border);">
+          <div style="position:absolute;left:37.5%;width:25%;top:0;bottom:0;background:color-mix(in srgb,var(--success) 32%,transparent);border-left:1.5px dashed var(--success);border-right:1.5px dashed var(--success);"></div>
+          <div style="position:absolute;left:${meterPos}%;top:1px;bottom:1px;width:10px;margin-left:-5px;border-radius:999px;background:${ratioCol};box-shadow:0 0 8px ${ratioCol};"></div>
+        </div>
+        <div class="flex justify-between text-[10px] tabular-nums" style="color:var(--muted-foreground);">
+          <span>80% 偏低</span>
+          <span style="color:var(--success);">95% 下限</span>
+          <span style="color:var(--success);font-weight:700;">100% 精準達標</span>
+          <span style="color:var(--success);">105% 上限</span>
+          <span>120% 過熱</span>
+        </div>
+      </div>
+
+      <div class="subcard p-3.5 space-y-2">
+        <div class="flex items-center justify-between text-xs">
+          <span class="font-bold">🥧 實盤資產配置比例（已自動排除 ${ps.zero_excluded_count || 0} 檔 0 持股）</span>
+          <span class="text-[11px] tabular-nums" style="color:var(--muted-foreground);">共 ${ps.holdings.length} 檔實盤持倉</span>
+        </div>
+        <div class="w-full h-5 rounded-full overflow-hidden flex gap-0.5">${allocBar}</div>
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] tabular-nums">
+          ${ps.holdings.map(h => {
+            const m = getEtfMeta(h.ticker);
+            const w = (h.live_weight_pct !== undefined && h.live_weight_pct !== null) ? h.live_weight_pct : (h.weight_pct || 0);
+            return `<span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full" style="background:${m.color};"></span><strong>${h.ticker}</strong> ${w.toFixed(1)}%</span>`;
+          }).join("")}
+        </div>
+      </div>
+    </div>
+
+    <!-- Non-Zero Holdings Table -->
+    <div class="subcard p-3.5 overflow-x-auto">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-xs font-bold">💼 實盤持股明細（來源：Google Sheet「Beta」・每日自動同步）</span>
+        <span class="text-[11px]" style="color:var(--muted-foreground);">公式：${ps.beta_formula || "Beta = 1.3 + 0.2W + 0.5(1-P)^1.5"}</span>
+      </div>
+      <table class="w-full text-xs text-left border-collapse tabular-nums">
+        <thead>
+          <tr class="border-b" style="border-color:var(--border);color:var(--muted-foreground);">
+            <th class="py-1.5 pr-2 font-medium">ETF</th>
+            <th class="py-1.5 px-2 font-medium text-right">持有股數</th>
+            <th class="py-1.5 px-2 font-medium text-right">最新股價</th>
+            <th class="py-1.5 px-2 font-medium text-right">持倉市值</th>
+            <th class="py-1.5 px-2 font-medium text-right">實際權重</th>
+            <th class="py-1.5 px-2 font-medium text-right">P3Y Beta</th>
+            <th class="py-1.5 px-2 font-medium text-right">P3Y Sharpe</th>
+            <th class="py-1.5 px-2 font-medium text-right">% vs ATH</th>
+            <th class="py-1.5 px-2 font-medium text-right">CAGR</th>
+            <th class="py-1.5 pl-2 font-medium text-right">Beta 調倉</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    </div>
+
+    <!-- Interactive Dynamic Beta Curve -->
+    ${(ps.beta_curve && ps.beta_curve.length) ? `
+    <div class="subcard p-3.5">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <span class="text-xs font-bold">📈 動態目標 Beta 曲線（依組合回撤水位 % vs ATH 調整目標 Beta 與 ±${ps.beta_range_pct || 5}% 安全帶）</span>
+        <span class="text-[11px]" style="color:var(--muted-foreground);">藍線＝目標 Beta｜綠帶＝±5% 容許區間｜橘點＝目前組合位置</span>
+      </div>
+      <div id="chart-beta-curve" class="w-full overflow-x-auto"></div>
+    </div>` : ""}
+  `;
+
+  renderBetaCurveSvg(ps);
+}
+
 function renderTopPortfolioBar() {
   const q = DATA.market_quotes || {};
-  const bench = getBenchmarkSymbol();
+  const ps = DATA.portfolio_sheet || {};
+  const psMap = {};
+  (ps.holdings || []).forEach(h => { psMap[String(h.ticker || "").toUpperCase()] = h; });
 
   document.getElementById("active-etf-chips").innerHTML = ACTIVE_ETFS.map(sym => {
     const meta = getEtfMeta(sym);
     const quote = q[sym] || {};
-    const isUnfetched = Boolean(meta._unfetched);
-    const peTxt = quote.ntm_pe ? `${quote.ntm_pe.toFixed(1)}×` : (isUnfetched ? "待抓取" : "N/A");
+    const ph = psMap[sym];
+    const wTxt = ph ? `${(ph.live_weight_pct || ph.weight_pct || 0).toFixed(1)}%` : "";
+    const peTxt = quote.ntm_pe ? `${quote.ntm_pe.toFixed(1)}×` : "N/A";
     const priceTxt = quote.price !== undefined ? `$${Number(quote.price).toFixed(2)}` : "";
     const chgColor = (quote.chg_pct || 0) >= 0 ? "var(--success)" : "var(--error)";
     const chgTxt = quote.chg_pct !== undefined ? `${quote.chg_pct >= 0 ? "+" : ""}${quote.chg_pct.toFixed(2)}%` : "";
-    const benchBadge = sym === bench
-      ? `<span class="px-1.5 py-0.5 rounded text-[10px]" style="background:color-mix(in srgb,var(--muted-foreground) 22%,transparent);color:var(--foreground);">基準</span>`
-      : "";
-    const borderCol = isUnfetched ? "var(--warning)" : "var(--border)";
-    return `<div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs tabular-nums" style="background:var(--content);border-color:${borderCol};">
+    return `<div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs tabular-nums" style="background:var(--content);border-color:var(--border);">
       <span class="w-2.5 h-2.5 rounded-full" style="background:${meta.color};"></span>
       <strong>${sym}</strong>
-      ${benchBadge}
+      ${wTxt ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold" style="background:color-mix(in srgb,${meta.color} 15%,transparent);color:${meta.color};">${wTxt}</span>` : ""}
       ${priceTxt ? `<span style="color:var(--muted-foreground);">${priceTxt}</span>` : ""}
       ${chgTxt ? `<span style="color:${chgColor};">${chgTxt}</span>` : ""}
-      <span class="px-1.5 py-0.5 rounded text-[11px] font-semibold" style="background:color-mix(in srgb,${meta.color} 18%,transparent);color:${meta.color};">${peTxt}</span>
-      <button type="button" data-drop-etf="${sym}" class="drop-etf-btn ml-0.5 px-1 rounded hover:bg-red-500/20 cursor-pointer bg-transparent border-0 text-xs font-bold" style="color:var(--muted-foreground);" title="移除 ${sym}">×</button>
+      <span class="text-[11px]" style="color:var(--muted-foreground);">PE ${peTxt}</span>
     </div>`;
   }).join("");
 
-  document.querySelectorAll(".drop-etf-btn").forEach(btn => {
-    btn.addEventListener("click", () => {
-      const sym = btn.dataset.dropEtf;
-      if (ACTIVE_ETFS.length <= 1) {
-        showToast("至少保留 1 檔 ETF 以維持分析");
-        return;
-      }
-      ACTIVE_ETFS = ACTIVE_ETFS.filter(s => s !== sym);
-      HIDDEN_SERIES.delete(sym);
-      saveActiveEtfs();
-      renderAll();
-      showToast(`已移除 ${sym}，全儀表板範圍已同步更新`);
-    });
-  });
+  // Render full Beta Portfolio Mix & Control section
+  renderBetaPortfolioBody();
 
-  // Update sync status pill & pending banner
+  // Update sync status pill & cloud progress banner
   const pill = document.getElementById("scope-sync-pill");
-  const unfetched = ACTIVE_ETFS.filter(s => !DATA.etf_catalog || !DATA.etf_catalog[s]);
   const box = document.getElementById("cloud-progress-box");
 
   if (IS_CLOUD_REFRESHING) {
-    pill.textContent = "雲端全頁重算中…";
+    pill.textContent = "雲端同步 Beta 試算表與重算中…";
     pill.style.background = "color-mix(in srgb,var(--primary) 20%,transparent)";
     pill.style.color = "var(--primary)";
   } else if (LAST_CLOUD_ERROR) {
@@ -885,30 +1188,15 @@ function renderTopPortfolioBar() {
     </div>`;
     document.getElementById("inline-fix-tok").addEventListener("click", openSyncModal);
     document.getElementById("inline-dismiss-err").addEventListener("click", () => { LAST_CLOUD_ERROR = ""; renderTopPortfolioBar(); });
-  } else if (unfetched.length > 0) {
-    pill.textContent = `待雲端抓取：${unfetched.join(", ")}`;
-    pill.style.background = "color-mix(in srgb,var(--warning) 20%,transparent)";
-    pill.style.color = "var(--warning)";
-    const hasTok = Boolean(getSavedToken());
-    box.classList.remove("hidden");
-    box.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2">
-      <span>🆕 你加入了尚未在雲端抓取的新標的 <strong style="color:var(--warning);">${unfetched.join("、")}</strong>。${hasTok ? "點擊右上角「🔄 刷新整個儀表板」將自動等待約 40 秒完成全量抓取與重算！" : "點擊右側設定一次性 Token（30 秒），即可直接在頁內等待 40 秒自動抓取持倉、板塊與 NTM P/E！"}</span>
-      <div class="flex items-center gap-1.5">
-        ${hasTok ? "" : `<button id="inline-open-sync" class="pill-btn active px-2.5 py-1 rounded text-xs cursor-pointer">⚙️ 啟用頁內一鍵重算</button>`}
-        <a href="https://github.com/${GH_OWNER}/${GH_REPO}/actions/workflows/${GH_WORKFLOW}" target="_blank" rel="noopener noreferrer" class="pill-btn px-2.5 py-1 rounded text-xs no-underline">手動開 GitHub Actions</a>
-      </div>
-    </div>`;
-    const btn = document.getElementById("inline-open-sync");
-    if (btn) btn.addEventListener("click", openSyncModal);
-  } else if (listDiffersFromBackend()) {
-    pill.textContent = "已依目前篩選重算（可按刷新儲存至雲端每日排程）";
-    pill.style.background = "color-mix(in srgb,var(--primary) 16%,transparent)";
-    pill.style.color = "var(--primary)";
-    box.classList.add("hidden");
-  } else {
-    pill.textContent = `已同步 ${ACTIVE_ETFS.length} 檔實盤數據`;
+  } else if (ps && ps.holdings && ps.holdings.length) {
+    pill.textContent = `已從「Beta」同步 ${ps.holdings.length} 檔非零持倉`;
     pill.style.background = "color-mix(in srgb,var(--success) 16%,transparent)";
     pill.style.color = "var(--success)";
+    box.classList.add("hidden");
+  } else {
+    pill.textContent = `目前追蹤 ${ACTIVE_ETFS.length} 檔（待接 Beta 試算表）`;
+    pill.style.background = "color-mix(in srgb,var(--warning) 18%,transparent)";
+    pill.style.color = "var(--warning)";
     box.classList.add("hidden");
   }
 }
@@ -918,27 +1206,27 @@ function renderExecutiveSummary() {
   if (!ex) return;
   const scope = computeDynamicPortfolioScope();
   const q = DATA.market_quotes || {};
+  const ps = DATA.portfolio_sheet || {};
 
   document.getElementById("exec-regime-badge").textContent = ex.regime_badge;
-  document.getElementById("exec-asof").textContent = `${DATA.meta.last_updated_date}｜分析範圍：${ACTIVE_ETFS.join(" / ")}`;
+  document.getElementById("exec-asof").textContent = `${DATA.meta.last_updated_date}｜Beta 試算表持倉：${ACTIVE_ETFS.join(" / ")}`;
   document.getElementById("exec-headline").textContent = ex.headline;
 
-  // Dynamically generate bullet[0] for the EXACT active ETF list so dropping/adding immediately updates summary!
-  const etfParts = ACTIVE_ETFS.map(sym => {
-    const m = getEtfMeta(sym);
-    const pe = q[sym]?.ntm_pe;
-    if (pe && m.mean_10y) {
-      const pct = Math.round(((pe - m.mean_10y) / m.mean_10y) * 100);
-      return `${sym} ${pe.toFixed(1)}×（對均值 ${pct > 0 ? "+" : ""}${pct}%）`;
+  // Use AI-written bullet[0] directly when available; only fall back dynamically if empty
+  const bullets = ex.bullets.map((b, idx) => {
+    if (idx === 0 && !b.text) {
+      const etfParts = ACTIVE_ETFS.map(sym => {
+        const pe = q[sym]?.ntm_pe;
+        const w = scope.realWeights[sym] ? `（${(scope.realWeights[sym] * 100).toFixed(1)}%）` : "";
+        return pe ? `${sym}${w} ${pe.toFixed(1)}×` : `${sym}${w}`;
+      });
+      const topOv = scope.overlaps.slice(0, 4).map(o => o.ticker).join("、") || "低重疊";
+      const topSec = scope.aggSectors[0] ? `${scope.aggSectors[0].sector}（${scope.aggSectors[0].avg_weight_pct}%）` : "多元板塊";
+      const betaStr = (ps.current_beta_p3y && ps.target_beta) ? `目前組合 Beta ${ps.current_beta_p3y} vs 目標 ${ps.target_beta}。` : "";
+      return { ...b, text: `${betaStr}實盤持倉：${etfParts.join("、")}。最大板塊為${topSec}，核心重疊股為 ${topOv}。` };
     }
-    if (pe) return `${sym} ${pe.toFixed(1)}×`;
-    return `${sym}（待雲端抓取）`;
+    return b;
   });
-  const topOv = scope.overlaps.slice(0, 4).map(o => o.ticker).join("、") || "低重疊";
-  const topSec = scope.aggSectors[0] ? `${scope.aggSectors[0].sector}（約 ${scope.aggSectors[0].avg_weight_pct}%）` : "多元板塊";
-  const dynamicEtfBullet = `目前分析範圍：${etfParts.join("、")}。組合最大板塊為${topSec}，跨 ETF 重疊核心股為 ${topOv}。`;
-
-  const bullets = ex.bullets.map((b, idx) => idx === 0 ? { ...b, text: dynamicEtfBullet } : b);
 
   const toneMap = {
     primary: "var(--chart-1)",
@@ -1226,18 +1514,20 @@ function renderEtfCards() {
 
 function renderDynamicOverlapAndSectors() {
   const scope = computeDynamicPortfolioScope();
-  document.getElementById("overlap-scope-label").textContent = `計算標的：${scope.fetched.join(" + ")}`;
+  const modeTag = scope.useRealWeights ? "（實盤市值加權）" : "";
+  document.getElementById("overlap-scope-label").textContent = `計算標的：${scope.fetched.join(" + ")}${modeTag}`;
 
   const tblEl = document.getElementById("dynamic-overlap-table");
   if (!scope.overlaps.length) {
-    tblEl.innerHTML = `<div class="text-xs p-3" style="color:var(--muted-foreground);">目前所選 ETF 之間沒有前十大成分股重疊（或僅選擇 1 檔 ETF）。</div>`;
+    tblEl.innerHTML = `<div class="text-xs p-3" style="color:var(--muted-foreground);">目前實盤持倉 ETF 之間沒有前十大成分股重疊（或僅持有 1 檔 ETF）。</div>`;
   } else {
+    const colHdr = scope.useRealWeights ? "組合淨曝險（含槓桿）" : "持倉合計權重";
     tblEl.innerHTML = `<table class="w-full text-xs text-left border-collapse tabular-nums">
       <thead>
         <tr class="border-b" style="border-color:var(--border);color:var(--muted-foreground);">
           <th class="py-1.5 pr-2 font-medium">重疊個股</th>
-          <th class="py-1.5 px-2 font-medium">所屬 ETF 與權重</th>
-          <th class="py-1.5 pl-2 font-medium text-right">持倉合計權重</th>
+          <th class="py-1.5 px-2 font-medium">所屬 ETF 成分權重</th>
+          <th class="py-1.5 pl-2 font-medium text-right">${colHdr}</th>
         </tr>
       </thead>
       <tbody>
@@ -1246,10 +1536,13 @@ function renderDynamicOverlapAndSectors() {
             const m = getEtfMeta(e.etf);
             return `<span class="inline-block mr-1 mb-0.5 px-1.5 py-0.5 rounded text-[10.5px]" style="background:color-mix(in srgb,${m.color} 18%,transparent);color:${m.color};">${e.etf} ${e.weight_pct.toFixed(1)}%</span>`;
           }).join("");
+          const valCell = scope.useRealWeights
+            ? `<strong>${ov.sum_weight.toFixed(1)}%</strong>${ov.effective_weight > ov.sum_weight + 0.05 ? ` <span class="text-[10.5px]" style="color:var(--warning);">(${ov.effective_weight.toFixed(1)}%)</span>` : ""}`
+            : `<strong>${ov.sum_weight.toFixed(1)}%</strong>`;
           return `<tr class="border-b" style="border-color:var(--card-border);">
             <td class="py-1.5 pr-2"><strong>${ov.ticker}</strong> <span class="text-[11px]" style="color:var(--muted-foreground);">${ov.name}</span></td>
             <td class="py-1.5 px-2">${badges}</td>
-            <td class="py-1.5 pl-2 text-right font-bold">${ov.sum_weight.toFixed(1)}%</td>
+            <td class="py-1.5 pl-2 text-right">${valCell}</td>
           </tr>`;
         }).join("")}
       </tbody>
@@ -1258,13 +1551,18 @@ function renderDynamicOverlapAndSectors() {
 
   // Dynamic callout note
   const callout = document.getElementById("overlap-callout");
-  if (ACTIVE_ETFS.includes("SPMO") && ACTIVE_ETFS.includes("USD")) {
-    callout.innerHTML = `<strong style="color:var(--warning);">⚠️ SPMO＋USD 隱藏晶片疊加提醒：</strong>2026/09 SPMO 半年大換倉 54 檔後已不含 NVDA/MSFT/AVGO，改重倉記憶體與設備股（MU 7.9%、AMD 5.4%、LRCX/AMAT/KLAC 合計近 20%），疊加 USD（2× 半導體）會放大單一晶片事件波動（如 12/17 MU 財報）；但 SPMO 持有 JNJ (5.9%) 與 XOM (3.7%) 帶來防禦對沖。`;
+  if (ACTIVE_ETFS.includes("QQQ") && ACTIVE_ETFS.includes("QLD")) {
+    const qqqW = (scope.realWeights["QQQ"] || 0) * 100;
+    const qldW = (scope.realWeights["QLD"] || 0) * 100;
+    const effNdx = qqqW + qldW * 2;
+    callout.innerHTML = `<strong style="color:var(--warning);">⚠️ QQQ＋QLD（2× 納指）實盤疊加提醒：</strong>你同時持有 QQQ（${qqqW.toFixed(1)}%）與 2 倍槓桿 QLD（${qldW.toFixed(1)}%），兩者底層均為納斯達克 100，合計<strong>納指有效曝險達 ${effNdx.toFixed(1)}%</strong>；另 SPMO 搭配 USD（2× 半導體）使科技／半導體對 CPI 與聯儲局利率路徑極度敏感，建議持續透過上方 Target Beta 安全帶控管槓桿。`;
+  } else if (ACTIVE_ETFS.includes("SPMO") && ACTIVE_ETFS.includes("USD")) {
+    callout.innerHTML = `<strong style="color:var(--warning);">⚠️ SPMO＋USD 隱藏晶片疊加提醒：</strong>SPMO 換倉後重倉記憶體與半導體設備股，疊加 USD（2× 半導體）會放大單一晶片事件波動；但 SPMO 持有醫療與能源成分股可帶來部分防禦對沖。`;
   } else if (scope.overlaps.length > 0) {
     const top3 = scope.overlaps.slice(0, 3).map(o => `${o.ticker}（出現於 ${o.etfs.length} 檔）`).join("、");
-    callout.innerHTML = `<strong style="color:var(--primary);">📌 動態組合健檢：</strong>依你目前篩選清單（${scope.fetched.join(" / ")}），核心重疊個股為 <strong>${top3}</strong>。增刪上方 ETF 並點擊「刷新整個儀表板」可即時重算新組合重疊風險。`;
+    callout.innerHTML = `<strong style="color:var(--primary);">📌 實盤組合健檢：</strong>依你的「Beta」試算表持倉（${scope.fetched.join(" / ")}），核心重疊個股為 <strong>${top3}</strong>。`;
   } else {
-    callout.innerHTML = `<strong style="color:var(--success);">✅ 低重疊結構：</strong>目前所選清單前十大成分股分散度良好。`;
+    callout.innerHTML = `<strong style="color:var(--success);">✅ 低重疊結構：</strong>目前實盤持倉前十大成分股分散度良好。`;
   }
 
   // Aggregate Sector Bars
@@ -2226,28 +2524,10 @@ async function testGitHubToken(rawToken) {
  * Full-Dashboard Live Refresh (v3.2 — clock-independent, instant raw-GitHub reload, clear diagnostics)
  */
 async function refreshWholeDashboard() {
-  // Auto-absorb ticker if user typed it in the input box and clicked Refresh directly!
-  const addInput = document.getElementById("add-etf-input");
-  if (addInput && addInput.value.trim()) {
-    const typed = addInput.value.trim().toUpperCase().replace(/[^A-Z0-9.\-]/g, "");
-    if (typed && !ACTIVE_ETFS.includes(typed)) {
-      ACTIVE_ETFS.push(typed);
-      saveActiveEtfs();
-      addInput.value = "";
-      renderAll();
-    }
-  }
-
   LAST_CLOUD_ERROR = "";
   const token = getSavedToken();
-  const needCloud = hasUnfetchedEtfs() || listDiffersFromBackend();
 
   if (!token) {
-    if (needCloud) {
-      openSyncModal();
-      showToast("請先在設定貼上 GitHub Token（需 Actions: Read and write）以雲端抓取新 ETF");
-      return;
-    }
     await fetchDashboardData(true);
     return;
   }
@@ -2257,10 +2537,9 @@ async function refreshWholeDashboard() {
   const icon = document.getElementById("refresh-icon");
   const lbl = document.getElementById("refresh-btn-label");
   icon.classList.add("spinning");
-  lbl.textContent = "雲端重算中…";
+  lbl.textContent = "雲端同步中…";
   renderTopPortfolioBar();
 
-  const tickersCsv = ACTIVE_ETFS.join(",");
   const triggerTs = Date.now();
   const getHeaders = {
     "Authorization": `Bearer ${token}`,
@@ -2273,8 +2552,7 @@ async function refreshWholeDashboard() {
   };
 
   try {
-    // Step 0: Record existing run IDs BEFORE dispatch (100% immune to clock skew!)
-    setCloudProgress(`<div><strong>步驟 1/4：</strong>正在檢查雲端狀態並送出持倉清單 <code>${tickersCsv}</code>…</div>`);
+    setCloudProgress(`<div><strong>步驟 1/4：</strong>正在觸發雲端同步你的 Google Sheet「Beta」最新持倉與市場數據…</div>`);
     const prevRunIds = new Set();
     const preResp = await fetch(
       `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/actions/workflows/${GH_WORKFLOW}/runs?per_page=10&_=${Date.now()}`,
@@ -2288,13 +2566,13 @@ async function refreshWholeDashboard() {
       (preJson.workflow_runs || []).forEach(r => prevRunIds.add(r.id));
     }
 
-    // Step 1: Dispatch workflow
+    // Dispatch workflow cleanly (no manual tickers override — Beta Google Sheet is authoritative!)
     const disp = await fetch(
       `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/actions/workflows/${GH_WORKFLOW}/dispatches`,
       {
         method: "POST",
         headers: postHeaders,
-        body: JSON.stringify({ ref: "main", inputs: { tickers: tickersCsv } })
+        body: JSON.stringify({ ref: "main", inputs: {} })
       }
     );
     if (!disp.ok) {
@@ -2305,12 +2583,11 @@ async function refreshWholeDashboard() {
       throw new Error(`觸發失敗（HTTP ${disp.status}）：${errTxt.slice(0, 140)}`);
     }
 
-    setCloudProgress(`<div><strong>步驟 2/4：</strong>✅ GitHub Actions 已接單！等待排程啟動以抓取 <code>${tickersCsv}</code>（通常 35–55 秒）…</div>`);
+    setCloudProgress(`<div><strong>步驟 2/4：</strong>✅ GitHub Actions 已接單！正拉取「Beta」試算表、最新股價、AI 算力與 DeepSeek 總結（約 45–60 秒）…</div>`);
 
-    // Step 2: Poll by new Run ID (clock-independent!)
     let runId = null;
     let completedOk = false;
-    for (let attempt = 1; attempt <= 40; attempt++) {
+    for (let attempt = 1; attempt <= 45; attempt++) {
       await new Promise(r => setTimeout(r, 3000));
       const elapsed = Math.round((Date.now() - triggerTs) / 1000);
       const runsResp = await fetch(
@@ -2337,23 +2614,21 @@ async function refreshWholeDashboard() {
         if (target.conclusion !== "success") {
           throw new Error(`雲端執行失敗（${target.conclusion}）— ${target.html_url}`);
         }
-        setCloudProgress(`<div><strong>步驟 3/4（耗時 ${elapsed} 秒）：</strong>雲端抓取與計算完成！正即時載入全新數據（含 <code>${tickersCsv}</code>）…</div>`);
-        // Immediately fetch from raw.githubusercontent.com so we don't wait for GitHub Pages CDN cache!
+        setCloudProgress(`<div><strong>步驟 3/4（耗時 ${elapsed} 秒）：</strong>雲端抓取、DeepSeek 總結與 AES-256 加密完成！正即時解密載入…</div>`);
         await new Promise(r => setTimeout(r, 1500));
-        DATA = await fetchFreshDashboardJson(ACTIVE_ETFS);
-        ACTIVE_ETFS = [...(DATA.default_etfs || ACTIVE_ETFS)];
-        saveActiveEtfs();
+        DATA = await fetchFreshDashboardJson(null);
+        loadActiveEtfs();
         renderAll();
         completedOk = true;
-        showToast(`✅ 全儀表板已依 ${ACTIVE_ETFS.join(" / ")} 即時更新完成！`);
+        showToast(`✅ 全儀表板已依「Beta」試算表（${ACTIVE_ETFS.join(" / ")}）更新完成！`);
         break;
       } else {
-        setCloudProgress(`<div><strong>步驟 2/4（已耗時 ${elapsed} 秒）：</strong>任務執行中（<code>${target.status}</code>）— 正抓取股價、前十大持倉、板塊、NTM P/E 與最新新聞… ${runLink}</div>`);
+        setCloudProgress(`<div><strong>步驟 2/4（已耗時 ${elapsed} 秒）：</strong>任務執行中（<code>${target.status}</code>）— 正同步「Beta」試算表、即時股價、P/E、新聞與 DeepSeek 分析… ${runLink}</div>`);
       }
     }
 
     if (!completedOk) {
-      throw new Error(`等待超過 120 秒尚未回傳完成狀態。請前往 GitHub Actions 確認任務是否已執行完成，再按一次刷新載入最新資料。`);
+      throw new Error(`等待超過 135 秒尚未回傳完成狀態。請前往 GitHub Actions 確認任務是否已執行完成，再按一次刷新載入最新資料。`);
     }
   } catch (err) {
     console.error(err);
@@ -2448,32 +2723,6 @@ document.getElementById("theme-toggle").addEventListener("click", () => {
   html.setAttribute("data-theme", next);
   document.getElementById("theme-toggle").textContent = next === "dark" ? "☀️ 淺色" : "🌙 深色";
   if (DATA) renderAll();
-});
-
-document.getElementById("add-etf-btn").addEventListener("click", () => {
-  const input = document.getElementById("add-etf-input");
-  const sym = input.value.trim().toUpperCase().replace(/[^A-Z0-9.\-]/g, "");
-  if (!sym) return;
-  if (ACTIVE_ETFS.includes(sym)) {
-    showToast(`${sym} 已在追蹤清單中`);
-    return;
-  }
-  ACTIVE_ETFS.push(sym);
-  saveActiveEtfs();
-  input.value = "";
-  renderAll();
-  showToast(`已加入 ${sym}！請按「🔄 刷新整個儀表板」即時抓取其持倉、板塊與 NTM P/E`);
-});
-document.getElementById("add-etf-input").addEventListener("keydown", e => {
-  if (e.key === "Enter") document.getElementById("add-etf-btn").click();
-});
-
-document.getElementById("reset-etf-btn").addEventListener("click", () => {
-  ACTIVE_ETFS = ["QQQ", "SPMO", "USD", "VOO"];
-  HIDDEN_SERIES.clear();
-  saveActiveEtfs();
-  renderAll();
-  showToast("已重設為預設清單：QQQ / SPMO / USD / VOO");
 });
 
 document.querySelectorAll(".etf-range-btn").forEach(btn => {
