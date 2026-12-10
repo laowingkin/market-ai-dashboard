@@ -1341,7 +1341,7 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
                 {"role": "user", "content": user_msg},
             ],
             "temperature": 0.3,
-            "max_tokens": 2200,
+            "max_tokens": 1600,
         }
         if use_json_mode:
             body["response_format"] = {"type": "json_object"}
@@ -1368,38 +1368,50 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
                 if old_handler is not None:
                     signal.signal(signal.SIGALRM, old_handler)
 
-    # 1. OpenRouter (HK-direct, $0 on :free models! Prioritize fast non-reasoning models + strict 25s wall-clock cap)
+    # 1. OpenRouter (HK-direct, $0 on :free models! Discover live fast :free models + 40s wall-clock cap)
     if or_key and not raw_txt:
-        or_candidates: list[str] = ["openrouter/free"]
+        or_candidates: list[str] = []
         slow_keywords = ("r1", "thinking", "reasoner", "qwq", "o1", "o3", "deep-research")
         m_resp = safe_get("https://openrouter.ai/api/v1/models", timeout=10)
         if m_resp:
             try:
+                all_m = m_resp.json().get("data", [])
                 free_ids = [
-                    m["id"] for m in m_resp.json().get("data", [])
-                    if str(m.get("id", "")).endswith(":free")
+                    m["id"] for m in all_m
+                    if (str(m.get("id", "")).endswith(":free") or (
+                        str((m.get("pricing") or {}).get("prompt", "")) == "0"
+                        and str((m.get("pricing") or {}).get("completion", "")) == "0"
+                    ))
                     and not any(sk in str(m.get("id", "")).lower() for sk in slow_keywords)
                 ]
-                for pref in ("llama-3.3-70b", "gemma-3-27b", "qwen", "mistral", "deepseek"):
+                print(f"[INFO] OpenRouter free models ({len(free_ids)}): {free_ids[:8]}", flush=True)
+                for pref in ("qwen", "llama", "gemma", "mistral", "deepseek", "gemini", "glm", "step"):
                     for fid in free_ids:
                         if pref in fid.lower() and fid not in or_candidates:
                             or_candidates.append(fid)
-                            if len(or_candidates) >= 4:
+                            if len(or_candidates) >= 3:
                                 break
+                    if len(or_candidates) >= 3:
+                        break
+                for fid in free_ids:
+                    if fid not in or_candidates:
+                        or_candidates.append(fid)
                     if len(or_candidates) >= 4:
                         break
-            except Exception:
-                pass
+            except Exception as exc:
+                print(f"[WARN] OpenRouter model list: {exc}", flush=True)
+        if "openrouter/free" not in or_candidates:
+            or_candidates.append("openrouter/free")
+
         for m_id in list(dict.fromkeys(or_candidates))[:3]:
             try:
-                # Avoid forcing response_format on :free routers (some free backends stall/reject it)
                 raw_txt = call_openai_compat(
                     "https://openrouter.ai/api/v1/chat/completions",
                     or_key,
                     m_id,
                     {"HTTP-Referer": "https://laowingkin.github.io/market-ai-dashboard/", "X-Title": "Market AI Dashboard"},
                     use_json_mode=False,
-                    wall_sec=25,
+                    wall_sec=38,
                 )
                 if raw_txt:
                     used_provider = f"OpenRouter ({m_id})"
