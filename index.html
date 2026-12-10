@@ -170,13 +170,13 @@
 
       <div class="subcard p-3 text-xs space-y-1.5">
         <div class="font-bold flex items-center justify-between">
-          <span>🤖 啟用「每日 AI 深度總結」（Gemini 2.5 Flash・免費 $0）</span>
-          <span id="ai-status-modal-pill" class="text-[10.5px] px-2 py-0.5 rounded-full" style="background:color-mix(in srgb,var(--warning) 18%,transparent);color:var(--warning);">檢查中</span>
+          <span>🤖 每日 AI 全頁深度總結（內建 GitHub Models・免費 $0・香港直連）</span>
+          <span id="ai-status-modal-pill" class="text-[10.5px] px-2 py-0.5 rounded-full" style="background:color-mix(in srgb,var(--success) 18%,transparent);color:var(--success);">自動啟用</span>
         </div>
-        <div style="color:var(--muted-foreground);">想每日自動用 AI 撰寫完整繁中大總結、每週新聞分析、FactSet 週報解讀及每個 ETF（含你新加入的如 SCHD）深度短評：</div>
+        <div style="color:var(--muted-foreground);">已直接串接 GitHub Actions 內建 <strong>GitHub Models (GPT-4.1-mini)</strong>，無需 VPN、免申請 Google AI Studio，每日自動用 AI 重寫全頁大總結、新聞分析、FactSet 解讀及各 ETF 深度短評。亦支援可選 OpenRouter Key 切換其他模型：</div>
         <div class="flex flex-wrap items-center gap-2 pt-1">
-          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="pill-btn px-2.5 py-1 rounded text-xs no-underline">1. 免費申請 Gemini Key ↗</a>
-          <a href="https://github.com/laowingkin/market-ai-dashboard/settings/secrets/actions/new" target="_blank" rel="noopener noreferrer" class="pill-btn active px-2.5 py-1 rounded text-xs no-underline">2. 貼到 GitHub Secrets (GEMINI_API_KEY) ↗</a>
+          <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener noreferrer" class="pill-btn px-2.5 py-1 rounded text-xs no-underline">選配：OpenRouter Key（香港直連）↗</a>
+          <a href="https://github.com/laowingkin/market-ai-dashboard/settings/secrets/actions/new" target="_blank" rel="noopener noreferrer" class="pill-btn px-2.5 py-1 rounded text-xs no-underline">設定 OPENROUTER_API_KEY ↗</a>
         </div>
       </div>
 
@@ -2165,7 +2165,7 @@ function openSyncModal() {
   const aiPill = document.getElementById("ai-status-modal-pill");
   if (aiPill) {
     const isOn = aiSt.startsWith("ok");
-    aiPill.textContent = isOn ? "已啟用 (Gemini 2.5 Flash)" : "尚未設定 GEMINI_API_KEY";
+    aiPill.textContent = isOn ? aiSt.replace(/^ok\s*\(/, "已啟用：").replace(/\)$/, "") : (aiSt || "自動啟用中");
     aiPill.style.background = isOn ? "color-mix(in srgb,var(--success) 18%,transparent)" : "color-mix(in srgb,var(--warning) 18%,transparent)";
     aiPill.style.color = isOn ? "var(--success)" : "var(--warning)";
   }

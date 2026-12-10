@@ -1204,22 +1204,26 @@ def refresh_executive_summary_live(data: dict[str, Any], active_etfs: list[str],
 
 def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str], today_str: str) -> str:
     """
-    Full-dashboard FREE-tier Gemini 2.5 Flash editorial synthesis when GEMINI_API_KEY is configured in GitHub Secrets.
-    Synthesizes Executive Summary, Past & Upcoming News/Catalysts, FactSet weekly takeaways,
-    <=100-char ETF commentary, and per-ETF deep sector insight cards for ALL active ETFs (including newly added ones).
-    Cost: $0 on Google AI Studio Free Tier (1 request/day).
+    Zero-setup daily AI editorial synthesis ($0, HK-friendly, no VPN required!):
+    1) Built-in GitHub Models via GITHUB_TOKEN (permissions: models: read) — tries openai/gpt-4.1-mini, openai/gpt-4o-mini
+    2) Optional OpenRouter API (HK-accessible) if OPENROUTER_API_KEY secret is set
+    3) Optional Gemini API if GEMINI_API_KEY secret is set
+    Generates full Traditional Chinese Executive Summary, Past & Upcoming News/Catalysts,
+    FactSet weekly takeaways, <=100-char ETF commentary, and per-ETF deep insight cards for ALL active ETFs.
     """
-    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if not api_key:
-        return "not-configured (需於 GitHub Secrets 加入免費 GEMINI_API_KEY)"
+    gh_token = os.environ.get("GITHUB_TOKEN", "").strip()
+    or_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+    gem_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not (gh_token or or_key or gem_key):
+        return "disabled (no token in local run)"
 
-    # Gather extra English headlines for richer AI synthesis (especially for newly added US ETFs like SCHD)
-    en_q = f"({ ' OR '.join(active_etfs[:5]) } OR S&P 500 OR Federal Reserve OR AI chips) when:7d"
+    # Gather compact English headlines for richer synthesis (especially newly added ETFs like SCHD)
+    en_q = f"({' OR '.join(active_etfs[:5])} OR S&P 500 OR Federal Reserve OR AI chips) when:7d"
     en_url = "https://news.google.com/rss/search?" + urllib.parse.urlencode(
         {"q": en_q, "hl": "en-US", "gl": "US", "ceid": "US:en"}
     )
     en_resp = safe_get(en_url, timeout=15)
-    en_news = parse_rss_items(en_resp.text, limit=8) if en_resp else []
+    en_news = parse_rss_items(en_resp.text, limit=6) if en_resp else []
 
     etf_briefs = {}
     for sym in active_etfs:
@@ -1231,39 +1235,56 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
             "chg_pct": q.get("chg_pct"),
             "ntm_pe": q.get("ntm_pe"),
             "mean_10y": m.get("mean_10y"),
-            "from_52w_high_pct": q.get("from_52w_high_pct"),
+            "dd_52w": q.get("from_52w_high_pct"),
             "vol_60d": q.get("vol_60d"),
-            "expense_ratio": m.get("expense_ratio"),
-            "top_holdings": m.get("top_holdings"),
-            "sectors": m.get("sector_focus"),
+            "er": m.get("expense_ratio"),
+            "top": m.get("top_holdings"),
+            "sec": m.get("sector_focus"),
         }
 
+    # Keep prompt crisp (~2,000 tokens) to stay well within GitHub Models' 8,000-token free input limit
     prompt_ctx = {
         "date": today_str,
         "active_etfs": active_etfs,
         "etfs": etf_briefs,
-        "overlaps": data.get("portfolio_analysis", {}).get("overlap_stocks", [])[:6],
-        "vix": data["sentiment"].get("vix", {}),
-        "cnn": data["sentiment"].get("cnn", {}),
-        "aaii_latest": data["sentiment"].get("aaii_weekly", [{}])[-1],
-        "factset_metrics": {
-            "report_date": data.get("factset", {}).get("report_date"),
-            "forward_pe": data.get("factset", {}).get("forward_pe"),
-            "target_price": data.get("factset", {}).get("target_price"),
-            "guidance_pos_pct": data.get("factset", {}).get("guidance_pos_pct"),
-            "revisions_headline": data.get("factset", {}).get("revisions", {}).get("headline"),
+        "overlaps": [
+            {"ticker": o["ticker"], "sum_w": o["sum_weight"], "etfs": [e["etf"] for e in o["etfs"]]}
+            for o in data.get("portfolio_analysis", {}).get("overlap_stocks", [])[:6]
+        ],
+        "vix": {
+            "latest": data["sentiment"].get("vix", {}).get("latest"),
+            "chg_pct": data["sentiment"].get("vix", {}).get("chg_pct"),
+            "avg_2026": data["sentiment"].get("vix", {}).get("avg_2026"),
         },
-        "factset_latest_rss": data.get("factset", {}).get("latest_articles", [])[:4],
-        "zh_past_news": [{"date": e.get("date"), "title": e.get("title"), "url": e.get("url", "")} for e in data.get("events", {}).get("past", [])[:8]],
-        "en_past_news": [{"date": a.get("date_iso"), "title": a.get("title"), "summary": a.get("summary", "")[:140]} for a in en_news],
-        "upcoming_calendar": [{"date": e.get("date"), "cat": e.get("cat"), "title": e.get("title"), "desc": e.get("desc")} for e in data.get("events", {}).get("next", [])[:8]],
-        "gpu_latest": data.get("ai_compute", {}).get("gpu_daily", [{}])[-1],
-        "tokens_per_day_t": data.get("ai_compute", {}).get("tokens_per_day_t"),
-        "openrouter_live": data.get("ai_compute", {}).get("openrouter_live"),
+        "cnn": {
+            "score": data["sentiment"].get("cnn", {}).get("score"),
+            "rating": data["sentiment"].get("cnn", {}).get("rating_zh"),
+            "1w_ago": data["sentiment"].get("cnn", {}).get("one_week_ago"),
+        },
+        "aaii": data["sentiment"].get("aaii_weekly", [{}])[-1],
+        "factset": {
+            "date": data.get("factset", {}).get("report_date"),
+            "fwd_pe": data.get("factset", {}).get("forward_pe"),
+            "target": data.get("factset", {}).get("target_price"),
+            "pos_guide_pct": data.get("factset", {}).get("guidance_pos_pct"),
+            "rev_note": data.get("factset", {}).get("revisions", {}).get("headline"),
+            "rss": [{"d": a["date"], "t": a["title"]} for a in data.get("factset", {}).get("latest_articles", [])[:3]],
+        },
+        "zh_news": [{"d": e.get("date"), "t": e.get("title"), "u": e.get("url", "")} for e in data.get("events", {}).get("past", [])[:6]],
+        "en_news": [{"d": a.get("date_iso"), "t": a.get("title")} for a in en_news[:5]],
+        "upcoming": [{"d": e.get("date"), "c": e.get("cat"), "t": e.get("title"), "desc": e.get("desc")} for e in data.get("events", {}).get("next", [])[:6]],
+        "ai_gpu": {
+            "latest": data.get("ai_compute", {}).get("gpu_daily", [{}])[-1],
+            "tokens_t": data.get("ai_compute", {}).get("tokens_per_day_t"),
+            "or_live": data.get("ai_compute", {}).get("openrouter_live"),
+        },
     }
 
-    instruction = (
-        "你是頂尖繁體中文美股、ETF 投資組合與 AI 算力研究員。請根據以下今日實盤數據與最新新聞，用精煉專業的繁體中文輸出純 JSON（不可有 markdown 標記），嚴格遵守以下結構：\n"
+    system_msg = (
+        "你是專業繁體中文美股、ETF 投資組合與 AI 算力研究員。請嚴格輸出合法純 JSON（不可有 markdown 標記或額外說明），所有文字必須使用精煉、具數據支撐的繁體中文。"
+    )
+    user_msg = (
+        "請根據以下今日最新實盤數據、新聞與 FactSet 動態，輸出以下 JSON 結構：\n"
         "{\n"
         '  "regime_badge": "14字內市場格局標籤",\n'
         '  "headline": "55字內頂部一句話大總結",\n'
@@ -1274,7 +1295,7 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
         '  "etf_commentary_100": "嚴格 95 字以內的極簡點評，涵蓋目前 active_etfs 估值與波動風險，結尾必須包含（非投資建議）",\n'
         '  "factset_ai_summary": "110字內繁體中文總結 FactSet 最新週報與盈利預估上修/下修趨勢",\n'
         '  "past_events": [\n'
-        '    {"date":"MM/DD（週X）","cat":"macro 或 tech","tag":"4字標籤","impact":"影響哪些 active_etfs","tone":"error|success|warning|primary","title":"32字內精煉繁中標題","desc":"65-95字深度分析事件數據與對持倉的影響","url":"對應原文連結或空字串"}\n'
+        '    {"date":"MM/DD（週X）","cat":"macro 或 tech","tag":"4字標籤","impact":"影響哪些 active_etfs","tone":"error|success|warning|primary","title":"32字內精煉繁中標題","desc":"65-95字深度分析事件數據與對持倉的影響","url":"對應 zh_news 原文連結或空字串"}\n'
         "  ],\n"
         '  "next_events": [\n'
         '    {"date":"MM/DD（週X）","cat":"macro 或 tech","tag":"4字標籤","impact":"影響哪些 active_etfs","tone":"error|warning|primary|muted","title":"32字內催化標題","desc":"55-85字說明市場共識預期與觀察重點"}\n'
@@ -1283,24 +1304,94 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
         '    {"symbol":"ETF代號","title":"ETF 標題與定位","metrics":"關鍵估值與風險指標一行","body":"85-110字針對此 ETF 成分股、估值與在組合中角色的深度短評"}\n'
         "  ]\n"
         "}\n"
-        "規則：past_events 輸出 5 則、next_events 輸出 5-6 則（保留 upcoming_calendar 真實日期）、etf_insights 必須為 active_etfs 中「每一檔」都生成一張深度分析卡！\n\n"
+        "規則：past_events 輸出 5 則、next_events 輸出 5 則（保留 upcoming 真實日期）、etf_insights 必須為 active_etfs 中「每一檔」都生成一張深度分析卡！\n\n"
         + json.dumps(prompt_ctx, ensure_ascii=False)
     )
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
-    try:
-        resp = requests.post(
-            url,
+    raw_txt = None
+    used_provider = ""
+
+    # Helper for OpenAI-compatible Chat Completions (GitHub Models & OpenRouter)
+    def call_openai_compat(endpoint: str, bearer: str, model_id: str, extra_headers: dict[str, str] | None = None) -> str | None:
+        hdrs = {
+            "Authorization": f"Bearer {bearer}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        }
+        if extra_headers:
+            hdrs.update(extra_headers)
+        r = requests.post(
+            endpoint,
+            headers=hdrs,
             json={
-                "contents": [{"parts": [{"text": instruction}]}],
-                "generationConfig": {"responseMimeType": "application/json", "temperature": 0.3},
+                "model": model_id,
+                "messages": [
+                    {"role": "system", "content": system_msg},
+                    {"role": "user", "content": user_msg},
+                ],
+                "temperature": 0.3,
+                "response_format": {"type": "json_object"},
             },
-            timeout=50,
+            timeout=55,
         )
-        if resp.status_code != 200:
-            return f"error (HTTP {resp.status_code})"
-        raw_txt = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
-        # Strip accidental markdown fence if present
+        if r.status_code == 200:
+            return r.json()["choices"][0]["message"]["content"]
+        print(f"[WARN] {endpoint} ({model_id}) HTTP {r.status_code}: {r.text[:180]}")
+        return None
+
+    # 1. Try OpenRouter if user explicitly configured OPENROUTER_API_KEY
+    if or_key and not raw_txt:
+        for m_id in ("deepseek/deepseek-chat-v3-0324:free", "google/gemini-2.0-flash-exp:free", "openai/gpt-4o-mini"):
+            try:
+                raw_txt = call_openai_compat(
+                    "https://openrouter.ai/api/v1/chat/completions",
+                    or_key,
+                    m_id,
+                    {"HTTP-Referer": "https://laowingkin.github.io/market-ai-dashboard/"},
+                )
+                if raw_txt:
+                    used_provider = f"OpenRouter {m_id}"
+                    break
+            except Exception as exc:
+                print(f"[WARN] OpenRouter {m_id}: {exc}")
+
+    # 2. Try built-in ZERO-SETUP GitHub Models via GITHUB_TOKEN ($0, works in HK!)
+    if gh_token and not raw_txt:
+        for m_id in ("openai/gpt-4.1-mini", "openai/gpt-4o-mini"):
+            try:
+                raw_txt = call_openai_compat(
+                    "https://models.github.ai/inference/chat/completions",
+                    gh_token,
+                    m_id,
+                )
+                if raw_txt:
+                    used_provider = f"GitHub Models ({m_id})"
+                    break
+            except Exception as exc:
+                print(f"[WARN] GitHub Models {m_id}: {exc}")
+
+    # 3. Optional Gemini API fallback
+    if gem_key and not raw_txt:
+        try:
+            g_url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gem_key}"
+            r = requests.post(
+                g_url,
+                json={
+                    "contents": [{"parts": [{"text": system_msg + "\n" + user_msg}]}],
+                    "generationConfig": {"responseMimeType": "application/json", "temperature": 0.3},
+                },
+                timeout=50,
+            )
+            if r.status_code == 200:
+                raw_txt = r.json()["candidates"][0]["content"]["parts"][0]["text"]
+                used_provider = "Gemini 2.5 Flash"
+        except Exception as exc:
+            print(f"[WARN] Gemini fallback: {exc}")
+
+    if not raw_txt:
+        return f"fallback ({today_str})"
+
+    try:
         raw_txt = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_txt.strip())
         parsed = json.loads(raw_txt)
 
@@ -1315,7 +1406,7 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
 
         if parsed.get("etf_commentary_100"):
             c100 = parsed["etf_commentary_100"].strip()
-            if len(c100) <= 100:
+            if len(c100) <= 105:
                 data["etf_commentary_100"] = c100
 
         if parsed.get("factset_ai_summary"):
@@ -1330,9 +1421,9 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
         if isinstance(parsed.get("etf_insights"), list) and parsed["etf_insights"]:
             data.setdefault("sector_research", {})["etf_insights"] = parsed["etf_insights"]
 
-        return f"ok (gemini-2.5-flash 全頁 AI 總結, {today_str})"
+        return f"ok ({used_provider}, {today_str})"
     except Exception as exc:
-        print(f"[WARN] Gemini synthesis failed: {exc}")
+        print(f"[WARN] AI JSON parse failed: {exc}")
         return f"fallback ({today_str})"
 
 
