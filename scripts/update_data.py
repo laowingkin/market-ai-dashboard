@@ -1368,10 +1368,30 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
                 if old_handler is not None:
                     signal.signal(signal.SIGALRM, old_handler)
 
-    # 1. OpenRouter (HK-direct, $0 on :free models! Discover live fast :free models + 40s wall-clock cap)
-    if or_key and not raw_txt:
+    def parse_ai_json(text: str | None) -> dict[str, Any] | None:
+        if not text or not isinstance(text, str):
+            return None
+        cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
+        # Strip <think>...</think> blocks if a model emits reasoning tags
+        cleaned = re.sub(r"<think>[\s\S]*?</think>", "", cleaned).strip()
+        j_start = cleaned.find("{")
+        j_end = cleaned.rfind("}")
+        if j_start == -1 or j_end <= j_start:
+            return None
+        try:
+            obj = json.loads(cleaned[j_start:j_end + 1])
+            if isinstance(obj, dict) and (obj.get("headline") or obj.get("past_events")):
+                return obj
+        except Exception as exc:
+            print(f"[WARN] JSON parse err: {exc} | snippet: {cleaned[:140]}", flush=True)
+        return None
+
+    parsed: dict[str, Any] | None = None
+
+    # 1. OpenRouter (HK-direct, $0 on :free models! Prioritize fast flagship free models + validate JSON inside loop)
+    if or_key and not parsed:
         or_candidates: list[str] = []
-        slow_keywords = ("r1", "thinking", "reasoner", "qwq", "o1", "o3", "deep-research")
+        slow_keywords = ("r1", "thinking", "reasoner", "qwq", "o1", "o3", "deep-research", "toolcall", "1.7b", "muse-ember")
         m_resp = safe_get("https://openrouter.ai/api/v1/models", timeout=10)
         if m_resp:
             try:
@@ -1384,75 +1404,85 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
                     ))
                     and not any(sk in str(m.get("id", "")).lower() for sk in slow_keywords)
                 ]
-                print(f"[INFO] OpenRouter free models ({len(free_ids)}): {free_ids[:8]}", flush=True)
-                for pref in ("qwen", "llama", "gemma", "mistral", "deepseek", "gemini", "glm", "step"):
+                print(f"[INFO] OpenRouter free models ({len(free_ids)}): {free_ids[:10]}", flush=True)
+                for pref in ("nemotron-3.5-lightning", "nemotron-3-ultra", "nemotron", "qwen", "llama", "deepseek", "mistral", "gemma", "flint"):
                     for fid in free_ids:
                         if pref in fid.lower() and fid not in or_candidates:
                             or_candidates.append(fid)
-                            if len(or_candidates) >= 3:
+                            if len(or_candidates) >= 6:
                                 break
-                    if len(or_candidates) >= 3:
+                    if len(or_candidates) >= 6:
                         break
                 for fid in free_ids:
                     if fid not in or_candidates:
                         or_candidates.append(fid)
-                    if len(or_candidates) >= 4:
+                    if len(or_candidates) >= 6:
                         break
             except Exception as exc:
                 print(f"[WARN] OpenRouter model list: {exc}", flush=True)
-        if "openrouter/free" not in or_candidates:
-            or_candidates.append("openrouter/free")
 
-        for m_id in list(dict.fromkeys(or_candidates))[:3]:
+        t_budget = time.monotonic()
+        for m_id in list(dict.fromkeys(or_candidates))[:5]:
+            if time.monotonic() - t_budget > 55:
+                print("[WARN] OpenRouter total AI budget (55s) reached", flush=True)
+                break
             try:
-                raw_txt = call_openai_compat(
+                cand_txt = call_openai_compat(
                     "https://openrouter.ai/api/v1/chat/completions",
                     or_key,
                     m_id,
                     {"HTTP-Referer": "https://laowingkin.github.io/market-ai-dashboard/", "X-Title": "Market AI Dashboard"},
                     use_json_mode=False,
-                    wall_sec=38,
+                    wall_sec=28,
                 )
-                if raw_txt:
+                cand_obj = parse_ai_json(cand_txt)
+                if cand_obj:
+                    parsed = cand_obj
                     used_provider = f"OpenRouter ({m_id})"
                     break
+                elif cand_txt:
+                    print(f"[WARN] OpenRouter {m_id} non-JSON output: {cand_txt[:120]}", flush=True)
             except Exception as exc:
                 print(f"[WARN] OpenRouter {m_id}: {exc}", flush=True)
 
     # 2. Groq (HK-direct, $0 free tier, 1,000 req/day, ultra-fast)
-    if groq_key and not raw_txt:
+    if groq_key and not parsed:
         for m_id in ("llama-3.3-70b-versatile", "llama-3.1-8b-instant"):
             try:
-                raw_txt = call_openai_compat(
+                cand_txt = call_openai_compat(
                     "https://api.groq.com/openai/v1/chat/completions",
                     groq_key,
                     m_id,
                     use_json_mode=True,
                     wall_sec=20,
                 )
-                if raw_txt:
+                cand_obj = parse_ai_json(cand_txt)
+                if cand_obj:
+                    parsed = cand_obj
                     used_provider = f"Groq ({m_id})"
                     break
             except Exception as exc:
                 print(f"[WARN] Groq {m_id}: {exc}", flush=True)
 
     # 3. DeepSeek (HK-direct, best Chinese financial prose, ~$0.03/mo)
-    if ds_key and not raw_txt:
+    if ds_key and not parsed:
         try:
-            raw_txt = call_openai_compat(
+            cand_txt = call_openai_compat(
                 "https://api.deepseek.com/chat/completions",
                 ds_key,
                 "deepseek-chat",
                 use_json_mode=True,
                 wall_sec=25,
             )
-            if raw_txt:
+            cand_obj = parse_ai_json(cand_txt)
+            if cand_obj:
+                parsed = cand_obj
                 used_provider = "DeepSeek (deepseek-chat)"
         except Exception as exc:
             print(f"[WARN] DeepSeek: {exc}", flush=True)
 
     # 4. Optional Gemini API fallback
-    if gem_key and not raw_txt:
+    if gem_key and not parsed:
         try:
             g_url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gem_key}"
             r = requests.post(
@@ -1464,22 +1494,17 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
                 timeout=(8, 25),
             )
             if r.status_code == 200:
-                raw_txt = r.json()["candidates"][0]["content"]["parts"][0]["text"]
-                used_provider = "Gemini 2.5 Flash"
+                cand_obj = parse_ai_json(r.json()["candidates"][0]["content"]["parts"][0]["text"])
+                if cand_obj:
+                    parsed = cand_obj
+                    used_provider = "Gemini 2.5 Flash"
         except Exception as exc:
             print(f"[WARN] Gemini fallback: {exc}", flush=True)
 
-    if not raw_txt:
+    if not parsed:
         return f"fallback ({today_str})"
 
     try:
-        raw_txt = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_txt.strip())
-        # Extract outermost JSON object cleanly in case a free model adds brief intro/outro text
-        j_start = raw_txt.find("{")
-        j_end = raw_txt.rfind("}")
-        if j_start != -1 and j_end > j_start:
-            raw_txt = raw_txt[j_start:j_end + 1]
-        parsed = json.loads(raw_txt)
 
         ex = data["executive_summary"]
         if parsed.get("regime_badge"):
