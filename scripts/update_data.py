@@ -863,7 +863,15 @@ def recompute_portfolio_analysis(
             real_weights[tk] = float(w) / 100.0
     use_real_weights = len(real_weights) > 0
 
-    # 1. Constituent overlap across active ETFs (weighted by real portfolio mix + effective leverage!)
+    # 1. Constituent overlap across active ETFs (weighted by real portfolio mix + effective leverage, normalized to 100%)
+    total_eff_lev = (
+        sum(real_weights.get(sym, 0.0) * _leverage_multiplier(sym, catalog[sym]) for sym in active_etfs)
+        if use_real_weights
+        else 1.0
+    )
+    if total_eff_lev <= 0:
+        total_eff_lev = 1.0
+
     stock_map: dict[str, dict[str, Any]] = {}
     for sym in active_etfs:
         etf_w = real_weights.get(sym, 1.0 / max(1, len(active_etfs))) if use_real_weights else (1.0 / max(1, len(active_etfs)))
@@ -880,6 +888,7 @@ def recompute_portfolio_analysis(
                     "etfs": [],
                     "sum_weight": 0.0,
                     "effective_weight": 0.0,
+                    "norm_weight": 0.0,
                     "held_count": 0,
                 },
             )
@@ -887,29 +896,38 @@ def recompute_portfolio_analysis(
             if use_real_weights:
                 entry["sum_weight"] += etf_w * float(h["weight_pct"])
                 entry["effective_weight"] += etf_w * lev_m * float(h["weight_pct"])
+                entry["norm_weight"] += ((etf_w * lev_m) / total_eff_lev) * float(h["weight_pct"])
                 entry["held_count"] += 1
             elif sym != benchmark:
                 entry["sum_weight"] += float(h["weight_pct"])
                 entry["effective_weight"] += float(h["weight_pct"])
+                entry["norm_weight"] += float(h["weight_pct"])
                 entry["held_count"] += 1
 
     all_stocks = list(stock_map.values())
-    all_stocks.sort(key=lambda x: (x["sum_weight"], x["effective_weight"]), reverse=True)
+    all_stocks.sort(
+        key=lambda x: (x["norm_weight"] if use_real_weights else x["sum_weight"], x["sum_weight"]),
+        reverse=True,
+    )
     for st in all_stocks:
         st["sum_weight"] = round(st["sum_weight"], 2 if use_real_weights else 1)
         st["effective_weight"] = round(st["effective_weight"], 2)
+        st["norm_weight"] = round(st["norm_weight"], 2)
 
     overlaps = [v for v in all_stocks if len(v["etfs"]) >= 2]
-    overlaps.sort(key=lambda x: (x["effective_weight"] if use_real_weights else x["held_count"], x["sum_weight"]), reverse=True)
+    overlaps.sort(
+        key=lambda x: (x["norm_weight"] if use_real_weights else x["held_count"], x["sum_weight"]),
+        reverse=True,
+    )
 
-    # 2. Aggregate sector exposure (real market-value weighted when Beta sheet is connected!)
+    # 2. Aggregate sector exposure (leveraged-weighted & normalized to 100% when Beta sheet is connected!)
     held_etfs = active_etfs if use_real_weights else ([s for s in active_etfs if s != benchmark] or active_etfs)
     sec_acc: dict[str, float] = {}
     sec_weight_sum = 0.0
     for sym in held_etfs:
         secs = catalog[sym].get("sectors", [])
         if secs:
-            w = real_weights.get(sym, 0.0) if use_real_weights else 1.0
+            w = (real_weights.get(sym, 0.0) * _leverage_multiplier(sym, catalog[sym])) if use_real_weights else 1.0
             if w <= 0:
                 continue
             sec_weight_sum += w
@@ -1749,7 +1767,7 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
         } if ps.get("holdings") else None,
         "etfs": etf_briefs,
         "top10_stocks": [
-            {"ticker": o["ticker"], "net_w": o["sum_weight"], "eff_w": o.get("effective_weight"), "etfs": [e["etf"] for e in o["etfs"]]}
+            {"ticker": o["ticker"], "share_pct": o.get("norm_weight", o["sum_weight"]), "etfs": [e["etf"] for e in o["etfs"]]}
             for o in (data.get("portfolio_analysis", {}).get("top10_holdings") or data.get("portfolio_analysis", {}).get("overlap_stocks", []))[:10]
         ],
         "vix": {

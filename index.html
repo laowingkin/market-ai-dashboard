@@ -386,7 +386,7 @@
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-2 border-t" style="border-color:var(--card-border);">
         <div class="lg:col-span-7 subcard p-4 space-y-3">
           <div class="flex items-center justify-between flex-wrap gap-2">
-            <h3 class="text-sm font-bold">🏆 實盤組合前十大底層持股（依「Beta」權重加權）</h3>
+            <h3 class="text-sm font-bold">🏆 實盤組合前十大底層持股（依實際影響力排序）</h3>
             <span id="overlap-scope-label" class="text-[11px]" style="color:var(--muted-foreground);"></span>
           </div>
           <div id="dynamic-overlap-table" class="overflow-x-auto"></div>
@@ -395,8 +395,8 @@
 
         <div class="lg:col-span-5 subcard p-4 space-y-3">
           <div class="flex items-center justify-between flex-wrap gap-2">
-            <h3 class="text-sm font-bold">📊 實盤組合板塊曝險分佈（市值加權）</h3>
-            <span class="text-[11px]" style="color:var(--muted-foreground);">依 Beta 實盤權重</span>
+            <h3 class="text-sm font-bold">📊 實盤組合板塊分佈（含槓桿佔比）</h3>
+            <span class="text-[11px]" style="color:var(--muted-foreground);">已計 2× 槓桿 · 總和 100%</span>
           </div>
           <div id="dynamic-sector-bars" class="space-y-2.5 text-xs"></div>
 
@@ -852,6 +852,16 @@ function computeDynamicPortfolioScope() {
     return 1;
   };
 
+  let totalEffLev = 0;
+  if (useRealWeights) {
+    fetched.forEach(sym => {
+      const m = DATA.etf_catalog[sym];
+      const etfW = realWeights[sym] || 0;
+      totalEffLev += etfW * levMult(sym, m);
+    });
+  }
+  if (totalEffLev <= 0) totalEffLev = 1;
+
   const stockMap = {};
   fetched.forEach(sym => {
     const m = DATA.etf_catalog[sym];
@@ -861,38 +871,43 @@ function computeDynamicPortfolioScope() {
       const tk = h.symbol;
       if (!tk || tk === "CASH") return;
       if (!stockMap[tk]) {
-        stockMap[tk] = { ticker: tk, name: h.name, etfs: [], sum_weight: 0, effective_weight: 0, held_count: 0 };
+        stockMap[tk] = { ticker: tk, name: h.name, etfs: [], sum_weight: 0, effective_weight: 0, norm_weight: 0, held_count: 0 };
       }
       const wPct = Number(h.weight_pct) || 0;
       stockMap[tk].etfs.push({ etf: sym, weight_pct: wPct });
       if (useRealWeights) {
         stockMap[tk].sum_weight += etfW * wPct;
         stockMap[tk].effective_weight += etfW * lm * wPct;
+        stockMap[tk].norm_weight += ((etfW * lm) / totalEffLev) * wPct;
         stockMap[tk].held_count += 1;
       } else if (sym !== bench || fetched.length === 1) {
         stockMap[tk].sum_weight += wPct;
         stockMap[tk].effective_weight += wPct;
+        stockMap[tk].norm_weight += wPct;
         stockMap[tk].held_count += 1;
       }
     });
   });
 
   const allStocks = Object.values(stockMap)
-    .sort((a, b) => (b.sum_weight - a.sum_weight) || (b.effective_weight - a.effective_weight));
+    .sort((a, b) => useRealWeights
+      ? (b.norm_weight - a.norm_weight) || (b.sum_weight - a.sum_weight)
+      : (b.sum_weight - a.sum_weight) || (b.effective_weight - a.effective_weight));
 
   const overlaps = allStocks
     .filter(x => x.etfs.length >= 2)
     .sort((a, b) => useRealWeights
-      ? (b.effective_weight - a.effective_weight) || (b.sum_weight - a.sum_weight)
+      ? (b.norm_weight - a.norm_weight) || (b.sum_weight - a.sum_weight)
       : (b.held_count - a.held_count) || (b.etfs.length - a.etfs.length) || (b.sum_weight - a.sum_weight));
 
   const secTarget = useRealWeights ? fetched : (fetched.filter(s => s !== bench).length ? fetched.filter(s => s !== bench) : fetched);
   const secAcc = {};
   let secWeightSum = 0;
   secTarget.forEach(sym => {
-    const secs = DATA.etf_catalog[sym].sectors || [];
+    const m = DATA.etf_catalog[sym];
+    const secs = m.sectors || [];
     if (secs.length) {
-      const w = useRealWeights ? (realWeights[sym] || 0) : 1;
+      const w = useRealWeights ? ((realWeights[sym] || 0) * levMult(sym, m)) : 1;
       if (w <= 0) return;
       secWeightSum += w;
       secs.forEach(s => { secAcc[s.sector] = (secAcc[s.sector] || 0) + w * Number(s.weight_pct || 0); });
@@ -902,7 +917,7 @@ function computeDynamicPortfolioScope() {
     .map(([sector, sum]) => ({ sector, avg_weight_pct: +(sum / Math.max(1e-9, secWeightSum)).toFixed(1) }))
     .sort((a, b) => b.avg_weight_pct - a.avg_weight_pct);
 
-  return { bench, fetched, top10: allStocks.slice(0, 10), overlaps, aggSectors, useRealWeights, realWeights };
+  return { bench, fetched, top10: allStocks.slice(0, 10), overlaps, aggSectors, useRealWeights, realWeights, totalEffLev };
 }
 
 function renderHeader() {
@@ -1763,7 +1778,7 @@ function renderEtfCards() {
 
 function renderDynamicOverlapAndSectors() {
   const scope = computeDynamicPortfolioScope();
-  const modeTag = scope.useRealWeights ? "（實盤市值加權）" : "";
+  const modeTag = scope.useRealWeights ? "（已計 2× 槓桿 · 總和 100%）" : "";
   document.getElementById("overlap-scope-label").textContent = `計算標的：${scope.fetched.join(" + ")}${modeTag}`;
 
   const topList = (scope.top10 && scope.top10.length) ? scope.top10 : scope.overlaps;
@@ -1771,7 +1786,7 @@ function renderDynamicOverlapAndSectors() {
   if (!topList.length) {
     tblEl.innerHTML = `<div class="text-xs p-3" style="color:var(--muted-foreground);">尚無可用底層持股資料。</div>`;
   } else {
-    const colHdr = scope.useRealWeights ? "組合淨權重（含槓桿）" : "合計權重";
+    const colHdr = scope.useRealWeights ? "組合佔比（含槓桿）" : "合計權重";
     tblEl.innerHTML = `<table class="w-full text-xs text-left border-collapse tabular-nums">
       <thead>
         <tr class="border-b" style="border-color:var(--border);color:var(--muted-foreground);">
@@ -1788,7 +1803,7 @@ function renderDynamicOverlapAndSectors() {
             return `<span class="inline-block mr-1 mb-0.5 px-1.5 py-0.5 rounded text-[10.5px]" style="background:color-mix(in srgb,${m.color} 18%,transparent);color:${m.color};">${e.etf} ${e.weight_pct.toFixed(1)}%</span>`;
           }).join("");
           const valCell = scope.useRealWeights
-            ? `<strong>${ov.sum_weight.toFixed(1)}%</strong>${ov.effective_weight > ov.sum_weight + 0.05 ? ` <span class="text-[10.5px]" style="color:var(--warning);">(${ov.effective_weight.toFixed(1)}%)</span>` : ""}`
+            ? `<strong>${ov.norm_weight.toFixed(1)}%</strong>`
             : `<strong>${ov.sum_weight.toFixed(1)}%</strong>`;
           return `<tr class="border-b" style="border-color:var(--card-border);">
             <td class="py-1.5 pr-1.5 font-bold" style="color:var(--muted-foreground);">${idx + 1}</td>
@@ -1806,8 +1821,8 @@ function renderDynamicOverlapAndSectors() {
   if (ACTIVE_ETFS.includes("QQQ") && ACTIVE_ETFS.includes("QLD")) {
     const qqqW = (scope.realWeights["QQQ"] || 0) * 100;
     const qldW = (scope.realWeights["QLD"] || 0) * 100;
-    const effNdx = qqqW + qldW * 2;
-    callout.innerHTML = `<strong style="color:var(--warning);">⚠️ QQQ＋QLD（2× 納指）實盤疊加提醒：</strong>你同時持有 QQQ（${qqqW.toFixed(1)}%）與 2 倍槓桿 QLD（${qldW.toFixed(1)}%），兩者底層均為納斯達克 100，合計<strong>納指有效曝險達 ${effNdx.toFixed(1)}%</strong>；另 SPMO 搭配 USD（2× 半導體）使科技／半導體對 CPI 與聯儲局利率路徑極度敏感，建議持續透過上方 Target Beta 安全帶控管槓桿。`;
+    const ndxShare = scope.totalEffLev > 0 ? ((qqqW + qldW * 2) / scope.totalEffLev) : (qqqW + qldW);
+    callout.innerHTML = `<strong style="color:var(--warning);">⚠️ QQQ＋QLD（2× 納指）實盤疊加提醒：</strong>你同時持有 QQQ（${qqqW.toFixed(1)}%）與 2 倍槓桿 QLD（${qldW.toFixed(1)}%），兩者底層均為納斯達克 100，計入 2× 槓桿後合計<strong>佔全倉風險比重達 ${ndxShare.toFixed(1)}%</strong>；另 SPMO 搭配 USD（2× 半導體）使科技／半導體對 CPI 與聯儲局利率路徑極度敏感，建議持續透過上方 Target Beta 安全帶控管風險。`;
   } else if (ACTIVE_ETFS.includes("SPMO") && ACTIVE_ETFS.includes("USD")) {
     callout.innerHTML = `<strong style="color:var(--warning);">⚠️ SPMO＋USD 隱藏晶片疊加提醒：</strong>SPMO 換倉後重倉記憶體與半導體設備股，疊加 USD（2× 半導體）會放大單一晶片事件波動；但 SPMO 持有醫療與能源成分股可帶來部分防禦對沖。`;
   } else if (scope.overlaps.length > 0) {
