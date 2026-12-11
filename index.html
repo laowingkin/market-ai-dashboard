@@ -383,7 +383,7 @@
 
         <div id="chart-etf-ntm-pe" class="w-full overflow-x-auto"></div>
         <div class="text-[11px] pt-2 border-t leading-relaxed" style="border-color:var(--card-border);color:var(--muted-foreground);">
-          單選一檔持倉 ETF（預設最大持倉）同圖對比<strong>實盤股價（左軸 $，支援對數切換）</strong>與 <strong>NTM P/E（右軸 ×）</strong>；採<strong>三段高精度採樣</strong>（近 2 年逐日收市價、2–5 年週線、5 年以上月線回溯至上市起點），滑鼠移至線上或<strong style="color:var(--success);">綠點（大漲催化）</strong>／<strong style="color:var(--error);">紅點（急跌衝擊）</strong>即可查看歷史關鍵事件。
+          單選一檔持倉 ETF（預設最大持倉）同圖對比<strong>實盤股價（左軸 $，支援對數切換）</strong>與 <strong>NTM P/E（右軸 ×）</strong>；底層完整保存自上市日起<strong>全部每日收市價與 NTM P/E</strong>（QQQ 逾 6,900 個交易日），短區間（YTD／1Y／2Y）顯示完整日線，長區間（3Y–MAX）自動切換週線／雙週／月線顯示並完整保留所有關鍵事件日。
         </div>
       </div>
 
@@ -1512,6 +1512,32 @@ function renderExecutiveSummary() {
   });
 }
 
+function getPeHistoryRows() {
+  if (!DATA) return [];
+  if (Array.isArray(DATA._peRowsCache) && DATA._peRowsCache.length) return DATA._peRowsCache;
+  const cols = DATA.etf_pe_daily_cols;
+  if (cols && Array.isArray(cols.d) && cols.d.length && cols.s) {
+    const dates = cols.d;
+    const eraMap = cols.era || {};
+    const out = dates.map(d => (eraMap[d] ? { d, era: eraMap[d] } : { d }));
+    Object.entries(cols.s).forEach(([k, spec]) => {
+      if (!spec || !Array.isArray(spec.v)) return;
+      const off = Number(spec.off || 0);
+      const vals = spec.v;
+      for (let i = 0; i < vals.length; i++) {
+        const val = vals[i];
+        if (typeof val === "number") {
+          const row = out[off + i];
+          if (row) row[k] = val;
+        }
+      }
+    });
+    DATA._peRowsCache = out;
+    return out;
+  }
+  return Array.isArray(DATA.etf_ntm_pe_history) ? DATA.etf_ntm_pe_history : [];
+}
+
 function filterPeHistory(allRows, range) {
   if (!allRows || !allRows.length) return [];
   const lastDate = allRows[allRows.length - 1].d;
@@ -1521,8 +1547,8 @@ function filterPeHistory(allRows, range) {
   const mm = String(lastMonth).padStart(2, "0");
 
   if (range === "MAX" || range === "10Y+") return allRows;
-  if (range === "20Y") return allRows.filter(r => r.d >= `${lastYear - 20}-${mm}`);
-  if (range === "10Y") return allRows.filter(r => r.d >= `${lastYear - 10}-${mm}`);
+  if (range === "20Y") return allRows.filter(r => r.d >= `${lastYear - 20}-${mm}-${lastDay}`);
+  if (range === "10Y") return allRows.filter(r => r.d >= `${lastYear - 10}-${mm}-${lastDay}`);
   if (range === "5Y") return allRows.filter(r => r.d >= `${lastYear - 5}-${mm}-${lastDay}`);
   if (range === "3Y") return allRows.filter(r => r.d >= `${lastYear - 3}-${mm}-${lastDay}`);
   if (range === "2Y") return allRows.filter(r => r.d >= `${lastYear - 2}-${mm}-${lastDay}`);
@@ -1587,7 +1613,7 @@ function renderEtfPeChart() {
     });
   });
 
-  const allRows = filterPeHistory(DATA.etf_ntm_pe_history, ETF_RANGE);
+  const allRows = filterPeHistory(getPeHistoryRows(), ETF_RANGE);
   // Keep rows where this ETF has at least P/E or Price data
   const rows = allRows.filter(r => typeof r[sk] === "number" || typeof r[pxKey] === "number");
   const container = document.getElementById("chart-etf-ntm-pe");
@@ -1695,7 +1721,7 @@ function renderEtfPeChart() {
 
   let prevValidPx = null;
   let prevValidTs = null;
-  const pointMeta = rows.map((r, i) => {
+  let pointMeta = rows.map((r, i) => {
     const px = (typeof r[pxKey] === "number" && r[pxKey] > 0) ? r[pxKey] : null;
     const pe = (typeof r[sk] === "number" && r[sk] > 0) ? r[sk] : null;
     const curTs = rowTs[i];
@@ -1713,7 +1739,7 @@ function renderEtfPeChart() {
       ? (isLev ? 6.0 : 3.0)
       : (dtDays <= 11 ? (isLev ? 8.5 : 4.5) : (isLev ? 11.0 : 5.8));
     const isBigMove = chgPct !== null && Math.abs(chgPct) >= thresh;
-    return { r, i, x: xPos(i), px, pe, chgPct, ev: null, isBigMove, showEventDot: false, dotDir: chgPct !== null && chgPct < 0 ? "down" : "up" };
+    return { r, i, ts: curTs, x: xPos(i), px, pe, chgPct, ev: null, isBigMove, showEventDot: false, dotDir: chgPct !== null && chgPct < 0 ? "down" : "up" };
   });
 
   // Pass 1: Attach daily AI-captured exact-date catalysts (only if ETF is in ev.etfs and direction matches move)
@@ -1732,7 +1758,7 @@ function renderEtfPeChart() {
     usedMonths.add(pm.r.d.slice(0, 7));
   });
 
-  // Pass 2: Attach each curated historical monthly catalyst AT MOST ONCE (strictly 1 dot per event, no opposite-direction duplicates)
+  // Pass 2: Attach each curated historical monthly catalyst AT MOST ONCE onto the exact sharpest trading day of that month
   const rowsByYm = {};
   pointMeta.forEach(pm => {
     const ym = pm.r.d.slice(0, 7);
@@ -1747,8 +1773,6 @@ function renderEtfPeChart() {
 
     let best = null;
     if (cands.length === 1) {
-      // Single monthly bar: show unless ETF moved strongly in the opposite direction (>3.5% counter-move),
-      // so iconic intra-month flash crashes that bounced by month-end (e.g. Aug 2024 Yen Carry, Apr 2025 Tariffs) still display cleanly
       const only = cands[0];
       if (only.chgPct === null) {
         best = only;
@@ -1758,7 +1782,6 @@ function renderEtfPeChart() {
         best = only;
       }
     } else {
-      // Multiple daily/weekly bars in same month: pick the single strongest same-direction move (fallback to monthly extrema)
       const dirMatched = cands.filter(pm => pm.chgPct !== null && (hev.dir === "up" ? pm.chgPct > 0.1 : pm.chgPct < -0.1));
       if (dirMatched.length) {
         dirMatched.sort((a, b) => Math.abs(b.chgPct) - Math.abs(a.chgPct));
@@ -1773,8 +1796,52 @@ function renderEtfPeChart() {
     best.dotDir = hev.dir === "down" ? "down" : "up";
   });
 
+  // Adaptive visual sampling on top of the full-history daily dataset:
+  // - YTD / 1Y / 2Y (<= 760d): 100% full daily trading-day points
+  // - 3Y / 5Y (761..1900d): Weekly points + all catalyst days
+  // - 10Y (1901..3800d): Bi-weekly points + all catalyst days
+  // - 20Y / MAX (> 3800d): Monthly points + all catalyst days
+  const rawDailyCount = pointMeta.length;
+  let cadenceLbl = "日線";
+  let sampleStepDays = 0;
+  if (spanDays > 3800) {
+    sampleStepDays = 28;
+    cadenceLbl = "月線檢視";
+  } else if (spanDays > 1900) {
+    sampleStepDays = 14;
+    cadenceLbl = "雙週檢視";
+  } else if (spanDays > 760) {
+    sampleStepDays = 7;
+    cadenceLbl = "週線檢視";
+  }
+
+  if (sampleStepDays > 0 && pointMeta.length > 360) {
+    const stepMs = sampleStepDays * 86400000;
+    const sampled = [];
+    let lastSampleTs = -Infinity;
+    const lastIdx = pointMeta.length - 1;
+    for (let i = 0; i <= lastIdx; i++) {
+      const pm = pointMeta[i];
+      if (i === 0 || i === lastIdx || pm.showEventDot || (pm.ts - lastSampleTs) >= stepMs) {
+        sampled.push(pm);
+        if (!pm.showEventDot || (pm.ts - lastSampleTs) >= stepMs * 0.5) {
+          lastSampleTs = pm.ts;
+        }
+      }
+    }
+    sampled.forEach((pm, idx) => { pm.i = idx; });
+    pointMeta = sampled;
+  }
+
+  if (titleEl && rows.length >= 2) {
+    const resTxt = sampleStepDays > 0
+      ? `${cadenceLbl} ${pointMeta.length} 點｜底層 ${rawDailyCount.toLocaleString("en-US")} 日線`
+      : `完整日線 ${pointMeta.length.toLocaleString("en-US")} 點`;
+    titleEl.textContent = `${sym}（${meta.zh_name}）股價 vs NTM Forward P/E 雙軸走勢（${rows[0].d.slice(0, 7)} – ${rows[rows.length - 1].d.slice(0, 7)} · ${resTxt}）`;
+  }
+
   // Pass 3: On multi-decade views (10Y / 20Y / MAX), keep catalyst dots visually balanced without clumping
-  // while preserving every single dot when zoomed into 5Y / 3Y / 1Y / YTD
+  // while preserving every single dot when zoomed into 5Y / 3Y / 2Y / 1Y / YTD
   const minDotGapPx = spanDays > 6500 ? 9 : (spanDays > 3000 ? 7 : 0);
   if (minDotGapPx > 0) {
     let lastKept = null;
