@@ -3187,15 +3187,22 @@ function renderSocialSentiment() {
       return;
     }
 
-    const W = 520, H = 200, pad = { top: 24, right: 42, bottom: 28, left: 38 };
+    const W = 520, H = 205, pad = { top: 24, right: 42, bottom: 28, left: 38 };
     const plotW = W - pad.left - pad.right;
     const plotH = H - pad.top - pad.bottom;
 
     const tsArr = hist.map(p => parseD(p.d));
-    const minTs = tsArr[0], maxTs = tsArr[tsArr.length - 1];
+    const maxTs = tsArr[tsArr.length - 1];
+    const earliestDataMs = parseD(fullHist[0].d);
+    const daysMapLin = { "1M": 30, "3M": 91, "6M": 182, "1Y": 365 };
+    const requestedStart = (SOCIAL_RANGE !== "MAX" && daysMapLin[SOCIAL_RANGE])
+      ? (maxTs - daysMapLin[SOCIAL_RANGE] * 86400000)
+      : tsArr[0];
+    const minTs = Math.min(tsArr[0], Math.max(earliestDataMs, requestedStart));
     const tsSpan = Math.max(86400000, maxTs - minTs);
     const spanDays = tsSpan / 86400000;
-    const xPos = i => pad.left + (maxTs === minTs ? plotW / 2 : ((tsArr[i] - minTs) / tsSpan) * plotW);
+    const xFromMs = ms => pad.left + ((ms - minTs) / tsSpan) * plotW;
+    const xPos = i => xFromMs(tsArr[i]);
 
     const hasBull = hist.filter(p => typeof p.bull_pct === "number").length >= 2;
     const volVals = hist.map(p => Number(p.wsb_comments || p.mentions || 0));
@@ -3211,6 +3218,64 @@ function renderSocialSentiment() {
     const cUp = getCssVar("--success");
     const cDown = getCssVar("--error");
 
+    // Generate STRICTLY LINEAR calendar X-axis ticks (uniform months / bi-months / weeks)
+    const calTicks = [];
+    const pad2 = n => String(n).padStart(2, "0");
+    if (spanDays > 210) {
+      // Bi-monthly 1st-of-month calendar ticks (e.g., 26-01, 26-03, 26-05...)
+      const d0 = new Date(minTs);
+      let yr = d0.getUTCFullYear();
+      let mo = d0.getUTCMonth();
+      if (d0.getUTCDate() > 1) mo += 1;
+      if (mo % 2 === 1) mo += 1; // align to clean even/odd bi-monthly cadence
+      for (let guard = 0; guard < 24; guard++) {
+        const t = Date.UTC(yr, mo, 1);
+        if (t > maxTs) break;
+        if (t >= minTs) {
+          const td = new Date(t);
+          calTicks.push({ ms: t, label: `${String(td.getUTCFullYear()).slice(2)}-${pad2(td.getUTCMonth() + 1)}` });
+        }
+        mo += 2;
+      }
+    } else if (spanDays > 65) {
+      // Monthly 1st-of-month calendar ticks
+      const d0 = new Date(minTs);
+      let yr = d0.getUTCFullYear();
+      let mo = d0.getUTCMonth() + (d0.getUTCDate() > 1 ? 1 : 0);
+      for (let guard = 0; guard < 12; guard++) {
+        const t = Date.UTC(yr, mo, 1);
+        if (t > maxTs) break;
+        if (t >= minTs) {
+          const td = new Date(t);
+          calTicks.push({ ms: t, label: `${pad2(td.getUTCMonth() + 1)}-01` });
+        }
+        mo += 1;
+      }
+    } else {
+      // Uniform 7-day calendar ticks for 1M / short spans
+      const stepMs = (spanDays > 40 ? 10 : 7) * 86400000;
+      for (let t = minTs; t <= maxTs; t += stepMs) {
+        const td = new Date(t);
+        calTicks.push({ ms: t, label: `${pad2(td.getUTCMonth() + 1)}-${pad2(td.getUTCDate())}` });
+      }
+    }
+    // Filter ticks to guarantee >= 48px separation and zero rightmost label collision
+    const finalTicks = [];
+    let lastTickX = -999;
+    calTicks.forEach(tk => {
+      const x = xFromMs(tk.ms);
+      if (x - lastTickX >= 48 && x <= W - pad.right - 22) {
+        finalTicks.push({ ...tk, x });
+        lastTickX = x;
+      }
+    });
+    // Append latest date tick at right edge if >= 42px clear of previous tick
+    const endX = xFromMs(maxTs);
+    if (!finalTicks.length || (endX - finalTicks[finalTicks.length - 1].x) >= 42) {
+      const endLbl = spanDays > 210 ? hist[hist.length - 1].d.slice(2, 7) : hist[hist.length - 1].d.slice(5);
+      finalTicks.push({ ms: maxTs, x: endX, label: endLbl, isEnd: true });
+    }
+
     let svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto select-none">`;
     // Mini Legend
     svg += `<g transform="translate(${pad.left}, 12)" font-size="9.5" fill="${mutedCol}">
@@ -3219,6 +3284,13 @@ function renderSocialSentiment() {
       <text x="${hasBull ? 128 : 12}" y="-2">社群討論量 (右軸)</text>
       ${hasBull ? `<line x1="226" y1="-4.5" x2="240" y2="-4.5" stroke="${mutedCol}" stroke-dasharray="3,2" /><text x="244" y="-2">50% 多空分界</text>` : ""}
     </g>`;
+
+    // Vertical linear calendar gridlines + X-axis labels
+    finalTicks.forEach(tk => {
+      svg += `<line x1="${tk.x.toFixed(1)}" y1="${pad.top}" x2="${tk.x.toFixed(1)}" y2="${H - pad.bottom}" stroke="${gridCol}" stroke-opacity="0.22" stroke-dasharray="2,4" />`;
+      const anc = tk.isEnd ? "end" : (tk.x - pad.left < 18 ? "start" : "middle");
+      svg += `<text x="${tk.x.toFixed(1)}" y="${H - 7}" text-anchor="${anc}" fill="${mutedCol}" font-size="9.5">${tk.label}</text>`;
+    });
 
     // Horizontal gridlines (0, 25, 50, 75, 100%)
     [0, 25, 50, 75, 100].forEach(pct => {
@@ -3234,15 +3306,15 @@ function renderSocialSentiment() {
       }
     });
 
-    // Background Volume Bars
-    const barW = Math.max(2.5, Math.min(11, (plotW / Math.max(4, hist.length)) * 0.55));
+    // Background Volume Bars (width scaled to linear plot density)
+    const barW = Math.max(2.0, Math.min(8.5, (plotW / Math.max(12, hist.length)) * 0.58));
     const baseY = H - pad.bottom;
     hist.forEach((p, i) => {
       const v = Number(p.wsb_comments || p.mentions || 0);
       const cx = xPos(i);
       const y = yVol(v);
       const bh = Math.max(1, baseY - y);
-      svg += `<rect x="${(cx - barW / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" fill="${cBar}" fill-opacity="0.28" rx="1.5" />`;
+      svg += `<rect x="${(cx - barW / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" fill="${cBar}" fill-opacity="0.28" rx="1.2" />`;
     });
 
     // Foreground Bullish % Line (or volume line if no bull_pct)
@@ -3255,19 +3327,13 @@ function renderSocialSentiment() {
       }
     });
     if (linePts.length >= 2) {
-      svg += `<polyline fill="none" stroke="${hasBull ? cLine : cBar}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="${linePts.join(" ")}" />`;
+      svg += `<polyline fill="none" stroke="${hasBull ? cLine : cBar}" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" points="${linePts.join(" ")}" />`;
     }
 
-    // X-axis date ticks (non-overlapping, YY-MM for >6M spans, MM-DD for shorter)
-    const tickIdxs = pickXAxisTicks(hist.length, xPos, 66);
-    tickIdxs.forEach(i => {
-      const anc = i === 0 ? "start" : (i === hist.length - 1 ? "end" : "middle");
-      const dLbl = spanDays > 180 ? hist[i].d.slice(2, 7) : hist[i].d.slice(5);
-      svg += `<text x="${xPos(i).toFixed(1)}" y="${H - 7}" text-anchor="${anc}" fill="${mutedCol}" font-size="9.5">${dLbl}</text>`;
-    });
-
-    // Interactive points
+    // Data point dots: show all dots on shorter windows (<=45 pts), otherwise crisp end-point marker + smooth hover crosshair
+    const showAllDots = hist.length <= 45;
     hist.forEach((p, i) => {
+      if (!showAllDots && i !== hist.length - 1) return;
       const cx = xPos(i);
       const cy = (hasBull && typeof p.bull_pct === "number")
         ? yBull(p.bull_pct)
@@ -3275,18 +3341,50 @@ function renderSocialSentiment() {
       const dotCol = (hasBull && typeof p.bull_pct === "number")
         ? (p.bull_pct >= 58 ? cUp : (p.bull_pct <= 42 ? cDown : cLine))
         : cBar;
-      svg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${hist.length <= 22 ? 3.2 : 2.3}" fill="${dotCol}" stroke="var(--card)" stroke-width="1.1" />`;
-      svg += `<rect class="social-hit" data-i="${i}" x="${(cx - Math.max(6, barW)).toFixed(1)}" y="${pad.top}" width="${Math.max(12, barW * 2).toFixed(1)}" height="${plotH}" fill="transparent" style="cursor:crosshair;" />`;
+      svg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${i === hist.length - 1 ? 3.5 : 2.5}" fill="${dotCol}" stroke="var(--card)" stroke-width="1.2" />`;
     });
 
+    // Dynamic crosshair + hover dot + full-plot nearest-X overlay
+    svg += `<line id="social-crosshair" x1="0" y1="${pad.top}" x2="0" y2="${baseY}" stroke="${mutedCol}" stroke-width="1" stroke-dasharray="3,2" style="display:none;pointer-events:none;" />`;
+    svg += `<circle id="social-hover-dot" cx="0" cy="0" r="4.5" fill="${cLine}" stroke="var(--card)" stroke-width="1.6" style="display:none;pointer-events:none;" />`;
+    svg += `<rect id="social-hover-overlay" x="${pad.left}" y="${pad.top}" width="${plotW}" height="${plotH}" fill="transparent" style="cursor:crosshair;" />`;
     svg += `</svg>`;
     chartEl.innerHTML = svg;
 
-    chartEl.querySelectorAll(".social-hit").forEach(el => {
-      el.addEventListener("mousemove", evt => {
-        const pt = hist[Number(el.dataset.i)];
-        const volNum = Number(pt.wsb_comments || pt.mentions || 0);
+    const svgEl = chartEl.querySelector("svg");
+    const overlay = chartEl.querySelector("#social-hover-overlay");
+    const crossEl = chartEl.querySelector("#social-crosshair");
+    const hDotEl = chartEl.querySelector("#social-hover-dot");
+    if (overlay && svgEl) {
+      overlay.addEventListener("mousemove", evt => {
+        const rect = svgEl.getBoundingClientRect();
+        const svgX = ((evt.clientX - rect.left) / rect.width) * W;
+        const targetMs = minTs + Math.max(0, Math.min(1, (svgX - pad.left) / plotW)) * tsSpan;
+        let bestIdx = 0;
+        let bestDiff = Infinity;
+        for (let i = 0; i < tsArr.length; i++) {
+          const diff = Math.abs(tsArr[i] - targetMs);
+          if (diff < bestDiff) { bestDiff = diff; bestIdx = i; }
+        }
+        const pt = hist[bestIdx];
+        const cx = xPos(bestIdx);
+        const cy = (hasBull && typeof pt.bull_pct === "number")
+          ? yBull(pt.bull_pct)
+          : yVol(Number(pt.wsb_comments || pt.mentions || 0));
         const bp = typeof pt.bull_pct === "number" ? pt.bull_pct : null;
+        const dotCol = bp === null ? cBar : (bp >= 58 ? cUp : (bp <= 42 ? cDown : cLine));
+        if (crossEl) {
+          crossEl.setAttribute("x1", cx.toFixed(1));
+          crossEl.setAttribute("x2", cx.toFixed(1));
+          crossEl.style.display = "";
+        }
+        if (hDotEl) {
+          hDotEl.setAttribute("cx", cx.toFixed(1));
+          hDotEl.setAttribute("cy", cy.toFixed(1));
+          hDotEl.setAttribute("fill", dotCol);
+          hDotEl.style.display = "";
+        }
+        const volNum = Number(pt.wsb_comments || pt.mentions || 0);
         const bc = bp === null ? "var(--muted-foreground)" : (bp >= 58 ? "var(--success)" : (bp <= 42 ? "var(--error)" : "var(--warning)"));
         const bl = bp === null ? "" : (bp >= 58 ? "（偏多）" : (bp <= 42 ? "（偏空）" : "（中性）"));
         showTip(evt, `<div class="font-bold tabular-nums mb-0.5">${pt.d}</div>
@@ -3294,8 +3392,12 @@ function renderSocialSentiment() {
           <div>持倉社群討論量：<strong>${volNum.toLocaleString()}</strong> 則</div>
           ${pt.top_ticker ? `<div>當日最熱持倉：<strong>${pt.top_ticker}</strong></div>` : ""}`);
       });
-      el.addEventListener("mouseleave", hideTip);
-    });
+      overlay.addEventListener("mouseleave", () => {
+        if (crossEl) crossEl.style.display = "none";
+        if (hDotEl) hDotEl.style.display = "none";
+        hideTip();
+      });
+    }
   }
 }
 

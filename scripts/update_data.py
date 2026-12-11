@@ -1758,16 +1758,18 @@ def update_social_sentiment(data: dict[str, Any], active_etfs: list[str], today_
     else:
         today_tr_bull = avg_bull_pct
 
-    # Deep historical backfill via Tradestie (?date=YYYY-MM-DD): probe as far back as available (up to 3 years / 1095d)!
+    # Deep historical backfill via Tradestie (?date=YYYY-MM-DD): uniform weekday-aligned density across full horizon!
     hist_by_date: dict[str, dict[str, Any]] = {}
     for pt in (prev_social.get("history") or []):
         d_k = pt.get("d")
         if d_k:
             hist_by_date[d_k] = dict(pt)
 
+    empty_dates: set[str] = set(prev_social.get("backfill_empty_dates") or [])
     backfilled_cnt = 0
+    remaining_cnt = 0
     max_probe_days = int(prev_social.get("backfill_max_days") or 0)
-    earliest_done = bool(prev_social.get("backfill_complete"))
+    earliest_done = bool(prev_social.get("backfill_uniform_v2"))
     try:
         today_dt = dt.datetime.strptime(today_str, "%Y-%m-%d")
         oldest_existing = min(hist_by_date.keys()) if hist_by_date else today_str
@@ -1780,95 +1782,134 @@ def update_social_sentiment(data: dict[str, Any], active_etfs: list[str], today_
         try:
             rate_limited = {"hits": 0}
 
-            def _fetch_trad_day(d_s: str) -> tuple[str, dict[str, Any] | None]:
-                if rate_limited["hits"] >= 3:
-                    return d_s, None
-                try:
-                    rr = requests.get(
-                        f"https://tradestie.com/api/v1/apps/reddit?date={d_s}",
-                        headers={"User-Agent": HEADERS["User-Agent"], "Accept": "application/json"},
-                        timeout=7,
-                    )
-                    if rr.status_code == 429:
-                        rate_limited["hits"] += 1
-                        return d_s, None
-                    if rr.status_code != 200:
-                        return d_s, None
-                    arr = rr.json()
-                    if not isinstance(arr, list) or not arr:
-                        return d_s, None
-                    c_sum = 0
-                    b_num = 0.0
-                    b_den = 0.0
-                    best_tk = ""
-                    best_c = -1
-                    for row in arr:
-                        tk = str(row.get("ticker") or "").upper().strip()
-                        if tk not in target_meta or tk == "USD":
+            def _fetch_trad_day(d_s: str) -> tuple[str, dict[str, Any] | None, str]:
+                """Returns (date_str, point_or_None, status: 'ok'|'empty'|'err')."""
+                if rate_limited["hits"] >= 4:
+                    return d_s, None, "err"
+                for attempt in range(2):
+                    try:
+                        time.sleep(0.05)
+                        rr = requests.get(
+                            f"https://tradestie.com/api/v1/apps/reddit?date={d_s}",
+                            headers={"User-Agent": HEADERS["User-Agent"], "Accept": "application/json"},
+                            timeout=8,
+                        )
+                        if rr.status_code == 429:
+                            if attempt == 0:
+                                time.sleep(1.0)
+                                continue
+                            rate_limited["hits"] += 1
+                            return d_s, None, "err"
+                        if rr.status_code != 200:
+                            return d_s, None, "err"
+                        arr = rr.json()
+                        if not isinstance(arr, list) or not arr:
+                            return d_s, None, "empty"
+                        c_sum = 0
+                        b_num = 0.0
+                        b_den = 0.0
+                        best_tk = ""
+                        best_c = -1
+                        for row in arr:
+                            tk = str(row.get("ticker") or "").upper().strip()
+                            if tk not in target_meta or tk == "USD":
+                                continue
+                            cm = int(row.get("no_of_comments") or 0)
+                            c_sum += cm
+                            if cm > best_c:
+                                best_c = cm
+                                best_tk = tk
+                            sc = row.get("sentiment_score")
+                            if isinstance(sc, (int, float)):
+                                bp = max(0.0, min(100.0, (float(sc) + 1.0) * 50.0))
+                                b_num += bp * max(1, cm)
+                                b_den += max(1, cm)
+                            elif row.get("sentiment"):
+                                bp = 68.0 if str(row["sentiment"]).lower() == "bullish" else 32.0
+                                b_num += bp * max(1, cm)
+                                b_den += max(1, cm)
+                        if c_sum <= 0 and b_den <= 0:
+                            return d_s, None, "empty"
+                        return d_s, {
+                            "d": d_s,
+                            "wsb_comments": c_sum,
+                            "mentions": c_sum,
+                            "bull_pct": round(b_num / b_den, 1) if b_den > 0 else None,
+                            "top_ticker": best_tk,
+                        }, "ok"
+                    except Exception:
+                        if attempt == 0:
+                            time.sleep(0.4)
                             continue
-                        cm = int(row.get("no_of_comments") or 0)
-                        c_sum += cm
-                        if cm > best_c:
-                            best_c = cm
-                            best_tk = tk
-                        sc = row.get("sentiment_score")
-                        if isinstance(sc, (int, float)):
-                            bp = max(0.0, min(100.0, (float(sc) + 1.0) * 50.0))
-                            b_num += bp * max(1, cm)
-                            b_den += max(1, cm)
-                        elif row.get("sentiment"):
-                            bp = 68.0 if str(row["sentiment"]).lower() == "bullish" else 32.0
-                            b_num += bp * max(1, cm)
-                            b_den += max(1, cm)
-                    if c_sum <= 0 and b_den <= 0:
-                        return d_s, None
-                    return d_s, {
-                        "d": d_s,
-                        "wsb_comments": c_sum,
-                        "mentions": c_sum,
-                        "bull_pct": round(b_num / b_den, 1) if b_den > 0 else None,
-                        "top_ticker": best_tk,
-                    }
-                except Exception:
-                    return d_s, None
+                        return d_s, None, "err"
+                return d_s, None, "err"
 
-            # Step A: Probe boundary depths (120d, 240d, 365d, 540d, 730d, 1095d) to discover Tradestie's deepest available horizon
-            probe_offsets = [120, 240, 365, 540, 730, 1095]
-            probe_dates = [(off, (today_dt - dt.timedelta(days=off)).strftime("%Y-%m-%d")) for off in probe_offsets]
-            deepest_ok = max(existing_span_days, 60)
-            with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
-                probe_results = list(ex.map(lambda p: (p[0], _fetch_trad_day(p[1])), probe_dates))
-            for off, (d_s, res_pt) in probe_results:
-                if res_pt:
-                    hist_by_date[d_s] = res_pt
-                    backfilled_cnt += 1
-                    if off > deepest_ok:
-                        deepest_ok = off
+            def _snap_weekday(d_obj: dt.datetime) -> dt.datetime:
+                # Shift Sat->Fri, Sun->Fri so probes never hit empty weekend snapshots
+                wd = d_obj.weekday()
+                if wd == 5:
+                    return d_obj - dt.timedelta(days=1)
+                if wd == 6:
+                    return d_obj - dt.timedelta(days=2)
+                return d_obj
+
+            # Step A: Probe boundary depths snapped to trading weekdays
+            probe_offsets = [120, 240, 365, 540, 730]
+            deepest_ok = max(existing_span_days, max_probe_days, 60)
+            probe_targets = []
+            for off in probe_offsets:
+                if off <= deepest_ok and deepest_ok >= 360:
+                    continue
+                p_dt = _snap_weekday(today_dt - dt.timedelta(days=off))
+                p_s = p_dt.strftime("%Y-%m-%d")
+                if p_s not in hist_by_date and p_s not in empty_dates:
+                    probe_targets.append((off, p_s))
+            if probe_targets:
+                with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
+                    probe_results = list(ex.map(lambda p: (p[0], _fetch_trad_day(p[1])), probe_targets))
+                for off, (d_s, res_pt, st) in probe_results:
+                    if res_pt:
+                        hist_by_date[d_s] = res_pt
+                        backfilled_cnt += 1
+                        if off > deepest_ok:
+                            deepest_ok = off
+                    elif st == "empty":
+                        empty_dates.add(d_s)
             max_probe_days = max(max_probe_days, deepest_ok)
 
-            # Step B: Build adaptive multi-resolution schedule across [1 .. deepest_ok]
-            offsets: list[int] = []
-            offsets.extend(range(1, min(15, deepest_ok + 1)))               # daily: 1..14d
-            offsets.extend(range(17, min(91, deepest_ok + 1), 3))           # every 3d: 15..90d
-            offsets.extend(range(95, min(181, deepest_ok + 1), 5))          # every 5d: 91..180d
-            offsets.extend(range(187, min(366, deepest_ok + 1), 7))         # weekly: 6M..1Y
-            offsets.extend(range(379, min(731, deepest_ok + 1), 14))        # biweekly: 1Y..2Y
-            offsets.extend(range(751, min(1096, deepest_ok + 1), 21))       # every 3w: 2Y..3Y
+            # Step B: Uniform weekday-aligned cadence across [1 .. deepest_ok] (NO Sunday-only bias!)
+            # - Last 30 days: every trading weekday (Mon-Fri)
+            # - Days 31..365: uniform Mon / Wed / Fri (~12-13 pts/month evenly across the full year!)
+            # - Beyond 365d (if available): every Wednesday
+            target_dates: list[str] = []
+            for off in range(deepest_ok, 0, -1):  # Oldest-first so older months ALWAYS get filled first!
+                cand_dt = today_dt - dt.timedelta(days=off)
+                wd = cand_dt.weekday()
+                if wd >= 5:
+                    continue  # skip Sat/Sun
+                if off <= 30:
+                    keep = True
+                elif off <= 365:
+                    keep = wd in (0, 2, 4)  # Mon, Wed, Fri uniformly across all 12 months
+                else:
+                    keep = wd == 2  # Wed
+                if keep:
+                    d_s = cand_dt.strftime("%Y-%m-%d")
+                    if d_s not in hist_by_date and d_s not in empty_dates:
+                        target_dates.append(d_s)
 
-            cand_dates = [
-                (today_dt - dt.timedelta(days=off)).strftime("%Y-%m-%d")
-                for off in offsets
-                if (today_dt - dt.timedelta(days=off)).strftime("%Y-%m-%d") not in hist_by_date
-            ]
-            # Cap per-run fetch at 70 dates to stay fast and polite; any remainder fills automatically on next run
-            batch = cand_dates[:70]
-            if batch and rate_limited["hits"] < 3:
-                with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
-                    for d_s, res_pt in ex.map(_fetch_trad_day, batch):
+            # Fetch up to 90 missing dates per run with polite concurrency; any remainder completes on next run
+            batch = target_dates[:90]
+            remaining_cnt = max(0, len(target_dates) - len(batch))
+            if batch and rate_limited["hits"] < 4:
+                with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
+                    for d_s, res_pt, st in ex.map(_fetch_trad_day, batch):
                         if res_pt:
                             hist_by_date[d_s] = res_pt
                             backfilled_cnt += 1
-            if len(cand_dates) <= 70 and rate_limited["hits"] < 3:
+                        elif st == "empty":
+                            empty_dates.add(d_s)
+            if remaining_cnt == 0 and rate_limited["hits"] < 4:
                 earliest_done = True
         except Exception as exc:
             print(f"[INFO] Tradestie deep backfill skipped: {exc}", flush=True)
@@ -1895,7 +1936,7 @@ def update_social_sentiment(data: dict[str, Any], active_etfs: list[str], today_
         "bull_pct": avg_bull_pct if avg_bull_pct is not None else today_tr_bull,
         "top_ticker": ticker_rows[0]["ticker"] if ticker_rows else "",
     }
-    history = [hist_by_date[k] for k in sorted(hist_by_date.keys())][-500:]
+    history = [hist_by_date[k] for k in sorted(hist_by_date.keys())][-600:]
 
     port_sent_lbl = (
         "偏多" if (avg_bull_pct is not None and avg_bull_pct >= 58)
@@ -1906,7 +1947,9 @@ def update_social_sentiment(data: dict[str, Any], active_etfs: list[str], today_
         "as_of": today_str,
         "sources": active_sources,
         "backfill_complete": earliest_done,
+        "backfill_uniform_v2": earliest_done,
         "backfill_max_days": max_probe_days,
+        "backfill_empty_dates": sorted(empty_dates)[-400:],
         "summary": {
             "total_mentions": total_mentions,
             "prev_total_mentions": prev_total_mentions,
@@ -1927,10 +1970,16 @@ def update_social_sentiment(data: dict[str, Any], active_etfs: list[str], today_
 
     span_txt = f"{history[0]['d']}..{history[-1]['d']}" if history else today_str
     top_diag = ", ".join(f"{r['ticker']}({r['mentions']})" for r in ticker_rows[:5])
+    month_counts: dict[str, int] = {}
+    for pt in history:
+        ym = str(pt.get("d") or "")[:7]
+        if ym:
+            month_counts[ym] = month_counts.get(ym, 0) + 1
+    m_diag = " ".join(f"{k[2:]}:{v}" for k, v in sorted(month_counts.items()))
     print(
         f"[INFO] Portfolio social sentiment: {len(ticker_rows)}/{len(target_meta)} tickers, "
         f"mentions={total_mentions} ({tot_chg_pct}%), bull={avg_bull_pct}% ({port_sent_lbl}), "
-        f"history={len(history)} pts ({span_txt}, +{backfilled_cnt} backfill, max_d={max_probe_days}), "
+        f"history={len(history)} pts ({span_txt}, +{backfilled_cnt} backfill, rem={remaining_cnt}, max_d={max_probe_days}, months=[{m_diag}]), "
         f"sources={'+'.join(active_sources)}, top=[{top_diag}]",
         flush=True,
     )
