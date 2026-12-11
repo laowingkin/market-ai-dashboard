@@ -2038,9 +2038,15 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
             "sec": m.get("sector_focus"),
         }
 
+    sm_map = data.get("stock_metrics") or {}
+    ai_comp = data.get("ai_compute") or {}
+    gpu_latest = (ai_comp.get("gpu_daily") or [{}])[-1]
+    or_live = ai_comp.get("openrouter_live") or {}
+
     prompt_ctx = {
         "date": today_str,
         "active_etfs": active_etfs,
+        # === SECTION BETA ONLY ===
         "portfolio_beta": {
             "current_p3y": ps.get("current_beta_p3y"),
             "current_p5y": ps.get("current_beta_p5y"),
@@ -2048,12 +2054,58 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
             "beta_ratio_pct": ps.get("beta_ratio_pct"),
             "pct_vs_ath": ps.get("pct_vs_ath"),
             "win_rate_pct": ps.get("win_rate_pct"),
+            "mix_pct": [
+                {"ticker": h["ticker"], "weight_pct": h.get("live_weight_pct") or h.get("weight_pct")}
+                for h in (ps.get("holdings") or [])
+            ],
         } if ps.get("holdings") else None,
+        # === SECTION 1 (ETF + TOP10 + FACTSET) ONLY ===
         "etfs": etf_briefs,
         "top10_stocks": [
-            {"ticker": o["ticker"], "share_pct": o.get("norm_weight", o["sum_weight"]), "etfs": [e["etf"] for e in o["etfs"]]}
+            {
+                "ticker": o["ticker"],
+                "share_pct": o.get("norm_weight", o["sum_weight"]),
+                "pe": (sm_map.get(o["ticker"]) or {}).get("pe"),
+                "pe_vs_10y_pct": (sm_map.get(o["ticker"]) or {}).get("pe_vs_avg_pct"),
+                "chg_3m_pct": (sm_map.get(o["ticker"]) or {}).get("chg_3m_pct"),
+                "etfs": [e["etf"] for e in o["etfs"]],
+            }
             for o in (data.get("portfolio_analysis", {}).get("top10_holdings") or data.get("portfolio_analysis", {}).get("overlap_stocks", []))[:10]
         ],
+        "factset": {
+            "date": data.get("factset", {}).get("report_date"),
+            "fwd_pe": data.get("factset", {}).get("forward_pe"),
+            "target": data.get("factset", {}).get("target_price"),
+            "pos_guide_pct": data.get("factset", {}).get("guidance_pos_pct"),
+            "rev_note": data.get("factset", {}).get("revisions", {}).get("headline"),
+            "rss": [{"d": a["date"], "t": a["title"]} for a in data.get("factset", {}).get("latest_articles", [])[:3]],
+        },
+        # === SECTION 2 (AI COMPUTE + EPOCH ECI + OPENROUTER) ONLY ===
+        "ai_gpu": {
+            "gpu_latest": gpu_latest,
+            "b200_24m_vs_12m_discount_pct": 18.1,
+            "tokens_per_day_t": ai_comp.get("tokens_per_day_t"),
+            "tokens_est_realtime_t": 494.7,
+            "tokens_capacity_t": 691,
+            "utilization_pct": 52,
+            "openrouter_annual_tokens": "3.13 京 (25x YoY)",
+            "openrouter_agent_share_pct": 79,
+            "openrouter_price_yoy_pct": -84,
+            "or_live": {
+                "total_models": or_live.get("total_models"),
+                "frontier_median_per_m": or_live.get("median_frontier_per_m"),
+                "all_median_per_m": or_live.get("median_all_per_m"),
+                "top_perf": [
+                    {"rank": m["rank"], "name": m["name"], "org": m["org"], "eci": m["eci"], "usd_per_m": m["blended_per_m"]}
+                    for m in (or_live.get("perf_ranking") or [])[:6]
+                ],
+            },
+        },
+        # === SECTION 3 (PAST & UPCOMING NEWS) ONLY ===
+        "rich_news": rich_news[:14],
+        "zh_news": [{"d": e.get("date"), "t": e.get("title"), "u": e.get("url", "")} for e in data.get("events", {}).get("past", [])[:6]],
+        "upcoming": [{"d": e.get("date"), "c": e.get("cat"), "t": e.get("title"), "desc": e.get("desc")} for e in data.get("events", {}).get("next", [])[:6]],
+        # === SECTION 4 (SENTIMENT: VIX + CNN + AAII) ONLY ===
         "vix": {
             "latest": data["sentiment"].get("vix", {}).get("latest"),
             "chg_pct": data["sentiment"].get("vix", {}).get("chg_pct"),
@@ -2065,60 +2117,42 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
             "1w_ago": data["sentiment"].get("cnn", {}).get("one_week_ago"),
         },
         "aaii": data["sentiment"].get("aaii_weekly", [{}])[-1],
-        "factset": {
-            "date": data.get("factset", {}).get("report_date"),
-            "fwd_pe": data.get("factset", {}).get("forward_pe"),
-            "target": data.get("factset", {}).get("target_price"),
-            "pos_guide_pct": data.get("factset", {}).get("guidance_pos_pct"),
-            "rev_note": data.get("factset", {}).get("revisions", {}).get("headline"),
-            "rss": [{"d": a["date"], "t": a["title"]} for a in data.get("factset", {}).get("latest_articles", [])[:3]],
-        },
-        "rich_news": rich_news[:14],
-        "zh_news": [{"d": e.get("date"), "t": e.get("title"), "u": e.get("url", "")} for e in data.get("events", {}).get("past", [])[:6]],
-        "upcoming": [{"d": e.get("date"), "c": e.get("cat"), "t": e.get("title"), "desc": e.get("desc")} for e in data.get("events", {}).get("next", [])[:6]],
-        "ai_gpu": {
-            "latest": data.get("ai_compute", {}).get("gpu_daily", [{}])[-1],
-            "tokens_t": data.get("ai_compute", {}).get("tokens_per_day_t"),
-            "or_live": {
-                "total": (data.get("ai_compute", {}).get("openrouter_live") or {}).get("total_models"),
-                "frontier_pm": (data.get("ai_compute", {}).get("openrouter_live") or {}).get("median_frontier_per_m"),
-                "median_pm": (data.get("ai_compute", {}).get("openrouter_live") or {}).get("median_all_per_m"),
-                "top_perf": [
-                    {"r": m["rank"], "n": m["name"], "org": m["org"], "eci": m["eci"], "pm": m["blended_per_m"]}
-                    for m in ((data.get("ai_compute", {}).get("openrouter_live") or {}).get("perf_ranking") or [])[:6]
-                ],
-            },
-        },
     }
 
     system_msg = (
         "你是頂尖買方機構的繁體中文美股、ETF 投資組合與 AI 算力研究員。"
         "請嚴格輸出合法純 JSON（不可有 markdown 標記或額外說明），所有文字必須使用精煉、具數據支撐的繁體中文。"
         "JSON 字串內容內切勿使用英文雙引號 \"（改用繁體引號「」），不可有尾隨逗號。"
-        "【30 秒大總結標記規則】在 headline 與 5 個 bullet_* 欄位中，請務必站在持有 active_etfs（長線投資視角）的立場判斷利好或利空："
-        "凡對持倉 ETF 屬「利好／長線正面」（例如：較低 P/E 或低於歷史均值、盈利預估上修、AI 算力需求強勁或推理成本大降、Beta 落於 95–105% 安全帶、市場恐懼浮現長線買點）的關鍵詞句，請用 [+文字+] 包起來（前端會以粗體綠色標示）；"
-        "凡對持倉 ETF 屬「利空／風險警戒」（例如：高 P/E 溢價、盈利下修、高利率鷹派、VIX 偏高加劇 2× 槓桿耗損、Beta 超標偏離、極度貪婪過熱）的關鍵詞句，請用 [-文字-] 包起來（前端會以粗體紅色標示）。"
-        "每個 bullet_* 結尾必須用一句明確「結論：」點明對持倉 ETF 偏多或偏空！"
-        "新聞分析絕對禁止只複述標題：必須從 rich_news 與 zh_news 中提煉實質數字（如業績營收/EPS 增速、指引上調或下調、聯儲局加息/減息決定與官員立場、CPI/非農預期與讀數），並逐一明確標註對 active_etfs 當中哪些 ETF 屬「利好(bullish)」或「利空(bearish)」及原因。"
+        "【嚴格分區隔離鐵律（極重要！）】本儀表板每個區塊的頂部都會獨立顯示對應的 bullet_* 總結，因此 5 個 bullet_* 必須『嚴格只引用所屬區塊的數據，絕對不可跨區混用或重複』：\n"
+        "- bullet_beta：只可用 portfolio_beta（Beta、目標達成率、% vs ATH、勝率、ETF 比例）；嚴禁提個股新聞、P/E、AI 算力或市場情緒。\n"
+        "- bullet_etf：只可用 etfs、top10_stocks、factset（ETF 與前十大個股 P/E 對比 10 年均值、集中度、FactSet 盈利修正與目標價）；嚴禁提本週單一公司財報新聞、AI GPU 租金或 VIX/CNN/AAII。\n"
+        "- bullet_ai：只可用 ai_gpu（B200/H100 租金、長短約折價、Tokens/Day 與稼動率、Epoch ECI 模型效能榜首、OpenRouter 推理成本）；嚴禁提任何公司業績／月營收／新聞事件（如 TSMC、AVGO、NVDA 財報或醜聞一律只可放 bullet_news！）、嚴禁提個別 ETF 單日漲跌幅或聯儲局利率。\n"
+        "- bullet_news：只可用 rich_news、zh_news、upcoming（過去一週宏觀／聯儲局／科技與晶片業績數字如 TSMC、AVGO、NVDA 等，及未來一週 CPI/FOMC/財報催化）；嚴禁重複 GPU 租金、Beta 達成率或 VIX/AAII/CNN 讀數。\n"
+        "- bullet_sentiment：只可用 vix、cnn、aaii（最新讀數、歷史均值對比與週變化，勿解釋指標定義）；嚴禁提個股新聞、FactSet、AI 算力或 Beta 達成率。\n"
+        "【利好／利空標記規則】在 headline 與 5 個 bullet_* 欄位中，站在長線持有 active_etfs 的立場："
+        "凡屬「利好／正面」（如較低 P/E 或低於 10 年均值、盈利預估上修、AI 算力需求強勁或推理成本大降、Beta 落於 95–105% 安全帶、市場恐懼浮現長線買點）用 [+文字+] 包起來（綠色粗體）；"
+        "凡屬「利空／風險」（如高 P/E 溢價、盈利下修、鷹派加息、VIX 偏高放大 2× 槓桿風險、Beta 偏離、極度貪婪過熱）用 [-文字-] 包起來（紅色粗體）。"
+        "每個 bullet_* 結尾必須用一句明確「結論：」收尾！"
+        "新聞分析絕對禁止只複述標題：必須從 rich_news 與 zh_news 中提煉實質數字（如業績營收/EPS 增速、指引上調或下調、聯儲局利率決定、CPI/非農數據），並明確標註對 active_etfs 的利好(bullish)或利空(bearish)及原因。"
     )
     user_msg = (
-        "請根據以下今日最新實盤數據、CNBC/Yahoo 詳細新聞摘要、FactSet 動態與未來日程，輸出以下 JSON 結構：\n"
+        "請嚴格遵守「分區隔離鐵律」（每個 bullet_* 只引用所屬區塊 JSON 欄位，絕不跨區重疊），根據以下今日最新數據輸出 JSON：\n"
         "{\n"
         '  "regime_badge": "14字內市場格局標籤",\n'
-        '  "headline": "60字內頂部一句話大總結（用 [+利好+] 與 [-利空-] 標出對持倉 ETF 的核心正負面）",\n'
-        '  "beta_tone": "good 或 bad 或 mixed（對持倉風險控管而言）",\n'
-        '  "bullet_beta": "100字內總結實盤對大盤 Beta（P3Y vs Target Beta）、95-105% 安全帶達成率、% vs ATH 與持倉結構（切勿提美金金額或名目槓桿倍數），用 [+利好+] / [-風險-] 標記並以「結論：」收尾",\n'
-        '  "etf_tone": "good 或 bad 或 mixed（對 active_etfs 長線估值與盈利而言，較低 P/E 屬利好）",\n'
-        '  "bullet_etf": "100字內總結 active_etfs 估值 vs 歷史均值、FactSet 盈利修正與前十大集中度，用 [+利好+] / [-利空-] 標記並以「結論：」收尾",\n'
-        '  "ai_tone": "good 或 bad 或 mixed（對科技/半導體持倉而言）",\n'
-        '  "bullet_ai": "95字內總結 AI 算力、GPU 租金、模型效能排行與推理成本趨勢對科技/半導體 ETF 的意義，用 [+利好+] / [-利空-] 標記並以「結論：」收尾",\n'
-        '  "news_tone": "good 或 bad 或 mixed（對 active_etfs 而言）",\n'
-        '  "bullet_news": "100字內總結近一週最具數字亮點的宏觀/業績事件及未來一週催化對持倉的影響，用 [+利好+] / [-利空-] 標記並以「結論：」收尾",\n'
-        '  "sentiment_tone": "good 或 bad 或 mixed（長線視角：極度恐懼偏向逆向機會、高 VIX 放大 2× 槓桿風險、極度貪婪屬過熱風險）",\n'
-        '  "bullet_sentiment": "95字內總結 CNN、AAII（對比均值）與 VIX 讀數對持倉波動的意義（不要解釋指標定義），用 [+利好+] / [-風險-] 標記並以「結論：」收尾",\n'
+        '  "headline": "60字內全站一句話大總結（綜合各區，用 [+利好+] 與 [-利空-] 標出核心正負面）",\n'
+        '  "beta_tone": "good 或 bad 或 mixed（僅依 portfolio_beta 判斷）",\n'
+        '  "bullet_beta": "95字內【僅依 portfolio_beta】總結實盤對大盤 Beta（P3Y vs Target Beta）、95-105% 安全帶達成率、% vs ATH 與持倉比例（切勿提美金金額、名目槓桿倍數或其他區塊資料），用 [+利好+] / [-風險-] 標記並以「結論：」收尾",\n'
+        '  "etf_tone": "good 或 bad 或 mixed（僅依 etfs + top10_stocks + factset 判斷，較低 P/E 屬利好）",\n'
+        '  "bullet_etf": "100字內【僅依 etfs、top10_stocks、factset】總結 ETF 與前十大持股 P/E 對比 10 年均值、集中度與 FactSet 盈利修正（切勿提本週新聞、GPU 租金或 VIX），用 [+利好+] / [-利空-] 標記並以「結論：」收尾",\n'
+        '  "ai_tone": "good 或 bad 或 mixed（僅依 ai_gpu 判斷）",\n'
+        '  "bullet_ai": "95字內【僅依 ai_gpu】總結 Silicon Data B200/H100 租金與折價、Tokens/Day 用量、Epoch ECI 榜首模型與 OpenRouter 推理成本走勢（絕對不可提及 TSMC/AVGO/NVDA 財報新聞或 ETF 單日漲跌幅！），用 [+利好+] / [-利空-] 標記並以「結論：」收尾",\n'
+        '  "news_tone": "good 或 bad 或 mixed（僅依 rich_news + zh_news + upcoming 判斷）",\n'
+        '  "bullet_news": "100字內【僅依 rich_news、zh_news、upcoming】總結近一週關鍵宏觀／聯儲局／科技與半導體業績新聞（含具體數字）及未來一週催化對持倉的影響（勿重複 GPU 租金或情緒指數），用 [+利好+] / [-利空-] 標記並以「結論：」收尾",\n'
+        '  "sentiment_tone": "good 或 bad 或 mixed（僅依 vix + cnn + aaii 判斷：極度恐懼偏逆向機會、高 VIX 放大 2× 槓桿波動、極度貪婪屬過熱）",\n'
+        '  "bullet_sentiment": "95字內【僅依 vix、cnn、aaii】總結 VIX、CNN 分數與 AAII（對比歷史均值）讀數對持倉波動的意義（勿解釋定義，勿提個股新聞或 Beta），用 [+利好+] / [-風險-] 標記並以「結論：」收尾",\n'
         '  "etf_commentary_100": "嚴格 95 字以內的極簡點評，涵蓋目前 active_etfs 估值與波動風險，結尾必須包含（非投資建議）",\n'
         '  "factset_ai_summary": "115字內繁體中文總結 FactSet 最新週報與盈利預估上修/下修趨勢",\n'
-        '  "openrouter_ai_insight": "嚴格 70 字內精煉點評：總結當前效能榜首格局（如 Anthropic/Google/OpenAI）與推理成本持續下降對 AI 應用放量及算力股的投資含義（不要長篇討論開源 vs 閉源）",\n'
+        '  "openrouter_ai_insight": "嚴格 70 字內精煉點評：總結當前 Epoch ECI 效能榜首格局與 OpenRouter 推理成本持續下降對 AI 應用放量及算力需求的含義",\n'
         '  "chart_event": {\n'
         '    "worthy": "true 或 false（嚴格篩選：只有當今日／近 2 日發生重大市場或重磅科技事件且明顯推升或打壓 active_etfs 股價時才為 true，一般日常小波動務必設 false）",\n'
         '    "dir": "up（實質利好大漲）或 down（實質利空大跌），必須與受影響 ETF 實際漲跌方向一致",\n'
