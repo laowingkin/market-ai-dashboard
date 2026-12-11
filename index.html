@@ -391,7 +391,7 @@
 
       <!-- TOP 10 UNDERLYING HOLDINGS & SECTOR WEIGHTS (Weighted by Actual Portfolio Mix) -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-2 border-t" style="border-color:var(--card-border);">
-        <div class="lg:col-span-7 subcard p-4 space-y-3">
+        <div class="lg:col-span-8 subcard p-4 space-y-3">
           <div class="flex items-center justify-between flex-wrap gap-2">
             <h3 class="text-sm font-bold">🏆 實盤組合前十大底層持股（依實際影響力排序）</h3>
             <span id="overlap-scope-label" class="text-[11px]" style="color:var(--muted-foreground);"></span>
@@ -400,7 +400,7 @@
           <div id="overlap-callout" class="text-xs p-3 rounded-lg border leading-relaxed" style="border-color:color-mix(in srgb,var(--warning) 55%,var(--border));background:color-mix(in srgb,var(--warning) 8%,var(--card));"></div>
         </div>
 
-        <div class="lg:col-span-5 subcard p-4 space-y-3">
+        <div class="lg:col-span-4 subcard p-4 space-y-3">
           <div class="flex items-center justify-between flex-wrap gap-2">
             <h3 class="text-sm font-bold">📊 實盤組合板塊分佈（含槓桿佔比）</h3>
             <span class="text-[11px]" style="color:var(--muted-foreground);">已計 2× 槓桿 · 總和 100%</span>
@@ -1928,16 +1928,43 @@ function renderDynamicOverlapAndSectors() {
 
   const topList = (scope.top10 && scope.top10.length) ? scope.top10 : scope.overlaps;
   const tblEl = document.getElementById("dynamic-overlap-table");
+  const stockMetrics = DATA.stock_metrics || {};
+
+  const buildSparkSvg = (pts, chgPct) => {
+    if (!Array.isArray(pts) || pts.length < 3) {
+      return `<span class="text-[10.5px]" style="color:var(--muted-foreground);">—</span>`;
+    }
+    const w = 74, h = 24, padX = 2, padY = 3;
+    const minV = Math.min(...pts);
+    const maxV = Math.max(...pts);
+    const span = Math.max(1e-6, maxV - minV);
+    const col = (chgPct || 0) >= 0 ? getCssVar("--success") : getCssVar("--error");
+    const coords = pts.map((v, i) => {
+      const x = padX + (i / (pts.length - 1)) * (w - padX * 2);
+      const y = padY + ((maxV - v) / span) * (h - padY * 2);
+      return [x, y];
+    });
+    const linePts = coords.map(c => `${c[0].toFixed(1)},${c[1].toFixed(1)}`).join(" ");
+    const areaPts = `${padX},${h - 1} ${linePts} ${(w - padX).toFixed(1)},${h - 1}`;
+    const last = coords[coords.length - 1];
+    return `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" class="shrink-0 overflow-visible">
+      <polygon points="${areaPts}" fill="${col}" fill-opacity="0.14" />
+      <polyline fill="none" stroke="${col}" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" points="${linePts}" />
+      <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="2.2" fill="${col}" />
+    </svg>`;
+  };
+
   if (!topList.length) {
     tblEl.innerHTML = `<div class="text-xs p-3" style="color:var(--muted-foreground);">尚無可用底層持股資料。</div>`;
   } else {
-    const colHdr = scope.useRealWeights ? "組合佔比（含槓桿）" : "合計權重";
-    tblEl.innerHTML = `<table class="w-full text-xs text-left border-collapse tabular-nums">
+    const colHdr = scope.useRealWeights ? "組合佔比" : "合計權重";
+    tblEl.innerHTML = `<table class="w-full text-xs text-left border-collapse tabular-nums" style="min-width:560px;">
       <thead>
         <tr class="border-b" style="border-color:var(--border);color:var(--muted-foreground);">
-          <th class="py-1.5 pr-1.5 font-medium w-6">#</th>
-          <th class="py-1.5 pr-2 font-medium">底層個股</th>
-          <th class="py-1.5 px-2 font-medium">來源 ETF 成分權重</th>
+          <th class="py-1.5 pr-1.5 font-medium w-5">#</th>
+          <th class="py-1.5 pr-2 font-medium">底層個股 ＆ 來源 ETF</th>
+          <th class="py-1.5 px-2 font-medium">近 3 月股價走勢</th>
+          <th class="py-1.5 px-2 font-medium text-right">NTM P/E (vs 10Y)</th>
           <th class="py-1.5 pl-2 font-medium text-right">${colHdr}</th>
         </tr>
       </thead>
@@ -1945,16 +1972,50 @@ function renderDynamicOverlapAndSectors() {
         ${topList.slice(0, 10).map((ov, idx) => {
           const badges = ov.etfs.map(e => {
             const m = getEtfMeta(e.etf);
-            return `<span class="inline-block mr-1 mb-0.5 px-1.5 py-0.5 rounded text-[10.5px]" style="background:color-mix(in srgb,${m.color} 18%,transparent);color:${m.color};">${e.etf} ${e.weight_pct.toFixed(1)}%</span>`;
+            return `<span class="inline-block mr-1 px-1.5 py-0.2 rounded text-[10px]" style="background:color-mix(in srgb,${m.color} 16%,transparent);color:${m.color};">${e.etf} ${e.weight_pct.toFixed(1)}%</span>`;
           }).join("");
+
+          const sm = stockMetrics[ov.ticker] || {};
+          const chg3m = typeof sm.chg_3m_pct === "number" ? sm.chg_3m_pct : null;
+          const chg3mCol = chg3m === null ? "var(--muted-foreground)" : (chg3m >= 0 ? "var(--success)" : "var(--error)");
+          const pxTxt = typeof sm.price === "number" ? `$${sm.price.toFixed(sm.price >= 100 ? 0 : 1)}` : "";
+          const sparkCell = sm.spark
+            ? `<div class="flex items-center gap-2">
+                ${buildSparkSvg(sm.spark, chg3m)}
+                <div class="leading-tight">
+                  <div class="text-[11px] font-bold" style="color:${chg3mCol};">${chg3m !== null ? `${chg3m >= 0 ? "+" : ""}${chg3m.toFixed(1)}%` : "—"}</div>
+                  ${pxTxt ? `<div class="text-[10px]" style="color:var(--muted-foreground);">${pxTxt}</div>` : ""}
+                </div>
+              </div>`
+            : `<span class="text-[11px]" style="color:var(--muted-foreground);">待同步</span>`;
+
+          let peCell = `<span class="text-[11px]" style="color:var(--muted-foreground);">—</span>`;
+          if (typeof sm.pe === "number") {
+            const vsPct = typeof sm.pe_vs_avg_pct === "number" ? sm.pe_vs_avg_pct : null;
+            const peCol = vsPct === null
+              ? "var(--foreground)"
+              : (vsPct <= 0 ? "var(--success)" : (vsPct >= 10 ? "var(--error)" : "var(--warning)"));
+            const avgTxt = typeof sm.pe_10y_avg === "number"
+              ? `${vsPct !== null ? `${vsPct > 0 ? "+" : ""}${vsPct.toFixed(0)}% ` : ""}vs ${sm.pe_10y_avg.toFixed(1)}×`
+              : (sm.pe_type || "NTM");
+            peCell = `<div class="leading-tight">
+              <div class="font-bold" style="color:${peCol};">${sm.pe.toFixed(1)}×</div>
+              <div class="text-[10px]" style="color:${vsPct !== null ? peCol : "var(--muted-foreground)"};opacity:0.9;">${avgTxt}</div>
+            </div>`;
+          }
+
           const valCell = scope.useRealWeights
             ? `<strong>${ov.norm_weight.toFixed(1)}%</strong>`
             : `<strong>${ov.sum_weight.toFixed(1)}%</strong>`;
           return `<tr class="border-b" style="border-color:var(--card-border);">
-            <td class="py-1.5 pr-1.5 font-bold" style="color:var(--muted-foreground);">${idx + 1}</td>
-            <td class="py-1.5 pr-2"><strong>${ov.ticker}</strong> <span class="text-[11px]" style="color:var(--muted-foreground);">${ov.name}</span></td>
-            <td class="py-1.5 px-2">${badges}</td>
-            <td class="py-1.5 pl-2 text-right">${valCell}</td>
+            <td class="py-2 pr-1.5 font-bold align-middle" style="color:var(--muted-foreground);">${idx + 1}</td>
+            <td class="py-2 pr-2 align-middle">
+              <div class="leading-tight"><strong>${ov.ticker}</strong> <span class="text-[11px]" style="color:var(--muted-foreground);">${ov.name}</span></div>
+              <div class="mt-0.5 flex flex-wrap gap-y-0.5">${badges}</div>
+            </td>
+            <td class="py-2 px-2 align-middle">${sparkCell}</td>
+            <td class="py-2 px-2 text-right align-middle">${peCell}</td>
+            <td class="py-2 pl-2 text-right align-middle">${valCell}</td>
           </tr>`;
         }).join("")}
       </tbody>

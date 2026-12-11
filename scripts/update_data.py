@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import concurrent.futures
 import csv
 import datetime as dt
 import email.utils
@@ -976,9 +977,147 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
     # Recompute dynamic portfolio overlap, aggregate sectors, and executive summary
     recompute_portfolio_analysis(data, active_etfs, benchmark, today_str)
 
+    # Fetch 3-month price sparklines & latest NTM P/E (vs 10Y average) for Top 10 underlying portfolio stocks
+    fetch_top10_stock_metrics(data, today_str)
+
     q_st = f"ok ({ok_quotes}/{len(active_etfs)} ETFs, {today_str})"
     pe_st = f"ok ({','.join(ok_pe) if ok_pe else 'carried'}, {today_str})"
     return q_st, pe_st
+
+
+# Curated 10-year historical median Forward (NTM) P/E benchmarks for major Nasdaq-100 / Semi / S&P Momentum stocks
+STOCK_PE_10Y_AVG: dict[str, float] = {
+    "NVDA": 32.0, "AAPL": 23.5, "MSFT": 27.5, "AMZN": 42.0, "AVGO": 20.5,
+    "META": 21.5, "GOOGL": 21.5, "GOOG": 21.5, "TSLA": 65.0, "COST": 36.0,
+    "NFLX": 35.0, "AMD": 31.0, "MU": 12.5, "TSM": 18.5, "QCOM": 15.0,
+    "TXN": 24.0, "INTC": 15.5, "AMAT": 17.5, "LRCX": 18.0, "KLAC": 19.5,
+    "ASML": 31.0, "PLTR": 65.0, "GE": 20.0, "WMT": 24.0, "JPM": 11.5,
+    "LLY": 32.0, "MRVL": 28.0, "ORCL": 18.5, "CRM": 32.0, "CSCO": 14.5,
+    "PEP": 22.0, "TMUS": 24.0, "LIN": 26.0, "ISRG": 48.0, "APP": 35.0,
+    "ARM": 55.0, "SNPS": 34.0, "CDNS": 38.0, "ADI": 23.0, "NXPI": 16.0,
+    "MPWR": 38.0, "ON": 15.0, "MCHP": 20.0, "CRWD": 65.0, "PANW": 48.0,
+    "ADBE": 31.0, "INTU": 33.0, "BKNG": 22.0, "V": 27.5, "MA": 31.5,
+    "UNH": 19.0, "XOM": 14.0, "CVX": 13.5, "GS": 12.0, "BAC": 11.5,
+    "WFC": 11.5, "CAT": 16.0, "RTX": 17.5, "UBER": 35.0, "ANET": 32.0,
+    "CEG": 24.0, "VST": 16.0, "GEV": 30.0, "HOOD": 35.0, "IBKR": 18.0,
+    "RCL": 15.0, "PM": 16.5, "T": 10.5, "IBM": 14.5, "BRK.B": 20.0,
+    "JNJ": 16.5, "PG": 23.0, "HD": 22.5, "ABBV": 13.5, "MRK": 14.5,
+    "GILD": 12.0, "AMGN": 14.5, "SBUX": 25.0, "NKE": 26.0, "DIS": 20.0,
+    "CMCSA": 13.0, "HON": 20.0, "AXP": 16.0, "MS": 13.0, "BLK": 18.5,
+    "C": 9.5, "SCHW": 21.0, "KKR": 18.0, "BX": 22.0, "PH": 18.0,
+}
+
+
+def fetch_top10_stock_metrics(data: dict[str, Any], today_str: str) -> None:
+    """Fetch 3-month daily price sparkline + live NTM P/E vs 10Y average for Top 10 underlying portfolio stocks."""
+    if yf is None:
+        return
+    pa = data.get("portfolio_analysis") or {}
+    top_list = pa.get("top10_holdings") or pa.get("overlap_stocks") or []
+    tickers: list[str] = []
+    for item in top_list[:12]:
+        tk = str(item.get("ticker") or "").upper().strip()
+        if tk and tk not in tickers:
+            tickers.append(tk)
+    if not tickers:
+        return
+
+    existing = data.get("stock_metrics") or {}
+
+    def _fetch_one(tk: str) -> tuple[str, dict[str, Any] | None]:
+        yf_sym = tk.replace(".", "-")
+        prev = existing.get(tk) or {}
+        rec: dict[str, Any] = dict(prev)
+        rec["updated"] = today_str
+        try:
+            t = yf.Ticker(yf_sym)
+            # 1. Recent 3-month daily price sparkline (~28 points)
+            h3m = t.history(period="3mo", interval="1d", auto_adjust=False)
+            if h3m is not None and len(h3m) >= 5:
+                closes = [float(v) for v in h3m["Close"].dropna().tolist() if float(v) > 0]
+                if len(closes) >= 5:
+                    n = len(closes)
+                    if n > 28:
+                        step = (n - 1) / 27.0
+                        sampled = [round(closes[int(round(k * step))], 2) for k in range(28)]
+                        sampled[-1] = round(closes[-1], 2)
+                    else:
+                        sampled = [round(v, 2) for v in closes]
+                    rec["spark"] = sampled
+                    rec["price"] = round(closes[-1], 2)
+                    rec["chg_3m_pct"] = round(((closes[-1] - closes[0]) / closes[0]) * 100.0, 1)
+
+            # 2. Live Forward (NTM) P/E & current quote
+            info = {}
+            try:
+                info = t.info or {}
+            except Exception:
+                info = {}
+            reg_px = info.get("regularMarketPrice") or info.get("currentPrice")
+            if isinstance(reg_px, (int, float)) and reg_px > 0:
+                rec["price"] = round(float(reg_px), 2)
+                if rec.get("spark"):
+                    rec["spark"][-1] = rec["price"]
+                    if rec["spark"][0] > 0:
+                        rec["chg_3m_pct"] = round(((rec["price"] - rec["spark"][0]) / rec["spark"][0]) * 100.0, 1)
+
+            fpe = info.get("forwardPE")
+            tpe = info.get("trailingPE")
+            if isinstance(fpe, (int, float)) and 2 < fpe < 350:
+                rec["pe"] = round(float(fpe), 1)
+                rec["pe_type"] = "NTM"
+            elif isinstance(tpe, (int, float)) and 2 < tpe < 350:
+                rec["pe"] = round(float(tpe), 1)
+                rec["pe_type"] = "TTM"
+
+            # 3. 10Y historical average P/E (curated benchmark or dynamic 10Y detrended fallback)
+            avg_10y = STOCK_PE_10Y_AVG.get(tk)
+            if avg_10y is None and rec.get("pe"):
+                try:
+                    h10 = t.history(period="10y", interval="1mo", auto_adjust=False)
+                    if h10 is not None and len(h10) >= 24:
+                        mpx = {
+                            ts.strftime("%Y-%m"): round(float(row["Close"]), 2)
+                            for ts, row in h10.iterrows()
+                            if row.get("Close") is not None and not math.isnan(float(row["Close"])) and float(row["Close"]) > 0
+                        }
+                        if len(mpx) >= 24:
+                            _, calc_mean = build_detrended_pe_series(mpx, float(rec["pe"]), sorted(mpx.keys()))
+                            if calc_mean and 4 < calc_mean < 250:
+                                avg_10y = round(float(calc_mean), 1)
+                except Exception:
+                    pass
+            if avg_10y is not None:
+                rec["pe_10y_avg"] = round(float(avg_10y), 1)
+            if rec.get("pe") and rec.get("pe_10y_avg"):
+                rec["pe_vs_avg_pct"] = round(((rec["pe"] - rec["pe_10y_avg"]) / rec["pe_10y_avg"]) * 100.0, 1)
+
+            return tk, rec
+        except Exception as exc:
+            print(f"[WARN] stock_metrics {tk}: {exc}", flush=True)
+            return tk, (prev if prev else None)
+
+    out_metrics: dict[str, Any] = dict(existing)
+    ok_cnt = 0
+    diag: list[str] = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:
+        for tk, rec in ex.map(_fetch_one, tickers):
+            if rec and (rec.get("spark") or rec.get("pe")):
+                out_metrics[tk] = rec
+                ok_cnt += 1
+                pe_s = f"{rec['pe']}x" if rec.get("pe") else "n/a"
+                vs_s = f"({rec['pe_vs_avg_pct']:+.0f}%)" if rec.get("pe_vs_avg_pct") is not None else ""
+                c3_s = f"{rec['chg_3m_pct']:+.1f}%" if rec.get("chg_3m_pct") is not None else ""
+                diag.append(f"{tk}:{pe_s}{vs_s}/{c3_s}")
+
+    # Keep metrics clean (only retain active top tickers + recent ones, max 25)
+    keep_keys = set(tickers)
+    trimmed = {k: out_metrics[k] for k in tickers if k in out_metrics}
+    for k, v in out_metrics.items():
+        if k not in keep_keys and len(trimmed) < 25:
+            trimmed[k] = v
+    data["stock_metrics"] = trimmed
+    print(f"[INFO] Top-10 stock metrics: {ok_cnt}/{len(tickers)} ok | {' '.join(diag[:10])}", flush=True)
 
 
 def _leverage_multiplier(sym: str, catalog_entry: dict[str, Any]) -> float:
