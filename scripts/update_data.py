@@ -2455,16 +2455,22 @@ def update_tokens_per_day(data: dict[str, Any], today_str: str) -> str:
 
 # Rolling official 2026–2027 US Macro & FOMC Calendar (auto-retires past dates)
 MACRO_CALENDAR_2026_2027 = [
-    {"iso": "2026-12-10", "tag": "重磅通膨", "tone": "error", "title": "美國 11 月 CPI 與核心 CPI（08:30 ET）＋ 初請失業金", "desc": "市場預估整體 CPI 年增 3.7%、核心年增 2.9%，左右 2027 鷹派升息定價與 VIX。"},
+    {"iso": "2026-12-10", "tag": "重磅通膨", "tone": "warning", "title": "美國 11 月 CPI 與核心 CPI（08:30 ET）＋ 初請失業金", "desc": "市場預估整體 CPI 年增 3.7%、核心年增 2.9%，左右 2027 利率定價與 VIX。"},
     {"iso": "2026-12-15", "tag": "通膨前瞻", "tone": "warning", "title": "美國 11 月 PPI 生產者物價指數（08:30 ET）", "desc": "追蹤企業端批發物價走勢，為 12/23 PCE 提供關鍵領先線索。"},
     {"iso": "2026-12-16", "tag": "消費動能", "tone": "warning", "title": "美國 11 月零售銷售（Retail Sales，08:30 ET）", "desc": "檢視高利率與 5% 債息環境下年底假期消費韌性。"},
-    {"iso": "2026-12-23", "tag": "核心通膨", "tone": "error", "title": "美國 11 月 PCE 通膨 ＆ Q3 GDP 終值（08:30 ET）", "desc": "聯準會最關注的通膨指標，檢驗 3.8% PCE 黏性是否緩解。"},
-    {"iso": "2027-01-08", "tag": "就業數據", "tone": "error", "title": "美國 12 月非農就業報告（NFP，08:30 ET）", "desc": "驗證 11 月非農轉負是否為短期雜訊或勞動市場實質降溫。"},
-    {"iso": "2027-01-13", "tag": "重磅通膨", "tone": "error", "title": "美國 12 月 CPI 消費者物價指數（08:30 ET）", "desc": "1 月 FOMC 議息前最後一份關鍵通膨報告。"},
-    {"iso": "2027-01-27", "tag": "聯準會利率", "tone": "error", "title": "2027 首次 FOMC 利率決議（14:00 ET）", "desc": "檢視聯準會是否延續 4.00%–4.25% 或啟動點陣圖暗示的 2027 升息路徑。"},
+    {"iso": "2026-12-17", "tag": "就業／製造", "tone": "primary", "title": "美國初請失業金人數 ＆ 費城聯儲製造業指數（08:30 ET）", "desc": "追蹤高頻勞動市場韌性與製造業新訂單動能。"},
+    {"iso": "2026-12-18", "tag": "四巫日／調倉", "tone": "warning", "title": "美股季度四巫日（Quadruple Witching）＆ 納指 100 年度成分調整", "desc": "指數期貨與選擇權同步結算，疊加 QQQ/QLD 年度權重調整，尾盤成交量與波動通常放大。"},
+    {"iso": "2026-12-22", "tag": "資本開支", "tone": "primary", "title": "美國 11 月耐用品訂單（Durable Goods，08:30 ET）", "desc": "檢視企業核心資本財訂單與科技／設備投資意願。"},
+    {"iso": "2026-12-23", "tag": "核心通膨", "tone": "warning", "title": "美國 11 月 PCE 通膨 ＆ Q3 GDP 終值（08:30 ET）", "desc": "聯準會最關注的通膨指標，檢驗核心 PCE 黏性是否緩解。"},
+    {"iso": "2026-12-30", "tag": "聯準會紀要", "tone": "warning", "title": "聯準會 12 月 FOMC 會議紀要（14:00 ET）", "desc": "揭示委員對 2027 利率路徑、通膨黏性與縮表節奏的內部分歧。"},
+    {"iso": "2027-01-05", "tag": "製造景氣", "tone": "primary", "title": "美國 12 月 ISM 製造業 PMI（10:00 ET）", "desc": "年初首份製造業景氣與價格分項指標，觀察工業與晶片需求庫存週期。"},
+    {"iso": "2027-01-06", "tag": "AI 產業催化", "tone": "primary", "title": "CES 2027 消費電子展（NVDA／AMD／AI 晶片主題演講）", "desc": "半導體與 AI 巨頭發表次世代 GPU／邊緣 AI 產品路線圖，牽動 USD 與 QQQ 情緒。"},
+    {"iso": "2027-01-08", "tag": "就業數據", "tone": "warning", "title": "美國 12 月非農就業報告（NFP，08:30 ET）", "desc": "驗證美國勞動市場是否實質降溫及薪資增速變化。"},
+    {"iso": "2027-01-13", "tag": "重磅通膨", "tone": "warning", "title": "美國 12 月 CPI 消費者物價指數（08:30 ET）", "desc": "1 月 FOMC 議息前最後一份關鍵通膨報告。"},
+    {"iso": "2027-01-27", "tag": "聯準會利率", "tone": "warning", "title": "2027 首次 FOMC 利率決議（14:00 ET）", "desc": "檢視聯準會利率立場與對 2027 貨幣政策路徑的最新表態。"},
     {"iso": "2027-02-05", "tag": "就業數據", "tone": "warning", "title": "美國 1 月非農就業報告（NFP，08:30 ET）", "desc": "含年度基準修訂，影響美債殖利率與科技股估值。"},
-    {"iso": "2027-02-11", "tag": "重磅通膨", "tone": "error", "title": "美國 1 月 CPI 消費者物價指數（08:30 ET）", "desc": "年初企業調價效應測試。"},
-    {"iso": "2027-03-17", "tag": "聯準會利率", "tone": "error", "title": "FOMC 利率決議與最新點陣圖（SEP，14:00 ET）", "desc": "季度經濟預測更新，同時逢 SPMO 3 月半年大換倉窗口。"},
+    {"iso": "2027-02-11", "tag": "重磅通膨", "tone": "warning", "title": "美國 1 月 CPI 消費者物價指數（08:30 ET）", "desc": "年初企業調價效應測試。"},
+    {"iso": "2027-03-17", "tag": "聯準會利率", "tone": "warning", "title": "FOMC 利率決議與最新點陣圖（SEP，14:00 ET）", "desc": "季度經濟預測更新，同時逢 SPMO 3 月半年大換倉窗口。"},
 ]
 
 WEEKDAY_ZH = ["週一", "週二", "週三", "週四", "週五", "週六", "週日"]
@@ -2785,9 +2791,9 @@ def update_news_and_catalysts(data: dict[str, Any], active_etfs: list[str], toda
         r = safe_get(url, timeout=18)
         return parse_rss_items(r.text, limit=limit) if r else []
 
-    macro_raw = fetch_gnews("美股 聯準會 OR FOMC OR CPI OR 非農 OR 美債 when:7d", limit=5)
+    macro_raw = fetch_gnews("美股 聯準會 OR FOMC OR CPI OR 非農 OR 美債 when:7d", limit=8)
     tech_q = f"美股 ({' OR '.join(query_syms)} OR 半導體 OR AI 晶片) when:7d"
-    tech_raw = fetch_gnews(tech_q, limit=6)
+    tech_raw = fetch_gnews(tech_q, limit=10)
 
     live_past: list[dict[str, Any]] = []
     seen_titles: set[str] = set()
@@ -2822,49 +2828,51 @@ def update_news_and_catalysts(data: dict[str, Any], active_etfs: list[str], toda
             if added >= max_n:
                 break
 
-    add_news(macro_raw, "macro", "宏觀／聯準會", "error", 4)
-    add_news(tech_raw, "tech", "持倉／科技要聞", "primary", 4)
+    add_news(macro_raw, "macro", "宏觀／聯準會", "error", 6)
+    add_news(tech_raw, "tech", "持倉／科技要聞", "primary", 6)
 
     if live_past:
         live_past.sort(key=lambda x: x.get("date_iso", ""), reverse=True)
-        data["events"]["past"] = live_past[:8]
+        data["events"]["past"] = live_past[:12]
 
     # 2. Build rolling upcoming catalysts: official US Macro/FOMC + live yfinance earnings dates for portfolio holdings
     upcoming: list[dict[str, Any]] = []
     for ev in MACRO_CALENDAR_2026_2027:
         ev_d = dt.date.fromisoformat(ev["iso"])
-        if today_date <= ev_d <= today_date + dt.timedelta(days=55):
+        if today_date <= ev_d <= today_date + dt.timedelta(days=75):
             upcoming.append({
                 "date": fmt_zh_date(ev["iso"]),
                 "date_iso": ev["iso"],
-                "cat": "macro",
+                "cat": "tech" if "AI" in ev["tag"] else "macro",
                 "tag": ev["tag"],
-                "impact": f"宏觀影響 {'/'.join(active_etfs[:3])}",
+                "impact": f"關注 {'/'.join(active_etfs[:3])}",
                 "tone": ev["tone"],
                 "title": ev["title"],
                 "desc": ev["desc"],
             })
 
-    # Live earnings dates from yfinance for top portfolio holdings (+ key AI bellwethers)
-    check_earn = list(dict.fromkeys(top_tickers[:8] + ["MU", "ORCL", "NVDA", "AVGO", "AAPL", "MSFT", "COST"]))[:12]
+    # Live earnings dates from yfinance for top portfolio holdings (+ key AI bellwethers) in parallel
+    check_earn = list(dict.fromkeys(
+        top_tickers[:14] + ["MU", "ORCL", "NVDA", "AVGO", "AAPL", "MSFT", "TSM", "ASML", "COST", "ADBE", "NFLX", "INTC", "TXN", "AMAT"]
+    ))[:22]
     earn_found = 0
     if yf is not None:
-        for tk in check_earn:
+        def _fetch_earn_date(tk: str) -> dict[str, Any] | None:
             try:
                 cal = yf.Ticker(tk).calendar
                 if not isinstance(cal, dict):
-                    continue
+                    return None
                 ed_list = cal.get("Earnings Date")
                 if not ed_list:
-                    continue
+                    return None
                 ed0 = ed_list[0] if isinstance(ed_list, list) else ed_list
                 if hasattr(ed0, "date"):
                     ed0 = ed0.date()
                 elif isinstance(ed0, str):
                     ed0 = dt.date.fromisoformat(ed0[:10])
                 if not isinstance(ed0, dt.date):
-                    continue
-                if today_date <= ed0 <= today_date + dt.timedelta(days=35):
+                    return None
+                if today_date <= ed0 <= today_date + dt.timedelta(days=60):
                     eps_avg = cal.get("Earnings Average")
                     rev_avg = cal.get("Revenue Average")
                     est_bits = []
@@ -2876,23 +2884,29 @@ def update_news_and_catalysts(data: dict[str, Any], active_etfs: list[str], toda
                         s for s in active_etfs
                         if any(h.get("symbol") == tk for h in data["etf_catalog"].get(s, {}).get("holdings", []))
                     ]
-                    upcoming.append({
+                    return {
                         "date": fmt_zh_date(ed0.isoformat()),
                         "date_iso": ed0.isoformat(),
                         "cat": "tech",
                         "tag": "持倉財報" if held_by else "重磅財報",
-                        "impact": f"影響 {'/'.join(held_by)}" if held_by else "市場焦點",
+                        "impact": f"關注 {'/'.join(held_by)}" if held_by else "關注科技板塊",
                         "tone": "primary" if held_by else "warning",
                         "title": f"{tk} 季度財報發布",
                         "desc": ("市場預期：" + "、".join(est_bits) + "。") if est_bits else "關注財報指引與資本支出對所選持倉 ETF 的連動影響。",
-                    })
-                    earn_found += 1
+                    }
             except Exception:
-                continue
+                return None
+            return None
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
+            for item_ev in ex.map(_fetch_earn_date, check_earn):
+                if item_ev:
+                    upcoming.append(item_ev)
+                    earn_found += 1
 
     if upcoming:
         upcoming.sort(key=lambda x: x.get("date_iso", ""))
-        data["events"]["next"] = upcoming[:8]
+        data["events"]["next"] = upcoming[:14]
 
     return f"ok ({len(live_past)} live news, {earn_found} upcoming earnings, {today_str})"
 
@@ -3000,7 +3014,7 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
         r = safe_get(feed_url, timeout=8)
         if not r:
             continue
-        for it in parse_rss_items(r.text, limit=5):
+        for it in parse_rss_items(r.text, limit=8):
             k = it["title"][:35].lower()
             if k in seen_rt:
                 continue
@@ -3009,18 +3023,18 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
                 "d": it["date_iso"] or today_str,
                 "cat": cat_tag,
                 "t": it["title"],
-                "s": it.get("summary", "")[:260],
+                "s": it.get("summary", "")[:220],
                 "u": it.get("url", ""),
             })
 
     # 2) Yahoo Finance ticker.news summaries for top active portfolio holdings (captures exact earnings/guidance numbers!)
     top_holdings_syms: list[str] = []
     for sym in active_etfs:
-        for h in data.get("etf_catalog", {}).get(sym, {}).get("holdings", [])[:3]:
+        for h in data.get("etf_catalog", {}).get(sym, {}).get("holdings", [])[:5]:
             tk = str(h.get("symbol", "")).upper()
             if tk and tk not in top_holdings_syms:
                 top_holdings_syms.append(tk)
-    yf_news_targets = list(dict.fromkeys(top_holdings_syms[:5] + active_etfs[:2]))[:6]
+    yf_news_targets = list(dict.fromkeys(top_holdings_syms[:7] + active_etfs[:2]))[:9]
     if yf is not None:
         for tk in yf_news_targets:
             try:
@@ -3041,7 +3055,7 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
                         "d": pub or today_str,
                         "cat": f"holding:{tk}",
                         "t": t,
-                        "s": re.sub(r"\s+", " ", s)[:260],
+                        "s": re.sub(r"\s+", " ", s)[:220],
                         "u": u,
                     })
             except Exception:
@@ -3135,9 +3149,9 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
             },
         },
         # === SECTION 3 (PAST & UPCOMING NEWS) ONLY ===
-        "rich_news": rich_news[:14],
-        "zh_news": [{"d": e.get("date"), "t": e.get("title"), "u": e.get("url", "")} for e in data.get("events", {}).get("past", [])[:6]],
-        "upcoming": [{"d": e.get("date"), "c": e.get("cat"), "t": e.get("title"), "desc": e.get("desc")} for e in data.get("events", {}).get("next", [])[:6]],
+        "rich_news": rich_news[:22],
+        "zh_news": [{"d": e.get("date"), "t": e.get("title"), "u": e.get("url", "")} for e in data.get("events", {}).get("past", [])[:10]],
+        "upcoming": [{"d": e.get("date"), "c": e.get("cat"), "t": e.get("title"), "desc": e.get("desc")} for e in data.get("events", {}).get("next", [])[:12]],
         # === SECTION 4 (SENTIMENT: VIX + CNN + AAII) ONLY ===
         "vix": {
             "latest": data["sentiment"].get("vix", {}).get("latest"),
@@ -3198,32 +3212,32 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
         '  "past_events": [\n'
         '    {\n'
         '      "date":"MM/DD（週X）","cat":"macro 或 tech","tag":"4-5字分類標籤","tone":"error|success|warning|primary",\n'
-        '      "title":"30字內繁中標題",\n'
-        '      "key_figures":"一行具體核心數字／政策決定（例如：AI 晶片營收 +245% YoY｜財測高於市場預期；或 聯儲局維持鷹派加息立場｜利率續處高位）",\n'
-        '      "desc":"65-100字實質深度總結：必須寫清具體業績數字、指引變化、利率決定或經濟數據，嚴禁空泛重複標題",\n'
+        '      "title":"26字內繁中標題",\n'
+        '      "key_figures":"一行具體核心數字／政策決定（例：AI 晶片營收 +245% YoY｜財測優於預期）",\n'
+        '      "desc":"45-68字精煉實質總結（必須含具體業績數字、指引變化或宏觀數據，不空泛複述標題）",\n'
         '      "etf_impacts":[\n'
-        '        {"dir":"bullish 或 bearish 或 mixed","etfs":["必須是 active_etfs 內的代號"],"note":"20-35字具體解釋為何利好或利空這些 ETF（如持倉權重、估值久期、2x槓桿放大效應）"}\n'
+        '        {"dir":"bullish 或 bearish 或 mixed","etfs":["必須是 active_etfs 內的代號"],"note":"18-30字具體解釋為何利好或利空這些 ETF"}\n'
         '      ],\n'
-        '      "impact":"簡短彙總如 利好 USD/QQQ｜利空 VOO",\n'
+        '      "impact":"簡短彙總如 利好 USD/QQQ",\n'
         '      "url":"對應 rich_news 或 zh_news 的原文連結（若無則空字串）"\n'
         '    }\n'
         "  ],\n"
         '  "next_events": [\n'
         '    {\n'
         '      "date":"MM/DD（週X）","cat":"macro 或 tech","tag":"4-5字標籤","tone":"warning（高波動焦點）或 primary（一般關注）",\n'
-        '      "title":"30字內催化標題",\n'
-        '      "key_figures":"市場共識預期數字（例如：共識 CPI 月跌 0.1%｜核心 CPI 備受矚目；或 預估 EPS $X.XX／營收 $XXB）",\n'
-        '      "desc":"55-85字說明市場共識預期、超預期或低於預期的雙向情景推演與觀察重點（尚未公佈結果，切勿預判利好或利空）",\n'
+        '      "title":"26字內催化標題",\n'
+        '      "key_figures":"市場共識預期數字（例：共識 CPI 月跌 0.1%；或 預估 EPS $X.XX／營收 $XXB）",\n'
+        '      "desc":"40-62字說明共識預期與優於／遜於預期的雙向情景推演（尚未公佈結果，切勿預判利好或利空）",\n'
         '      "etf_impacts":[\n'
-        '        {"dir":"watch","etfs":["active_etfs 內代號"],"note":"20-35字說明若結果優於預期 vs 遜於預期對這些 ETF 的雙向影響觀察重點"}\n'
+        '        {"dir":"watch","etfs":["active_etfs 內代號"],"note":"18-30字說明結果優於 vs 遜於預期對這些 ETF 的雙向影響"}\n'
         '      ],\n'
         '      "impact":"簡短標註受影響標的，如 關注 QQQ/QLD（切勿寫利好或利空）"\n'
         '    }\n'
         "  ]\n"
         "}\n"
         "重要規則：\n"
-        "1. past_events 必須輸出 5 則最重要事件（優先涵蓋聯儲局利率決定/通脹宏觀、重倉股業績數字如 AVGO/TSMC/NVDA 等、及影響 active_etfs 的焦點），每則都必須有 key_figures 與至少 1 條 etf_impacts（若同時利好某 ETF、利空另一 ETF 請分成 2 條列明）。\n"
-        "2. next_events 輸出 5 則（保留 upcoming 真實日期與預估數字）；因結果尚未公佈，next_events 絕對不可標示 bullish/bearish/利好/利空，一律用 dir=\"watch\" 說明雙向觀察重點。\n\n"
+        "1. past_events 必須輸出 Top 10（整整 10 則）最重要且不重複的近 7 日事件（依重要性排序，兼顧宏觀聯儲局／通脹與重倉科技／晶片業績新聞），每則都必須有 key_figures 與至少 1 條 etf_impacts。\n"
+        "2. next_events 必須輸出 Top 10（整整 10 則）未來關鍵催化（優先保留 upcoming 真實日期與預估數字，依日期先後排序）；因結果尚未公佈，next_events 絕對不可標示 bullish/bearish/利好/利空，一律用 dir=\"watch\" 說明雙向觀察重點。\n\n"
         + json.dumps(prompt_ctx, ensure_ascii=False)
     )
 
@@ -3242,7 +3256,7 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
         model_id: str,
         extra_headers: dict[str, str] | None = None,
         use_json_mode: bool = True,
-        wall_sec: int = 35,
+        wall_sec: int = 45,
     ) -> str | None:
         nonlocal last_routed_model
         hdrs = {
@@ -3259,7 +3273,7 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
                 {"role": "user", "content": user_msg},
             ],
             "temperature": 0.25,
-            "max_tokens": 3200,
+            "max_tokens": 6200,
         }
         if "openrouter.ai" in endpoint and (model_id.endswith(":free") or model_id == "openrouter/free"):
             # Turn off hidden reasoning tokens so Nemotron/Qwen free models respond directly into content
@@ -3282,7 +3296,9 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
                 last_routed_model = str(rj.get("model") or model_id)
                 msg_obj = rj["choices"][0]["message"]
                 content = msg_obj.get("content") or ""
-                print(f"[INFO] AI {model_id} -> {last_routed_model} succeeded in {elapsed}s (len={len(content)})", flush=True)
+                usage = rj.get("usage") or {}
+                u_str = f", tok={usage.get('prompt_tokens', 0)}in/{usage.get('completion_tokens', 0)}out" if usage else ""
+                print(f"[INFO] AI {model_id} -> {last_routed_model} succeeded in {elapsed}s (len={len(content)}{u_str})", flush=True)
                 return content
             print(f"[WARN] {endpoint} ({model_id}) HTTP {r.status_code} ({elapsed}s): {r.text[:180]}", flush=True)
             return None
@@ -3321,7 +3337,7 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
 
     parsed: dict[str, Any] | None = None
 
-    # 1. DeepSeek (HK-direct, best Traditional Chinese financial prose, ~HK$0.01/run)
+    # 1. DeepSeek (HK-direct, best Traditional Chinese financial prose, ~HK$0.03/run)
     if ds_key and not parsed:
         try:
             cand_txt = call_openai_compat(
@@ -3329,7 +3345,7 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
                 ds_key,
                 "deepseek-chat",
                 use_json_mode=True,
-                wall_sec=48,
+                wall_sec=75,
             )
             cand_obj = parse_ai_json(cand_txt)
             if cand_obj:
@@ -3503,11 +3519,11 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
                         ai_evs.pop(old_k, None)
 
         if isinstance(parsed.get("past_events"), list) and len(parsed["past_events"]) >= 3:
-            data["events"]["past"] = parsed["past_events"][:6]
+            data["events"]["past"] = parsed["past_events"][:10]
 
         if isinstance(parsed.get("next_events"), list) and len(parsed["next_events"]) >= 3:
             clean_next = []
-            for ev in parsed["next_events"][:6]:
+            for ev in parsed["next_events"][:10]:
                 if not isinstance(ev, dict):
                     continue
                 ev_c = dict(ev)
@@ -3526,7 +3542,9 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
         if isinstance(parsed.get("etf_insights"), list) and parsed["etf_insights"]:
             data.setdefault("sector_research", {})["etf_insights"] = parsed["etf_insights"]
 
-        return f"ok ({used_provider}, {today_str})"
+        p_cnt = len(data.get("events", {}).get("past") or [])
+        n_cnt = len(data.get("events", {}).get("next") or [])
+        return f"ok ({used_provider}, past={p_cnt}/next={n_cnt}, {today_str})"
     except Exception as exc:
         print(f"[WARN] AI JSON parse failed: {exc}")
         return f"fallback ({today_str})"

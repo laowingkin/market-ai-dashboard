@@ -598,16 +598,16 @@
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div class="subcard p-4 space-y-3">
           <div class="flex items-center justify-between gap-2">
-            <h3 class="text-sm font-bold">近 7 日即時市場與持倉焦點</h3>
-            <span class="text-xs px-2 py-0.5 rounded-full" style="background:color-mix(in srgb, var(--success) 16%, transparent);color:var(--success);">每日自動抓取</span>
+            <h3 class="text-sm font-bold">近 7 日即時市場與持倉焦點（Top 10）</h3>
+            <span id="past-events-count" class="text-xs px-2 py-0.5 rounded-full tabular-nums" style="background:color-mix(in srgb, var(--success) 16%, transparent);color:var(--success);">每日自動抓取</span>
           </div>
           <div id="past-events-list" class="space-y-2.5"></div>
         </div>
 
         <div class="subcard p-4 space-y-3">
           <div class="flex items-center justify-between gap-2">
-            <h3 class="text-sm font-bold">未來關鍵宏觀與持倉財報催化</h3>
-            <span class="text-xs px-2 py-0.5 rounded-full" style="background:color-mix(in srgb, var(--primary) 16%, transparent);color:var(--primary);">自動滾動更新</span>
+            <h3 class="text-sm font-bold">未來關鍵宏觀與持倉財報催化（Top 10）</h3>
+            <span id="next-events-count" class="text-xs px-2 py-0.5 rounded-full tabular-nums" style="background:color-mix(in srgb, var(--primary) 16%, transparent);color:var(--primary);">自動滾動更新</span>
           </div>
           <div id="next-events-list" class="space-y-2.5"></div>
         </div>
@@ -2717,9 +2717,16 @@ function renderEvents() {
     watch:   { icon: "🎯", label: "關注", color: "var(--primary)" },
     neutral: { icon: "⚖️", label: "中性", color: "var(--muted-foreground)" }
   };
-  const renderList = (items, elId, isFuture = false) => {
-    const filtered = EVENT_FILTER === "all" ? items : items.filter(e => e.cat === EVENT_FILTER);
-    document.getElementById(elId).innerHTML = filtered.map(ev => {
+  const renderList = (items, elId, isFuture = false, countId = "") => {
+    const capped = (items || []).slice(0, 10);
+    const filtered = EVENT_FILTER === "all" ? capped : capped.filter(e => e.cat === EVENT_FILTER);
+    const cntEl = countId ? document.getElementById(countId) : null;
+    if (cntEl) {
+      cntEl.textContent = isFuture
+        ? `共 ${filtered.length} 則 · 自動滾動更新`
+        : `共 ${filtered.length} 則 · 每日自動抓取`;
+    }
+    document.getElementById(elId).innerHTML = filtered.map((ev, idx) => {
       // Future events haven't happened yet -> never flash red(利空) or green(利好); use amber(高波動催化) or blue(重點關注)
       const effectiveTone = isFuture
         ? (ev.tone === "error" || ev.tone === "warning" ? "warning" : "primary")
@@ -2778,6 +2785,7 @@ function renderEvents() {
       return `<div class="p-3 rounded-lg border-l-4" style="background:var(--card);border-left-color:${c};">
         <div class="flex items-center justify-between gap-2 flex-wrap mb-1.5">
           <div class="flex items-center gap-1.5">
+            <span class="text-[10.5px] font-extrabold tabular-nums px-1.5 py-0.2 rounded" style="background:color-mix(in srgb,var(--foreground) 8%,transparent);color:var(--muted-foreground);">#${idx + 1}</span>
             <span class="text-[11px] font-bold tabular-nums">${ev.date}</span>
             <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold" style="background:color-mix(in srgb,${c} 16%,transparent);color:${c};">${ev.tag}</span>
           </div>
@@ -2790,8 +2798,8 @@ function renderEvents() {
       </div>`;
     }).join("") || `<div class="text-xs p-3" style="color:var(--muted-foreground);">此篩選條件下無項目</div>`;
   };
-  renderList(DATA.events.past || [], "past-events-list", false);
-  renderList(DATA.events.next || [], "next-events-list", true);
+  renderList(DATA.events.past || [], "past-events-list", false, "past-events-count");
+  renderList(DATA.events.next || [], "next-events-list", true, "next-events-count");
 }
 
 function filterByRangeDays(rows, rangeKey, dateField = "d") {
