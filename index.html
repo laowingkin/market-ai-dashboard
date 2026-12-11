@@ -1437,8 +1437,9 @@ function renderEtfPeChart() {
   const cUp = getCssVar("--success");
   const cDown = getCssVar("--error");
 
-  // Precompute period-over-period % changes & match historical market catalysts
+  // Precompute period-over-period % changes & match strictly direction-consistent catalysts
   const histEvs = DATA.historical_market_events || {};
+  const aiEvs = DATA.ai_chart_events || {};
   const isLev = String(meta.leverage || "").includes("2") || sym === "QLD" || sym === "USD";
   const bigMoveThresh = isLev ? 11.0 : 5.8;
 
@@ -1451,26 +1452,50 @@ function renderEtfPeChart() {
       chgPct = ((px - prevValidPx) / prevValidPx) * 100;
     }
     if (px !== null) prevValidPx = px;
-
-    const ym = r.d.slice(0, 7);
-    const ev = histEvs[ym] || null;
     const isBigMove = chgPct !== null && Math.abs(chgPct) >= bigMoveThresh;
-    // Show glowing marker dot when there's a curated catalyst event OR a big price move
-    const showEventDot = px !== null && (ev !== null || isBigMove);
-    const dotDir = chgPct !== null ? (chgPct >= 0 ? "up" : "down") : (ev ? ev.dir : "up");
-    return { r, i, px, pe, chgPct, ev, isBigMove, showEventDot, dotDir };
+    return { r, i, px, pe, chgPct, ev: null, isBigMove, showEventDot: false, dotDir: chgPct !== null && chgPct < 0 ? "down" : "up" };
   });
 
-  // De-crowd adjacent event dots so labels/dots stay clean & readable on dense 10Y charts
-  let lastDotX = -999;
+  // Pass 1: Attach daily AI-captured exact-date catalysts (only if ETF is in ev.etfs and direction matches move)
+  const usedMonths = new Set();
   pointMeta.forEach(pm => {
-    if (!pm.showEventDot) return;
-    const cx = xPos(pm.i);
-    if (cx - lastDotX < 18 && !pm.ev) {
-      pm.showEventDot = false;
-    } else {
-      lastDotX = cx;
+    const aev = aiEvs[pm.r.d];
+    if (!aev || pm.px === null) return;
+    if (Array.isArray(aev.etfs) && aev.etfs.length && !aev.etfs.includes(sym)) return;
+    if (pm.chgPct !== null) {
+      if (aev.dir === "up" && pm.chgPct < -0.3) return;
+      if (aev.dir === "down" && pm.chgPct > 0.3) return;
     }
+    pm.ev = aev;
+    pm.showEventDot = true;
+    pm.dotDir = aev.dir === "down" ? "down" : "up";
+    usedMonths.add(pm.r.d.slice(0, 7));
+  });
+
+  // Pass 2: Attach each curated historical monthly catalyst AT MOST ONCE — to the single row in that month
+  // with the strongest actual price move matching ev.dir (never repeated as both red and green!)
+  const rowsByYm = {};
+  pointMeta.forEach(pm => {
+    const ym = pm.r.d.slice(0, 7);
+    if (!rowsByYm[ym]) rowsByYm[ym] = [];
+    rowsByYm[ym].push(pm);
+  });
+
+  Object.entries(histEvs).forEach(([ym, hev]) => {
+    if (usedMonths.has(ym)) return;
+    const cands = (rowsByYm[ym] || []).filter(pm => pm.px !== null);
+    if (!cands.length) return;
+    // Filter strictly to points whose price move matches the event's direction
+    const dirMatched = cands.filter(pm => {
+      if (pm.chgPct === null) return false;
+      return hev.dir === "up" ? pm.chgPct > 0.2 : pm.chgPct < -0.2;
+    });
+    if (!dirMatched.length) return; // ETF didn't actually move in this event's direction -> skip irrelevant noise!
+    dirMatched.sort((a, b) => Math.abs(b.chgPct) - Math.abs(a.chgPct));
+    const best = dirMatched[0];
+    best.ev = hev;
+    best.showEventDot = true;
+    best.dotDir = hev.dir === "down" ? "down" : "up";
   });
 
   let svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto select-none" style="min-width:640px;">
@@ -1635,11 +1660,12 @@ function renderEtfPeChart() {
     if (pm.ev) {
       const evCol = pm.dotDir === "up" ? "var(--success)" : "var(--error)";
       const evIcon = pm.dotDir === "up" ? "📈" : "📉";
+      const evLbl = pm.ev.source === "DeepSeek AI" ? "🤖 AI 每日收錄：" : "關鍵事件：";
       newsHtml = `<div class="mt-1.5 pt-1.5 border-t space-y-0.5" style="border-color:var(--border);">
-        <div class="text-[11px] font-bold" style="color:${evCol};">${evIcon} 關鍵歷史事件：${pm.ev.title}</div>
+        <div class="text-[11px] font-bold" style="color:${evCol};">${evIcon} ${evLbl}${pm.ev.title}</div>
         <div class="text-[11px] leading-snug" style="color:var(--muted-foreground);">${pm.ev.detail}</div>
       </div>`;
-    } else if (pm.r.era) {
+    } else if (pm.r.era && !pm.r.era.includes("每日自動追蹤")) {
       newsHtml = `<div class="text-[11px] mt-1.5 pt-1.5 border-t" style="border-color:var(--border);color:var(--muted-foreground);">📌 ${pm.r.era}</div>`;
     }
 

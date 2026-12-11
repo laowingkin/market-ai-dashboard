@@ -566,46 +566,27 @@ def update_indices_and_vix(data: dict[str, Any], today_str: str) -> tuple[str, s
     return f"ok ({ok_idx}/4 indices)", vix_status
 
 
-HISTORICAL_MARKET_EVENTS: dict[str, dict[str, str]] = {
-    "2015-08": {"dir": "down", "title": "人民幣匯改閃崩衝擊全球股市", "detail": "中國央行突襲式下調人民幣中間價，引發全球風險資產與科技股急挫。"},
-    "2016-01": {"dir": "down", "title": "油價暴跌與中國熔斷恐慌", "detail": "油價跌破 $30 及中國股市開年熔斷，美股創史上最差開局之一。"},
-    "2016-06": {"dir": "down", "title": "英國脫歐公投黑天鵝", "detail": "英國意外公投脫歐引發避險情緒，但聯儲局暫緩加息助科技股快速收復失地。"},
-    "2016-11": {"dir": "up", "title": "特朗普當選與減稅預期啟動", "detail": "市場憧憬企業減稅與放鬆監管，美股展開跨年牛市行情。"},
-    "2017-12": {"dir": "up", "title": "美國稅改法案（TCJA）正式簽署", "detail": "企業所得稅率由 35% 大降至 21%，大幅推升大型科技與美股盈利預期。"},
-    "2018-02": {"dir": "down", "title": "「Volmageddon」波動率衝擊", "detail": "薪資通脹升溫推高美債息，VIX 單日暴漲引發程式化賣盤急跌。"},
-    "2018-10": {"dir": "down", "title": "聯儲局鷹派加息與中美貿易戰升級", "detail": "鮑威爾稱利率「距中性尚遠」疊加關稅升級，科技與半導體板塊領跌。"},
-    "2018-12": {"dir": "down", "title": "聖誕夜恐慌：聯儲局縮表引發重挫", "detail": "聯儲局如期加息並堅持縮表，納指一度跌入熊市（月內重挫近 10%），隨後 2019 年初急轉鴿派。"},
+HISTORICAL_MARKET_EVENTS: dict[str, dict[str, Any]] = {
+    "2018-12": {"dir": "down", "title": "聯儲局縮表・聖誕夜恐慌", "detail": "聯儲局如期加息並堅持縮表，納指單月重挫近 10% 逼近熊市。"},
     "2019-01": {"dir": "up", "title": "鮑威爾「鴿派轉向」暫停加息", "detail": "聯儲局承諾保持耐心並暗示停止加息，美股科技板塊強勢 V 型反彈。"},
-    "2019-05": {"dir": "down", "title": "中美貿易談判破裂加徵關稅", "detail": "美方上調中國商品關稅並將華為列入實體清單，半導體供應鏈承壓急跌。"},
-    "2019-12": {"dir": "up", "title": "中美達成第一階段貿易協議＋聯儲局三度減息", "detail": "貿易緊張降溫疊加寬鬆流動性，半導體與納斯達克 100 創歷史新高。"},
-    "2020-03": {"dir": "down", "title": "新冠疫情全球大流行・四次熔斷", "detail": "全球封城引發流動性危機，美股單月急瀉；聯儲局緊急降至零利率並啟動無限量 QE。"},
-    "2020-04": {"dir": "up", "title": "無限量 QE 與財政刺激引爆 V 型反彈", "detail": "聯儲局史無前例注資疊加居家辦公紅利，大型雲端科技與晶片股領漲全球。"},
-    "2020-08": {"dir": "up", "title": "科技股拆股熱潮＋雲端盈利大爆發", "detail": "Apple / Tesla 拆股效應與聯儲局平均通脹目標框架，推動納指屢創新高。"},
-    "2020-11": {"dir": "up", "title": "輝瑞／Moderna 疫苗有效率超 90%", "detail": "新冠疫苗重大突破疊加美國大選落幕，風險偏好全面回暖。"},
-    "2021-11": {"dir": "up", "title": "後疫情零利率週期見頂・科技股創高", "detail": "企業盈利創新高但通脹逼近 7%，聯儲局開始釋放加速縮減購債（Taper）訊號。"},
-    "2022-01": {"dir": "down", "title": "聯儲局轉鷹預告加息縮表・高估值科技殺估值", "detail": "美國 CPI 飆破 7%，10 年美債息急升，高久期科技與 2× 槓桿 ETF 開啟估值下修。"},
-    "2022-04": {"dir": "down", "title": "激進加息預期＋俄烏衝突推升滯脹憂慮", "detail": "市場定價單次加息 50–75bps，納指創 2008 年以來最差單月表現之一。"},
-    "2022-06": {"dir": "down", "title": "CPI 衝上 9.1%・聯儲局單次暴力加息 75bps", "detail": "聯儲局 28 年來首度加息 75bps，美股正式進入熊市區間。"},
-    "2022-09": {"dir": "down", "title": "傑克森霍爾鷹派宣言＋英國養老金危機", "detail": "鮑威爾重申不惜經濟代價抗通脹，美債息飆破 4% 重創成長股。"},
-    "2022-10": {"dir": "up", "title": "通脹見頂訊號浮現・美股熊市築底反轉", "detail": "美國核心通脹增速開始放緩、ChatGPT 翌月問世，成為科技股長牛起點。"},
-    "2023-03": {"dir": "up", "title": "矽谷銀行倒閉引發避險轉向大型科技股", "detail": "聯儲局推出 BTFP 流動性工具，資金湧入現金流充沛的科技巨頭避險。"},
-    "2023-05": {"dir": "up", "title": "NVIDIA AI 財測大超預期 50% 引爆算力牛市", "detail": "輝達單季營收指引震撼華爾街，AI 伺服器與半導體板塊開啟主升浪。"},
-    "2023-10": {"dir": "down", "title": "10 年美債息逼近 5% 壓抑科技股估值", "detail": "「Higher for Longer」利率擔憂引發回調，但月底見頂後迅速反攻。"},
-    "2023-11": {"dir": "up", "title": "通脹回落＋聯儲局暗示加息週期結束", "detail": "美債息自 5% 急挫，科技股與動能股單月大漲逾 10%。"},
-    "2024-03": {"dir": "up", "title": "Blackwell 架構發布＋聯儲局維持年內減息預期", "detail": "AI 算力需求持續超預期，半導體與大型科技股領漲創高。"},
-    "2024-07": {"dir": "down", "title": "科技股輪動與 AI 資本開支回報質疑", "detail": "資金短暫由大型科技撤往小盤股，財報季市場檢視雲端巨頭 CapEx 變現節奏。"},
-    "2024-08": {"dir": "down", "title": "日圓套息平倉（Carry Trade）＋薩姆規則閃崩", "detail": "日本央行意外加息疊加美國非農轉弱，VIX 盤中飆破 65 後急速修復。"},
-    "2024-09": {"dir": "up", "title": "聯儲局啟動減息週期・一口氣降息 50bps", "detail": "美國軟著陸預期確立，寬鬆週期重啟支撐科技股與動能板塊。"},
-    "2024-11": {"dir": "up", "title": "美國大選塵埃落定・放鬆監管行情發酵", "detail": "大選不確定性消除，美股資金大幅流入科技、金融與動能 ETF。"},
-    "2025-01": {"dir": "down", "title": "DeepSeek-R1 橫空出世震撼 AI 算力敘事", "detail": "低成本開源推理模型引發市場短線重估 GPU 需求，NVIDIA 單日重挫 17%，半導體板塊劇震。"},
-    "2025-03": {"dir": "down", "title": "關稅升級擔憂＋美國消費信心走弱", "detail": "貿易政策不確定性與估值獲利回吐，納指自高點回調逾 10%。"},
-    "2025-04": {"dir": "down", "title": "「對等關稅」衝擊引爆全球急挫後反彈", "detail": "超預期關稅引發美股兩日急瀉、VIX 飆破 50，隨後 90 天暫緩令觸發史詩級反彈。"},
-    "2025-05": {"dir": "up", "title": "中美關稅階段性降溫＋AI 雲端財報全面超預期", "detail": "四大雲端巨頭維持高資本開支、AI 晶片訂單強勁，科技與半導體強勢收復失地。"},
-    "2025-09": {"dir": "up", "title": "聯儲局恢復減息＋AI Agent 商業化放量", "detail": "利率溫和下行疊加企業 AI 推理用量爆發，支撐科技股創歷史新高。"},
-    "2026-03": {"dir": "down", "title": "通脹黏性與高估值獲利了結", "detail": "美債息反彈疊加科技股高估值敏感度上升，高 Beta 板塊出現震盪消化。"},
-    "2026-06": {"dir": "up", "title": "B200/Blackwell 放量＋FactSet 盈利連季逆勢上修", "detail": "AI 推理 Token 消耗指數級增長，半導體與科技巨頭盈利預估持續上修推升股價。"},
-    "2026-10": {"dir": "down", "title": "利率再定價與高波動輪動", "detail": "聯儲局鷹派措辭與宏觀數據拉鋸，科技股估值進入高波動整理期。"},
-    "2026-11": {"dir": "up", "title": "Q3 科技／半導體業績亮眼＋CY26/27 盈利上修", "detail": "雲端與 AI 晶片大廠財報超預期，FactSet 連三季錄得罕見盈利預估上修。"},
+    "2020-03": {"dir": "down", "title": "新冠疫情大流行・四次熔斷", "detail": "全球封城引發流動性衝擊，美股急瀉；聯儲局緊急降至零利率。"},
+    "2020-04": {"dir": "up", "title": "無限量 QE 與財政刺激引爆 V 彈", "detail": "史無前例寬鬆疊加雲端居家紅利，大型科技與晶片股領漲全球。"},
+    "2020-11": {"dir": "up", "title": "輝瑞／Moderna 疫苗有效率超 90%", "detail": "新冠疫苗重大突破疊加美國大選落幕，風險資產全面急升。"},
+    "2022-04": {"dir": "down", "title": "聯儲局激進加息預期暴力殺估值", "detail": "市場定價單次加息 50–75bps，高久期科技與半導體板塊重挫。"},
+    "2022-06": {"dir": "down", "title": "CPI 衝上 9.1%・暴力加息 75bps", "detail": "聯儲局 28 年來首度加息 75bps，美股正式跌入熊市區間。"},
+    "2022-10": {"dir": "up", "title": "通脹見頂訊號浮現・熊市築底", "detail": "核心通脹增速開始放緩、ChatGPT 翌月問世，成為科技股長牛起點。"},
+    "2023-05": {"dir": "up", "title": "NVIDIA AI 財測大超預期 50%", "detail": "輝達單季財測震撼華爾街，正式引爆全球 AI 算力與半導體主升浪。"},
+    "2023-11": {"dir": "up", "title": "通脹降溫＋聯儲局加息週期見頂", "detail": "10 年美債息自 5% 急挫，科技股與動能股單月大漲逾 10%。"},
+    "2024-08": {"dir": "down", "title": "日圓套息平倉＋非農轉弱閃崩", "detail": "日本央行加息疊加美國非農失色，VIX 盤中飆破 65 後急速修復。"},
+    "2024-09": {"dir": "up", "title": "聯儲局一口氣減息 50bps", "detail": "軟著陸預期確立且寬鬆重啟，支撐納指與動能板塊續創高。"},
+    "2025-01": {"dir": "down", "title": "DeepSeek-R1 衝擊 AI 算力敘事", "detail": "低成本開源推理模型引發算力重估，NVIDIA 單日重挫 17% 拖累晶片股。"},
+    "2025-04": {"dir": "down", "title": "「對等關稅」衝擊全球股市急挫", "detail": "超預期關稅引發兩日急瀉、VIX 飆破 50，隨後 90 天暫緩觸發反彈。"},
+    "2025-05": {"dir": "up", "title": "關稅階段性降溫＋AI 財報超預期", "detail": "四大雲端巨頭維持高 CapEx，科技與半導體強勢收復失地。"},
+    "2026-03": {"dir": "down", "title": "美伊衝突升溫推高油價與通脹憂慮", "detail": "地緣風險推高油價與債息，納指一度急回調近 13% 後於 4 月修復。"},
+    "2026-06": {"dir": "up", "title": "AI 資本開支創高・費半刷歷史新高", "detail": "Blackwell 放量與 SpaceX IPO 提振科技情緒，費半創歷史高點。"},
+    "2026-10": {"dir": "down", "title": "聯儲局重啟加息＋鷹派定價衝擊", "detail": "10/6 創高後聯儲局鷹派立場壓抑估值，費半單月重挫 15.4%。"},
+    "2026-11": {"dir": "down", "title": "黃仁勳辭職醜聞風暴＋期中選舉震盪", "detail": "NVIDIA CEO 黃仁勳 11/12 因調查辭職（11/23 復職），NVDA 市值一度蒸發 1.7 兆、費半再挫 11.7%、納指回調逾 18%。"},
+    "2026-12": {"dir": "down", "title": "黃仁勳國會聽證／延遲 10-Q＋12 月加息預期", "detail": "黃仁勳減薪至 $1 並出席國會聽證、NVDA 延遲申報 10-Q 季報，疊加市場定價聯儲局 12 月加息，持續壓抑科技與晶片股。"},
 }
 
 
@@ -1756,6 +1737,13 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
         '  "etf_commentary_100": "嚴格 95 字以內的極簡點評，涵蓋目前 active_etfs 估值與波動風險，結尾必須包含（非投資建議）",\n'
         '  "factset_ai_summary": "115字內繁體中文總結 FactSet 最新週報與盈利預估上修/下修趨勢",\n'
         '  "openrouter_ai_insight": "嚴格 70 字內精煉點評：總結當前效能榜首格局（如 Anthropic/Google/OpenAI）與推理成本持續下降對 AI 應用放量及算力股的投資含義（不要長篇討論開源 vs 閉源）",\n'
+        '  "chart_event": {\n'
+        '    "worthy": "true 或 false（嚴格篩選：只有當今日／近 2 日發生重大市場或重磅科技事件且明顯推升或打壓 active_etfs 股價時才為 true，一般日常小波動務必設 false）",\n'
+        '    "dir": "up（實質利好大漲）或 down（實質利空大跌），必須與受影響 ETF 實際漲跌方向一致",\n'
+        '    "etfs": ["只填直接受此事件驅動的 active_etfs 代號，例如 QQQ, QLD, USD"],\n'
+        '    "title": "22字內精煉事件標題",\n'
+        '    "detail": "55字內說明此新聞如何直接影響該 ETF 股價"\n'
+        '  },\n'
         '  "past_events": [\n'
         '    {\n'
         '      "date":"MM/DD（週X）","cat":"macro 或 tech","tag":"4-5字分類標籤","tone":"error|success|warning|primary",\n'
@@ -2044,6 +2032,28 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
 
         if parsed.get("openrouter_ai_insight"):
             data.setdefault("ai_compute", {})["openrouter_ai_insight"] = parsed["openrouter_ai_insight"]
+
+        # Autonomous daily chart catalyst capture (persisted permanently in encrypted data)
+        ce = parsed.get("chart_event")
+        if isinstance(ce, dict):
+            worthy = ce.get("worthy") is True or str(ce.get("worthy", "")).lower() == "true"
+            ev_dir = str(ce.get("dir", "")).lower()
+            ev_title = str(ce.get("title") or "").strip()
+            ev_detail = str(ce.get("detail") or "").strip()
+            ev_etfs = [str(x).upper().strip() for x in (ce.get("etfs") or []) if str(x).upper().strip() in active_etfs]
+            if worthy and ev_dir in ("up", "down") and ev_title:
+                ai_evs = data.setdefault("ai_chart_events", {})
+                ai_evs[today_str] = {
+                    "dir": ev_dir,
+                    "etfs": ev_etfs or list(active_etfs),
+                    "title": ev_title[:36],
+                    "detail": ev_detail[:110],
+                    "source": "DeepSeek AI",
+                }
+                # Trim to most recent 60 AI-captured events
+                if len(ai_evs) > 60:
+                    for old_k in sorted(ai_evs.keys())[:-60]:
+                        ai_evs.pop(old_k, None)
 
         if isinstance(parsed.get("past_events"), list) and len(parsed["past_events"]) >= 3:
             data["events"]["past"] = parsed["past_events"][:6]
@@ -2422,18 +2432,6 @@ def main() -> None:
     # Refresh all 4 Executive Summary bullets deterministically, then polish with AI
     refresh_executive_summary_live(data, active_etfs, today_str)
     status["ai_synthesis"] = optional_gemini_daily_synthesis(data, active_etfs, today_str)
-
-    # Also attach the latest live headline to the current month in historical_market_events
-    past_evs = (data.get("events") or {}).get("past") or []
-    if past_evs:
-        top_ev = past_evs[0]
-        tone = top_ev.get("tone", "")
-        ev_dir = "down" if tone == "error" else ("up" if tone == "success" else "down")
-        data.setdefault("historical_market_events", {})[today_str[:7]] = {
-            "dir": ev_dir,
-            "title": str(top_ev.get("title") or "近期市場焦點")[:42],
-            "detail": str(top_ev.get("key_figures") or top_ev.get("desc") or "")[:110],
-        }
 
     data["meta"]["last_updated_utc"] = now_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
     data["meta"]["last_updated_date"] = today_str
