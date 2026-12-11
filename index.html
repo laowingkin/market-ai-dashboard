@@ -343,17 +343,8 @@
         </div>
       </div>
 
-      <!-- Unified Section-Top Key Summary + Compact <=100-char Valuation Commentary -->
-      <div class="space-y-2.5">
-        <div id="sec-summary-etf"></div>
-        <div id="etf-commentary-box" class="px-3.5 py-2.5 rounded-xl border text-xs" style="border-color:var(--border);background:var(--content);">
-          <div class="flex items-center justify-between gap-2 mb-0.5">
-            <span class="font-semibold" style="color:var(--muted-foreground);">💬 科技股 ETF 估值與風險回報極簡短評（≤ 100 字）</span>
-            <span id="etf-char-count" class="text-[11px] tabular-nums" style="color:var(--muted-foreground);"></span>
-          </div>
-          <p id="etf-commentary" class="text-xs sm:text-[13px] font-medium leading-relaxed m-0"></p>
-        </div>
-      </div>
+      <!-- Unified Section-Top Key Summary (Strictly One Summary per Section) -->
+      <div id="sec-summary-etf"></div>
 
       <!-- Single-ETF Dual-Axis Stock Price vs NTM P/E Chart with Historical Catalyst Markers -->
       <div class="subcard p-4 space-y-3">
@@ -406,14 +397,6 @@
             <span class="text-[11px]" style="color:var(--muted-foreground);">已計 2× 槓桿 · 總和 100%</span>
           </div>
           <div id="dynamic-sector-bars" class="space-y-2.5 text-xs"></div>
-
-          <div id="semi-dispersion-wrap" class="pt-3 border-t space-y-2" style="border-color:var(--card-border);">
-            <div class="flex items-center justify-between">
-              <h4 class="text-xs font-bold m-0">半導體核心股 NTM P/E 分化（SOX 12.3×）</h4>
-              <span class="text-[10.5px]" style="color:var(--muted-foreground);">倍數極端分散</span>
-            </div>
-            <div id="semi-dispersion-mini" class="grid grid-cols-2 gap-1.5 text-[11px] tabular-nums"></div>
-          </div>
         </div>
       </div>
 
@@ -1383,14 +1366,6 @@ function renderExecutiveSummary() {
       </div>
       <p class="text-xs sm:text-[13px] leading-relaxed m-0" style="color:var(--foreground);">${formatImpactText(b.text)}</p>
     </div>`;
-
-    if (b.section === "sec-etf") {
-      const commBox = document.getElementById("etf-commentary-box");
-      if (commBox) {
-        commBox.style.borderColor = `color-mix(in srgb,${vm.col} 28%,var(--border))`;
-        commBox.style.borderLeft = `4px solid ${vm.col}`;
-      }
-    }
   });
 }
 
@@ -1937,14 +1912,6 @@ function renderEtfCards() {
       </div>
     </div>`;
   }).join("");
-
-  const commBox = document.getElementById("etf-commentary-box");
-  const comm = DATA.etf_commentary_100 || "";
-  commBox.style.display = comm ? "" : "none";
-  if (comm) {
-    document.getElementById("etf-commentary").textContent = comm;
-    document.getElementById("etf-char-count").textContent = `${comm.length} 字`;
-  }
 }
 
 function renderDynamicOverlapAndSectors() {
@@ -2064,10 +2031,10 @@ function renderDynamicOverlapAndSectors() {
     callout.innerHTML = `<strong style="color:var(--success);">✅ 低重疊結構：</strong>目前實盤持倉前十大成分股分散度良好。`;
   }
 
-  // Aggregate Sector Bars
+  // Aggregate Sector Bars (show up to 7 sectors cleanly)
   const secEl = document.getElementById("dynamic-sector-bars");
   const maxS = Math.max(...scope.aggSectors.map(s => s.avg_weight_pct), 50);
-  secEl.innerHTML = scope.aggSectors.slice(0, 5).map(s => {
+  secEl.innerHTML = scope.aggSectors.slice(0, 7).map(s => {
     const w = Math.min(100, (s.avg_weight_pct / maxS) * 100);
     return `<div class="space-y-1">
       <div class="flex justify-between tabular-nums"><span>${s.sector}</span><strong>${s.avg_weight_pct.toFixed(1)}%</strong></div>
@@ -2076,18 +2043,6 @@ function renderDynamicOverlapAndSectors() {
       </div>
     </div>`;
   }).join("") || `<div class="text-xs" style="color:var(--muted-foreground);">尚無板塊資料</div>`;
-
-  // Semiconductor dispersion mini grid (shown when any tech/semi ETF is active)
-  const semiWrap = document.getElementById("semi-dispersion-wrap");
-  const semiList = DATA.sector_research?.semi_pe_dispersion || [];
-  semiWrap.style.display = semiList.length ? "" : "none";
-  document.getElementById("semi-dispersion-mini").innerHTML = semiList.map(item => {
-    const c = item.pe <= 18 ? "var(--success)" : (item.pe <= 28 ? "var(--warning)" : "var(--error)");
-    return `<div class="p-1.5 rounded border flex items-center justify-between" style="background:var(--card);border-color:var(--card-border);">
-      <span><strong>${item.ticker}</strong> <span style="color:var(--muted-foreground);">${item.name.split(" ")[0]}</span></span>
-      <strong style="color:${c};">${item.pe.toFixed(1)}×</strong>
-    </div>`;
-  }).join("");
 }
 
 function renderFactSetChart() {
