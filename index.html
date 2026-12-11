@@ -1418,15 +1418,28 @@ function renderEtfPeChart() {
   document.getElementById("relative-pe-banner").innerHTML = [
     lastPx ? `<span>現價 <strong style="color:var(--chart-1);">$${Number(lastPx).toFixed(2)}</strong></span>` : "",
     rangeRet !== null ? `<span>區間漲跌 <strong style="color:${retCol};">${rangeRet >= 0 ? "+" : ""}${rangeRet.toFixed(1)}%</strong></span>` : "",
-    lastPe ? `<span>NTM P/E <strong style="color:var(--chart-4);">${Number(lastPe).toFixed(1)}×</strong></span>` : "",
+    lastPe ? `<span>NTM P/E <strong style="color:var(--chart-3);">${Number(lastPe).toFixed(1)}×</strong></span>` : "",
     peDiffPct !== null ? `<span style="color:${peDiffCol};font-weight:600;">(${peDiffPct > 0 ? "+" : ""}${peDiffPct.toFixed(1)}% vs 10Y 均值 ${meanPe}×)</span>` : ""
   ].filter(Boolean).join(`<span class="mx-1.5 opacity-40">｜</span>`);
 
-  // Dual-axis layout
+  // Dual-axis layout with TRUE LINEAR TIME X-AXIS
   const W = 960, H = 355;
   const pad = { top: 32, right: 64, bottom: 42, left: 58 };
   const plotW = W - pad.left - pad.right;
   const plotH = H - pad.top - pad.bottom;
+
+  // Parse each date string to exact UTC milliseconds (YYYY-MM -> month-end close, YYYY-MM-DD -> exact day)
+  const parseDateMs = d => {
+    const parts = String(d || "").split("-").map(Number);
+    if (parts.length >= 3) return Date.UTC(parts[0], parts[1] - 1, parts[2]);
+    if (parts.length === 2) return Date.UTC(parts[0], parts[1], 0);
+    return Date.UTC(parts[0] || 2020, 0, 1);
+  };
+  const rowTs = rows.map(r => parseDateMs(r.d));
+  const minTs = rowTs[0];
+  const maxTs = rowTs[rowTs.length - 1];
+  const tsSpan = Math.max(86400000, maxTs - minTs);
+  const spanDays = tsSpan / 86400000;
 
   // Left axis: Stock Price ($)
   let minPx = hasPrices ? Math.min(...pxVals) : 0;
@@ -1445,14 +1458,15 @@ function renderEtfPeChart() {
   minPe = Math.max(5, Math.floor(minPe - 2));
   maxPe = Math.ceil(maxPe + 2.5);
 
-  const xPos = i => pad.left + (rows.length === 1 ? plotW / 2 : (i / (rows.length - 1)) * plotW);
+  const xByTs = ts => pad.left + (maxTs === minTs ? plotW / 2 : ((ts - minTs) / tsSpan) * plotW);
+  const xPos = i => xByTs(rowTs[i]);
   const yPx = v => pad.top + ((maxPx - v) / Math.max(0.01, maxPx - minPx)) * plotH;
   const yPe = v => pad.top + ((maxPe - v) / Math.max(0.01, maxPe - minPe)) * plotH;
 
   const gridColor = getCssVar("--border");
   const mutedColor = getCssVar("--muted-foreground");
-  const cPx = getCssVar("--chart-1");
-  const cPe = getCssVar("--chart-4");
+  const cPx = getCssVar("--chart-1"); // Crisp Blue for Stock Price
+  const cPe = getCssVar("--chart-3"); // High-contrast Amber-Orange for NTM P/E
   const cUp = getCssVar("--success");
   const cDown = getCssVar("--error");
 
@@ -1472,7 +1486,7 @@ function renderEtfPeChart() {
     }
     if (px !== null) prevValidPx = px;
     const isBigMove = chgPct !== null && Math.abs(chgPct) >= bigMoveThresh;
-    return { r, i, px, pe, chgPct, ev: null, isBigMove, showEventDot: false, dotDir: chgPct !== null && chgPct < 0 ? "down" : "up" };
+    return { r, i, x: xPos(i), px, pe, chgPct, ev: null, isBigMove, showEventDot: false, dotDir: chgPct !== null && chgPct < 0 ? "down" : "up" };
   });
 
   // Pass 1: Attach daily AI-captured exact-date catalysts (only if ETF is in ev.etfs and direction matches move)
@@ -1482,8 +1496,8 @@ function renderEtfPeChart() {
     if (!aev || pm.px === null) return;
     if (Array.isArray(aev.etfs) && aev.etfs.length && !aev.etfs.includes(sym)) return;
     if (pm.chgPct !== null) {
-      if (aev.dir === "up" && pm.chgPct < -0.3) return;
-      if (aev.dir === "down" && pm.chgPct > 0.3) return;
+      if (aev.dir === "up" && pm.chgPct < -0.5) return;
+      if (aev.dir === "down" && pm.chgPct > 0.5) return;
     }
     pm.ev = aev;
     pm.showEventDot = true;
@@ -1491,8 +1505,7 @@ function renderEtfPeChart() {
     usedMonths.add(pm.r.d.slice(0, 7));
   });
 
-  // Pass 2: Attach each curated historical monthly catalyst AT MOST ONCE — to the single row in that month
-  // with the strongest actual price move matching ev.dir (never repeated as both red and green!)
+  // Pass 2: Attach each curated historical monthly catalyst AT MOST ONCE (strictly 1 dot per event, no opposite-direction duplicates)
   const rowsByYm = {};
   pointMeta.forEach(pm => {
     const ym = pm.r.d.slice(0, 7);
@@ -1504,20 +1517,34 @@ function renderEtfPeChart() {
     if (usedMonths.has(ym)) return;
     const cands = (rowsByYm[ym] || []).filter(pm => pm.px !== null);
     if (!cands.length) return;
-    // Filter strictly to points whose price move matches the event's direction
-    const dirMatched = cands.filter(pm => {
-      if (pm.chgPct === null) return false;
-      return hev.dir === "up" ? pm.chgPct > 0.2 : pm.chgPct < -0.2;
-    });
-    if (!dirMatched.length) return; // ETF didn't actually move in this event's direction -> skip irrelevant noise!
-    dirMatched.sort((a, b) => Math.abs(b.chgPct) - Math.abs(a.chgPct));
-    const best = dirMatched[0];
+
+    let best = null;
+    if (cands.length === 1) {
+      // Single monthly bar: show unless ETF moved strongly in the opposite direction (>3.5% counter-move),
+      // so iconic intra-month flash crashes that bounced by month-end (e.g. Aug 2024 Yen Carry, Apr 2025 Tariffs) still display cleanly
+      const only = cands[0];
+      if (only.chgPct === null) {
+        best = only;
+      } else if (hev.dir === "down" && only.chgPct <= 3.5) {
+        best = only;
+      } else if (hev.dir === "up" && only.chgPct >= -3.5) {
+        best = only;
+      }
+    } else {
+      // Multiple daily bars in same month: pick the single strongest same-direction daily move
+      const dirMatched = cands.filter(pm => pm.chgPct !== null && (hev.dir === "up" ? pm.chgPct > 0.1 : pm.chgPct < -0.1));
+      if (dirMatched.length) {
+        dirMatched.sort((a, b) => Math.abs(b.chgPct) - Math.abs(a.chgPct));
+        best = dirMatched[0];
+      }
+    }
+    if (!best) return;
     best.ev = hev;
     best.showEventDot = true;
     best.dotDir = hev.dir === "down" ? "down" : "up";
   });
 
-  let svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto select-none" style="min-width:640px;">
+  let svg = `<svg id="pe-chart-svg" viewBox="0 0 ${W} ${H}" class="w-full h-auto select-none" style="min-width:640px;">
     <defs>
       <linearGradient id="pxAreaGrad" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0%" stop-color="${cPx}" stop-opacity="0.22" />
@@ -1532,8 +1559,8 @@ function renderEtfPeChart() {
     <rect x="136" y="-7" width="12" height="3" fill="${cPe}" rx="1" />
     <text x="152" y="-2.5" font-weight="600" fill="${cPe}">NTM P/E (右軸 ×)</text>
     ${SHOW_MEANS && meanPe ? `<line x1="274" y1="-5.5" x2="290" y2="-5.5" stroke="${cPe}" stroke-dasharray="4,3" stroke-width="1.5" /><text x="295" y="-2.5">10Y P/E 均值 (${meanPe}×)</text>` : ""}
-    <circle cx="438" cy="-5.5" r="3.8" fill="${cUp}" /><text x="446" y="-2.5">重大利好／急漲</text>
-    <circle cx="546" cy="-5.5" r="3.8" fill="${cDown}" /><text x="554" y="-2.5">重大利空／急跌</text>
+    <circle cx="442" cy="-5.5" r="3.8" fill="${cUp}" /><text x="450" y="-2.5">重大利好／急漲</text>
+    <circle cx="550" cy="-5.5" r="3.8" fill="${cDown}" /><text x="558" y="-2.5">重大利空／急跌</text>
   </g>`;
 
   // Horizontal grid + Left Price Axis + Right P/E Axis
@@ -1550,15 +1577,48 @@ function renderEtfPeChart() {
     svg += `<text x="${W - pad.right + 8}" y="${(y + 4).toFixed(1)}" text-anchor="start" fill="${cPe}" font-size="10.5" font-weight="600">${pev.toFixed(0)}×</text>`;
   }
 
-  // Non-overlapping X-axis ticks
-  const tickIdxs = pickXAxisTicks(rows.length, xPos, 78);
-  tickIdxs.forEach(i => {
-    const r = rows[i];
-    const x = xPos(i);
-    const lbl = r.d.length === 10 ? r.d.slice(2) : r.d;
-    const anchor = i === 0 ? "start" : (i === rows.length - 1 ? "end" : "middle");
-    svg += `<line x1="${x.toFixed(1)}" y1="${pad.top}" x2="${x.toFixed(1)}" y2="${H - pad.bottom}" stroke="${gridColor}" stroke-opacity="0.18" />`;
-    svg += `<text x="${x.toFixed(1)}" y="${H - pad.bottom + 18}" text-anchor="${anchor}" fill="${mutedColor}" font-size="10.5">${lbl}</text>`;
+  // TRUE LINEAR CALENDAR X-AXIS TICKS (strictly proportional to real elapsed time!)
+  const minDt = new Date(minTs);
+  const maxDt = new Date(maxTs);
+  const startYr = minDt.getUTCFullYear();
+  const endYr = maxDt.getUTCFullYear();
+  const rawTicks = [];
+  if (spanDays > 1500) {
+    // 5Y / 10Y+: evenly spaced yearly ticks on Jan 1
+    for (let y = startYr; y <= endYr + 1; y++) {
+      rawTicks.push({ ts: Date.UTC(y, 0, 1), lbl: String(y) });
+    }
+  } else if (spanDays > 550) {
+    // 3Y: every 6 months (Jan & Jul)
+    for (let y = startYr; y <= endYr + 1; y++) {
+      rawTicks.push({ ts: Date.UTC(y, 0, 1), lbl: `${y}-01` });
+      rawTicks.push({ ts: Date.UTC(y, 6, 1), lbl: `${y}-07` });
+    }
+  } else if (spanDays > 210) {
+    // 1Y / YTD: every 2 months
+    for (let y = startYr; y <= endYr + 1; y++) {
+      for (let m = 0; m < 12; m += 2) {
+        rawTicks.push({ ts: Date.UTC(y, m, 1), lbl: `${y}-${String(m + 1).padStart(2, "0")}` });
+      }
+    }
+  } else {
+    // <= 6M: every month
+    for (let y = startYr; y <= endYr + 1; y++) {
+      for (let m = 0; m < 12; m++) {
+        rawTicks.push({ ts: Date.UTC(y, m, 1), lbl: `${y}-${String(m + 1).padStart(2, "0")}` });
+      }
+    }
+  }
+
+  const visTicks = rawTicks.filter(t => t.ts >= minTs && t.ts <= maxTs);
+  let lastTickX = -999;
+  visTicks.forEach(t => {
+    const x = xByTs(t.ts);
+    if (x - lastTickX < 52) return;
+    if (W - pad.right - x < 18) return; // keep rightmost space clean
+    lastTickX = x;
+    svg += `<line x1="${x.toFixed(1)}" y1="${pad.top}" x2="${x.toFixed(1)}" y2="${H - pad.bottom}" stroke="${gridColor}" stroke-opacity="0.22" />`;
+    svg += `<text x="${x.toFixed(1)}" y="${H - pad.bottom + 18}" text-anchor="middle" fill="${mutedColor}" font-size="10.5">${t.lbl}</text>`;
   });
 
   // 10Y P/E Mean dashed reference line (aligned to Right P/E axis)
@@ -1572,7 +1632,7 @@ function renderEtfPeChart() {
   let firstPxX = null, lastPxX = null;
   pointMeta.forEach(pm => {
     if (pm.px !== null) {
-      const x = xPos(pm.i), y = yPx(pm.px);
+      const x = pm.x, y = yPx(pm.px);
       if (firstPxX === null) firstPxX = x;
       lastPxX = x;
       pxPts.push(`${x.toFixed(1)},${y.toFixed(1)}`);
@@ -1581,29 +1641,31 @@ function renderEtfPeChart() {
   if (pxPts.length >= 2) {
     const baseY = (H - pad.bottom).toFixed(1);
     svg += `<polygon points="${firstPxX.toFixed(1)},${baseY} ${pxPts.join(" ")} ${lastPxX.toFixed(1)},${baseY}" fill="url(#pxAreaGrad)" />`;
-    svg += `<polyline fill="none" stroke="${cPx}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="${pxPts.join(" ")}" />`;
+    svg += `<polyline fill="none" stroke="${cPx}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" points="${pxPts.join(" ")}" />`;
   }
 
-  // 2. NTM P/E Line (Right Axis)
+  // 2. NTM P/E Line (Right Axis — distinct Amber-Orange!)
   const pePts = [];
   pointMeta.forEach(pm => {
     if (pm.pe !== null) {
-      pePts.push(`${xPos(pm.i).toFixed(1)},${yPe(pm.pe).toFixed(1)}`);
+      pePts.push(`${pm.x.toFixed(1)},${yPe(pm.pe).toFixed(1)}`);
     }
   });
   if (pePts.length >= 2) {
-    svg += `<polyline fill="none" stroke="${cPe}" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" stroke-opacity="0.92" points="${pePts.join(" ")}" />`;
+    svg += `<polyline fill="none" stroke="${cPe}" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" stroke-opacity="0.95" points="${pePts.join(" ")}" />`;
   }
 
-  // 3. Glowing Event Dots on Big Stock Price Moves / Historical News Catalysts
+  // 3. Glowing Event Dots on Historical News Catalysts & Daily AI Events
+  const eventDots = [];
   pointMeta.forEach(pm => {
     if (!pm.showEventDot || pm.px === null) return;
-    const cx = xPos(pm.i).toFixed(1);
-    const cy = yPx(pm.px).toFixed(1);
+    const cx = pm.x;
+    const cy = yPx(pm.px);
+    eventDots.push({ idx: pm.i, cx, cy });
     const dc = pm.dotDir === "up" ? cUp : cDown;
-    const radius = pm.ev ? 4.5 : 3.6;
-    svg += `<circle cx="${cx}" cy="${cy}" r="${radius + 2.2}" fill="${dc}" fill-opacity="0.22" />`;
-    svg += `<circle cx="${cx}" cy="${cy}" r="${radius}" fill="${dc}" stroke="var(--card)" stroke-width="1.5" />`;
+    const radius = 4.3;
+    svg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${radius + 2.4}" fill="${dc}" fill-opacity="0.22" />`;
+    svg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${radius}" fill="${dc}" stroke="var(--card)" stroke-width="1.5" />`;
   });
 
   // Dynamic crosshair + hover dots
@@ -1611,17 +1673,14 @@ function renderEtfPeChart() {
   svg += `<circle id="pe-hover-px-dot" cx="0" cy="0" r="5.5" fill="${cPx}" stroke="var(--card)" stroke-width="2" style="display:none;" />`;
   svg += `<circle id="pe-hover-pe-dot" cx="0" cy="0" r="5" fill="${cPe}" stroke="var(--card)" stroke-width="2" style="display:none;" />`;
 
-  const colW = plotW / Math.max(1, rows.length - 1);
-  rows.forEach((r, i) => {
-    const x = xPos(i);
-    const rx = Math.max(pad.left, x - colW / 2);
-    const rw = Math.min(W - pad.right - rx, colW);
-    svg += `<rect class="pe-hit" data-idx="${i}" x="${rx.toFixed(1)}" y="${pad.top}" width="${Math.max(8, rw).toFixed(1)}" height="${plotH}" fill="transparent" style="cursor:crosshair;" />`;
-  });
+  // Full-plot transparent hover capture layer (nearest linear-time point + gentle magnetic snap to event dots)
+  svg += `<rect id="pe-hover-layer" x="${pad.left}" y="${pad.top}" width="${plotW}" height="${plotH}" fill="transparent" style="cursor:crosshair;" />`;
 
   svg += `</svg>`;
   container.innerHTML = svg;
 
+  const svgEl = container.querySelector("#pe-chart-svg");
+  const hoverLayer = container.querySelector("#pe-hover-layer");
   const crosshair = container.querySelector("#pe-crosshair");
   const hoverPxDot = container.querySelector("#pe-hover-px-dot");
   const hoverPeDot = container.querySelector("#pe-hover-pe-dot");
@@ -1629,7 +1688,7 @@ function renderEtfPeChart() {
   const handleHover = (evt, idx) => {
     const pm = pointMeta[idx];
     if (!pm) return;
-    const cx = xPos(idx);
+    const cx = pm.x;
     if (crosshair) {
       crosshair.setAttribute("x1", cx.toFixed(1));
       crosshair.setAttribute("x2", cx.toFixed(1));
@@ -1694,17 +1753,47 @@ function renderEtfPeChart() {
     </div><div class="space-y-0.5">${pxRow}${peRow}</div>${newsHtml}`);
   };
 
-  container.querySelectorAll(".pe-hit").forEach(rect => {
-    const idx = Number(rect.dataset.idx);
-    rect.addEventListener("mousemove", evt => handleHover(evt, idx));
-    rect.addEventListener("click", evt => handleHover(evt, idx));
-    rect.addEventListener("mouseleave", () => {
+  const findNearestIdx = evt => {
+    const rect = svgEl.getBoundingClientRect();
+    const scaleX = W / Math.max(1, rect.width);
+    const scaleY = H / Math.max(1, rect.height);
+    const mx = (evt.clientX - rect.left) * scaleX;
+    const my = (evt.clientY - rect.top) * scaleY;
+
+    // Gentle magnetic snap if cursor is directly over an event dot (radius 11px)
+    let bestEv = -1, bestEvDist = 11.5;
+    for (let k = 0; k < eventDots.length; k++) {
+      const ed = eventDots[k];
+      const d = Math.hypot(ed.cx - mx, ed.cy - my);
+      if (d < bestEvDist) {
+        bestEvDist = d;
+        bestEv = ed.idx;
+      }
+    }
+    if (bestEv >= 0) return bestEv;
+
+    // Otherwise nearest point along linear X-axis
+    let bestIdx = 0, bestDx = Infinity;
+    for (let i = 0; i < pointMeta.length; i++) {
+      const dx = Math.abs(pointMeta[i].x - mx);
+      if (dx < bestDx) {
+        bestDx = dx;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  };
+
+  if (hoverLayer && svgEl) {
+    hoverLayer.addEventListener("mousemove", evt => handleHover(evt, findNearestIdx(evt)));
+    hoverLayer.addEventListener("click", evt => handleHover(evt, findNearestIdx(evt)));
+    hoverLayer.addEventListener("mouseleave", () => {
       if (crosshair) crosshair.style.display = "none";
       if (hoverPxDot) hoverPxDot.style.display = "none";
       if (hoverPeDot) hoverPeDot.style.display = "none";
       hideTip();
     });
-  });
+  }
 }
 
 function renderEtfCards() {

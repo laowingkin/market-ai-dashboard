@@ -608,20 +608,32 @@ def update_indices_and_vix(data: dict[str, Any], today_str: str) -> tuple[str, s
 
 
 HISTORICAL_MARKET_EVENTS: dict[str, dict[str, Any]] = {
-    "2018-12": {"dir": "down", "title": "聯儲局縮表・聖誕夜恐慌", "detail": "聯儲局如期加息並堅持縮表，納指單月重挫近 10% 逼近熊市。"},
-    "2019-01": {"dir": "up", "title": "鮑威爾「鴿派轉向」暫停加息", "detail": "聯儲局承諾保持耐心並暗示停止加息，美股科技板塊強勢 V 型反彈。"},
-    "2020-03": {"dir": "down", "title": "新冠疫情大流行・四次熔斷", "detail": "全球封城引發流動性衝擊，美股急瀉；聯儲局緊急降至零利率。"},
-    "2020-04": {"dir": "up", "title": "無限量 QE 與財政刺激引爆 V 彈", "detail": "史無前例寬鬆疊加雲端居家紅利，大型科技與晶片股領漲全球。"},
+    "2015-08": {"dir": "down", "title": "人民幣「811 匯改」引發全球閃崩", "detail": "中國意外讓人民幣貶值觸發全球避險情緒，美股納指單月急挫近 7%。"},
+    "2016-01": {"dir": "down", "title": "油價崩盤＋中國熔斷重創成長股", "detail": "WTI 油價跌破 $30 疊加中國股市熔斷，納指開年單月重挫近 8%。"},
+    "2016-07": {"dir": "up", "title": "英國脫歐恐慌消退・科技巨頭領漲", "detail": "脫歐公投衝擊迅速消化，蘋果、亞馬遜與晶片業績亮眼帶動納指急升。"},
+    "2017-12": {"dir": "up", "title": "美國《減稅與就業法案》正式落地", "detail": "企業所得稅率由 35% 大降至 21%，大幅推升美股 2018 年 EPS 預期。"},
+    "2018-02": {"dir": "down", "title": "「波動率末日」通脹驚嚇引發急跌", "detail": "美國薪資增速超預期推升美債息，做空波動率產品爆倉引發快速回調。"},
+    "2018-10": {"dir": "down", "title": "鮑威爾鷹派發言＋中美關稅憂慮", "detail": "聯儲局稱距中性利率「還很遠」，科技成長股單月急瀉近 9%。"},
+    "2018-12": {"dir": "down", "title": "聯儲局堅持縮表・聖誕夜恐慌", "detail": "聯儲局如期加息並堅持自動縮表，納指再挫近 9% 逼近熊市邊緣。"},
+    "2019-01": {"dir": "up", "title": "鮑威爾「鴿派轉向」暫停加息", "detail": "聯儲局承諾保持耐心並暗示停止加息，科技與動能板塊強勢 V 型反彈。"},
+    "2019-05": {"dir": "down", "title": "中美貿易戰升級・華為禁令衝擊晶片", "detail": "美國將華為列入實體清單並加徵關稅，半導體與納指單月顯著回落。"},
+    "2019-12": {"dir": "up", "title": "中美達成第一階段貿易協議", "detail": "關稅風險暫時落地疊加聯儲局三次預防性減息，科技與晶片股創高。"},
+    "2020-03": {"dir": "down", "title": "新冠疫情大流行・美股四次熔斷", "detail": "全球封城引發流動性衝擊，美股急瀉；聯儲局緊急降至零利率。"},
+    "2020-04": {"dir": "up", "title": "無限量 QE 與財政刺激引爆 V 彈", "detail": "史無前例寬鬆疊加雲端居家紅利，大型科技與晶片股單月暴漲逾 15%。"},
     "2020-11": {"dir": "up", "title": "輝瑞／Moderna 疫苗有效率超 90%", "detail": "新冠疫苗重大突破疊加美國大選落幕，風險資產全面急升。"},
-    "2022-04": {"dir": "down", "title": "聯儲局激進加息預期暴力殺估值", "detail": "市場定價單次加息 50–75bps，高久期科技與半導體板塊重挫。"},
-    "2022-06": {"dir": "down", "title": "CPI 衝上 9.1%・暴力加息 75bps", "detail": "聯儲局 28 年來首度加息 75bps，美股正式跌入熊市區間。"},
-    "2022-10": {"dir": "up", "title": "通脹見頂訊號浮現・熊市築底", "detail": "核心通脹增速開始放緩、ChatGPT 翌月問世，成為科技股長牛起點。"},
+    "2021-11": {"dir": "up", "title": "雲端與晶片業績超預期・見週期高位", "detail": "超寬鬆流動性尾聲疊加科技龍頭強勁季報，納指與費半刷週期高點。"},
+    "2022-01": {"dir": "down", "title": "聯儲局轉鷹預告加息與縮表", "detail": "通脹失控迫使聯儲局放棄「暫時性」說法，高估值科技股開年重挫。"},
+    "2022-04": {"dir": "down", "title": "激進加息 50–75bps 預期暴力殺估值", "detail": "市場定價加速緊縮，納指單月重挫逾 13%、高久期科技與晶片股大跌。"},
+    "2022-06": {"dir": "down", "title": "CPI 衝上 9.1%・暴力加息 75bps", "detail": "聯儲局 28 年來首度單次加息 75bps，美股正式跌入深度熊市。"},
+    "2022-09": {"dir": "down", "title": "傑克森霍爾鷹派重申「Higher for Longer」", "detail": "鮑威爾強調不惜代價抗通脹，科技與半導體股單月再挫逾 10% 探底。"},
+    "2022-11": {"dir": "up", "title": "通脹見頂訊號＋ChatGPT 問世", "detail": "核心 CPI 低於預期且 ChatGPT 橫空出世，成為本輪 AI 長牛起點。"},
     "2023-05": {"dir": "up", "title": "NVIDIA AI 財測大超預期 50%", "detail": "輝達單季財測震撼華爾街，正式引爆全球 AI 算力與半導體主升浪。"},
     "2023-11": {"dir": "up", "title": "通脹降溫＋聯儲局加息週期見頂", "detail": "10 年美債息自 5% 急挫，科技股與動能股單月大漲逾 10%。"},
     "2024-08": {"dir": "down", "title": "日圓套息平倉＋非農轉弱閃崩", "detail": "日本央行加息疊加美國非農失色，VIX 盤中飆破 65 後急速修復。"},
-    "2024-09": {"dir": "up", "title": "聯儲局一口氣減息 50bps", "detail": "軟著陸預期確立且寬鬆重啟，支撐納指與動能板塊續創高。"},
+    "2024-09": {"dir": "up", "title": "聯儲局一口氣減息 50bps", "detail": "軟著陸預期確立且寬鬆週期重啟，支撐納指與動能板塊續創高。"},
+    "2024-11": {"dir": "up", "title": "美國大選落幕＋放鬆監管預期", "detail": "減稅延續與 AI 基建政策預期提振風險偏好，美股強勢走高。"},
     "2025-01": {"dir": "down", "title": "DeepSeek-R1 衝擊 AI 算力敘事", "detail": "低成本開源推理模型引發算力重估，NVIDIA 單日重挫 17% 拖累晶片股。"},
-    "2025-04": {"dir": "down", "title": "「對等關稅」衝擊全球股市急挫", "detail": "超預期關稅引發兩日急瀉、VIX 飆破 50，隨後 90 天暫緩觸發反彈。"},
+    "2025-04": {"dir": "down", "title": "「對等關稅」衝擊全球股市急挫", "detail": "超預期關稅引發兩日急瀉、VIX 飆破 50，隨後 90 天暫緩觸發 V 彈。"},
     "2025-05": {"dir": "up", "title": "關稅階段性降溫＋AI 財報超預期", "detail": "四大雲端巨頭維持高 CapEx，科技與半導體強勢收復失地。"},
     "2026-03": {"dir": "down", "title": "美伊衝突升溫推高油價與通脹憂慮", "detail": "地緣風險推高油價與債息，納指一度急回調近 13% 後於 4 月修復。"},
     "2026-06": {"dir": "up", "title": "AI 資本開支創高・費半刷歷史新高", "detail": "Blackwell 放量與 SpaceX IPO 提振科技情緒，費半創歷史高點。"},
@@ -629,6 +641,95 @@ HISTORICAL_MARKET_EVENTS: dict[str, dict[str, Any]] = {
     "2026-11": {"dir": "down", "title": "黃仁勳辭職醜聞風暴＋期中選舉震盪", "detail": "NVIDIA CEO 黃仁勳 11/12 因調查辭職（11/23 復職），NVDA 市值一度蒸發 1.7 兆、費半再挫 11.7%、納指回調逾 18%。"},
     "2026-12": {"dir": "down", "title": "黃仁勳國會聽證／延遲 10-Q＋12 月加息預期", "detail": "黃仁勳減薪至 $1 並出席國會聽證、NVDA 延遲申報 10-Q 季報，疊加市場定價聯儲局 12 月加息，持續壓抑科技與晶片股。"},
 }
+
+
+def _ym_to_int(ym: str) -> int:
+    return int(ym[:4]) * 12 + int(ym[5:7])
+
+
+def _int_to_ym(m_idx: int) -> str:
+    y, m = divmod(m_idx - 1, 12)
+    return f"{y:04d}-{m + 1:02d}"
+
+
+def densify_pe_history_monthly(hist_rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Expand sparse quarterly YYYY-MM rows into full monthly YYYY-MM continuity while preserving all anchors & daily rows."""
+    if not hist_rows:
+        return hist_rows
+    monthly_by_d: dict[str, dict[str, Any]] = {}
+    daily_rows: list[dict[str, Any]] = []
+    for r in hist_rows:
+        d = str(r.get("d", ""))
+        if len(d) == 7:
+            monthly_by_d[d] = r
+        elif len(d) == 10:
+            daily_rows.append(r)
+
+    if not monthly_by_d:
+        return hist_rows
+
+    ym_keys = sorted(monthly_by_d.keys())
+    start_m = _ym_to_int(ym_keys[0])
+    end_m = _ym_to_int(ym_keys[-1])
+    if daily_rows:
+        first_daily_ym = min(r["d"][:7] for r in daily_rows)
+        end_m = min(end_m, _ym_to_int(first_daily_ym) - 1)
+
+    dense_monthly: list[dict[str, Any]] = []
+    for mi in range(start_m, max(start_m, end_m) + 1):
+        ym = _int_to_ym(mi)
+        if ym in monthly_by_d:
+            dense_monthly.append(monthly_by_d[ym])
+        else:
+            dense_monthly.append({"d": ym})
+
+    daily_rows.sort(key=lambda x: x["d"])
+    return dense_monthly + daily_rows
+
+
+def interpolate_missing_pe_monthly(
+    hist_rows: list[dict[str, Any]],
+    sk: str,
+    px_key: str,
+    is_lev: bool = False,
+) -> None:
+    """Fill intermediate monthly NTM P/E between anchor points using price-anchored EPS interpolation (smooth & realistic)."""
+    anchors = [i for i, r in enumerate(hist_rows) if isinstance(r.get(sk), (int, float)) and r[sk] > 0]
+    if len(anchors) < 2:
+        return
+    damp = 0.5 if is_lev else 1.0
+    for seg in range(len(anchors) - 1):
+        i0, i1 = anchors[seg], anchors[seg + 1]
+        if i1 - i0 <= 1:
+            continue
+        r0, r1 = hist_rows[i0], hist_rows[i1]
+        pe0, pe1 = float(r0[sk]), float(r1[sk])
+        px0 = r0.get(px_key)
+        px1 = r1.get(px_key)
+        has_anchor_px = isinstance(px0, (int, float)) and px0 > 0 and isinstance(px1, (int, float)) and px1 > 0
+        # Use effective underlying price ratio for 2x ETFs (damp=0.5) so P/E doesn't double-exaggerate swings
+        if has_anchor_px:
+            eff_px0 = float(px0)
+            eff_px1 = float(px0) * ((float(px1) / float(px0)) ** damp)
+            eps0 = eff_px0 / pe0
+            eps1 = eff_px1 / pe1
+        lo_pe = min(pe0, pe1) * 0.72
+        hi_pe = max(pe0, pe1) * 1.28
+
+        for k in range(i0 + 1, i1):
+            rk = hist_rows[k]
+            if isinstance(rk.get(sk), (int, float)) and rk[sk] > 0:
+                continue
+            alpha = (k - i0) / float(i1 - i0)
+            pxk = rk.get(px_key)
+            if has_anchor_px and isinstance(pxk, (int, float)) and pxk > 0:
+                eff_pxk = float(px0) * ((float(pxk) / float(px0)) ** damp)
+                epsk = eps0 + alpha * (eps1 - eps0)
+                pe_est = eff_pxk / epsk if epsk > 0 else (pe0 + alpha * (pe1 - pe0))
+                pe_est = max(lo_pe, min(hi_pe, pe_est))
+            else:
+                pe_est = pe0 + alpha * (pe1 - pe0)
+            rk[sk] = round(pe_est, 1)
 
 
 def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: str, today_str: str) -> tuple[str, str]:
@@ -645,7 +746,8 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
 
     existing_catalog = data.get("etf_catalog", {})
     existing_quotes = data.get("market_quotes", {})
-    hist_rows = data.get("etf_ntm_pe_history", [])
+    hist_rows = densify_pe_history_monthly(data.get("etf_ntm_pe_history", []))
+    data["etf_ntm_pe_history"] = hist_rows
     hist_dates = [r["d"] for r in hist_rows]
 
     # Authoritative live per-share prices from user's Google Sheet "Beta" (=GOOGLEFINANCE)
@@ -751,10 +853,8 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
         pe_source = core.get("pe_source") or prev_meta.get("pe_source") or "live_pe_10y_detrended"
 
         if sym == "QLD":
-            # QLD tracks 2x Nasdaq-100 -> mirror QQQ's 10Y Nasdaq-100 NTM P/E curve
-            for r in hist_rows:
-                if "qqq" in r and "qld" not in r:
-                    r["qld"] = r["qqq"]
+            # QLD tracks 2x Nasdaq-100 -> mirrored from QQQ after loop
+            pass
         elif sym not in CORE_DEFAULTS and monthly_px and live_pe:
             series_map, calc_mean = build_detrended_pe_series(monthly_px, float(live_pe), hist_dates)
             mean_10y = calc_mean
@@ -774,6 +874,10 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
         zh_name = core.get("zh_name") or yf_d.get("category") or prev_meta.get("zh_name") or name
         er = core.get("expense_ratio") or sa_d.get("expense_ratio") or yf_d.get("expense_ratio") or prev_meta.get("expense_ratio") or "—"
         lev = core.get("leverage") or ("2×/3× 槓桿" if any(w in name.lower() for w in ("ultra", "2x", "3x", "leveraged")) else "1×")
+
+        if sym != "QLD":
+            is_lev_etf = ("2" in str(lev)) or ("3" in str(lev)) or (sym == "USD")
+            interpolate_missing_pe_monthly(hist_rows, sk, f"px_{sk}", is_lev=is_lev_etf)
 
         top_h_str = " · ".join(f"{h['symbol']} {h['weight_pct']:.1f}%" for h in holdings[:5]) if holdings else "個股／未揭露明細"
         sec_str = "、".join(f"{s['sector']} {s['weight_pct']:.0f}%" for s in sectors[:3]) if sectors else (yf_d.get("category") or "全市場／主題")
@@ -797,7 +901,13 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
         }
         data["market_quotes"][sym] = q
 
-    print("[INFO] Public ETF quotes:", " | ".join(quote_diag), flush=True)
+    # Ensure QLD always mirrors QQQ's complete monthly + daily Nasdaq-100 NTM P/E curve
+    if "QLD" in active_etfs:
+        for r in hist_rows:
+            if isinstance(r.get("qqq"), (int, float)):
+                r["qld"] = r["qqq"]
+
+    print(f"[INFO] Public ETF quotes: {' | '.join(quote_diag)} | pe_hist_rows={len(hist_rows)}", flush=True)
     data["default_etfs"] = active_etfs
     data["benchmark"] = benchmark
     data["etf_catalog"] = new_catalog
