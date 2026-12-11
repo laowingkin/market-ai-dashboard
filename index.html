@@ -701,12 +701,21 @@
           </div>
           <div class="lg:col-span-7 space-y-2">
             <div class="flex items-center justify-between gap-2 flex-wrap">
-              <span class="text-xs font-semibold" style="color:var(--muted-foreground);">組合社群多空情緒（折線）＆ 討論熱度（柱狀）走勢</span>
-              <span id="social-trend-badge" class="text-[11px] tabular-nums font-semibold"></span>
+              <span class="text-xs font-semibold" style="color:var(--muted-foreground);">組合社群多空情緒（折線）＆ 討論熱度（柱狀）</span>
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <div class="flex items-center gap-1" id="social-range-btns">
+                  <button type="button" data-social-range="1M" class="social-range-btn pill-btn px-1.5 py-0.5 rounded text-[10.5px] cursor-pointer">1M</button>
+                  <button type="button" data-social-range="3M" class="social-range-btn pill-btn px-1.5 py-0.5 rounded text-[10.5px] cursor-pointer">3M</button>
+                  <button type="button" data-social-range="6M" class="social-range-btn pill-btn px-1.5 py-0.5 rounded text-[10.5px] cursor-pointer">6M</button>
+                  <button type="button" data-social-range="1Y" class="social-range-btn pill-btn px-1.5 py-0.5 rounded text-[10.5px] cursor-pointer">1Y</button>
+                  <button type="button" data-social-range="MAX" class="social-range-btn pill-btn active px-1.5 py-0.5 rounded text-[10.5px] cursor-pointer">MAX</button>
+                </div>
+                <span id="social-trend-badge" class="text-[11px] tabular-nums font-semibold"></span>
+              </div>
             </div>
             <div id="chart-social-trend" class="w-full overflow-x-auto"></div>
             <div class="text-[10.5px] leading-snug" style="color:var(--muted-foreground);">
-              僅彙總你實盤 ETF 與前十大持股；已回溯近 60 天 Reddit 紀錄並每日 06:17 HKT 自動累積（最多 180 天）。
+              僅彙總你實盤 ETF 與前十大持股；已自動向歷史最深可用日期回溯（最長 3 年），並每日 06:17 HKT 持續累積。
             </div>
           </div>
         </div>
@@ -746,6 +755,7 @@ let SELECTED_PE_ETF = "";
 let ETF_RANGE = "10Y+";
 let VIX_RANGE = "1Y";
 let CNN_RANGE = "6M";
+let SOCIAL_RANGE = "MAX";
 let REGION_MODE = "rev";
 let SHOW_DOLLARS = false;
 let SHOW_MEANS = true;
@@ -2121,9 +2131,10 @@ function renderDynamicOverlapAndSectors() {
     }).join("") || `<div class="text-xs" style="color:var(--muted-foreground);">尚無地區資料</div>`;
 
     if (regNote) {
+      const regUpd = DATA.meta?.regions_last_updated ? `（每季自動更新 · 基準 ${DATA.meta.regions_last_updated}）` : "（每季自動更新）";
       regNote.textContent = REGION_MODE === "dom"
-        ? "依各 ETF 指數基準掛牌註冊地 × 每日實盤權重動態加權（含 2× 槓桿，總和 100%）。"
-        : "依 FactSet／指數公開年報基準估算 × 每日實盤權重動態加權（含 2× 槓桿），供關稅與地緣曝險參考。";
+        ? `依最新前十大持倉推算掛牌註冊地${regUpd} × 每日實盤權重加權（含 2× 槓桿）。`
+        : `依最新前十大持倉與 10-K 營收估算${regUpd} × 每日實盤權重加權（含 2× 槓桿）。`;
     }
     document.querySelectorAll(".region-mode-btn").forEach(btn => {
       btn.classList.toggle("active", btn.dataset.regionMode === REGION_MODE);
@@ -3037,7 +3048,32 @@ function renderSocialSentiment() {
 
   const sum = soc.summary || {};
   const tickers = soc.tickers || [];
-  const hist = soc.history || [];
+  const fullHist = soc.history || [];
+
+  // Bind period selector buttons (1M / 3M / 6M / 1Y / MAX)
+  document.querySelectorAll(".social-range-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.socialRange === SOCIAL_RANGE);
+    if (!btn.dataset.boundSoc) {
+      btn.dataset.boundSoc = "1";
+      btn.addEventListener("click", () => {
+        SOCIAL_RANGE = btn.dataset.socialRange;
+        renderSocialSentiment();
+      });
+    }
+  });
+
+  const parseD = s => {
+    const p = String(s || "").split("-").map(Number);
+    return Date.UTC(p[0] || 2026, (p[1] || 1) - 1, p[2] || 1);
+  };
+  let hist = fullHist;
+  if (fullHist.length >= 2 && SOCIAL_RANGE !== "MAX") {
+    const daysMap = { "1M": 31, "3M": 92, "6M": 183, "1Y": 366 };
+    const lookbackMs = (daysMap[SOCIAL_RANGE] || 9999) * 86400000;
+    const endMs = parseD(fullHist[fullHist.length - 1].d);
+    const filtered = fullHist.filter(p => (endMs - parseD(p.d)) <= lookbackMs);
+    if (filtered.length >= 2) hist = filtered;
+  }
 
   if (srcBadge) {
     srcBadge.textContent = (soc.sources && soc.sources.length) ? soc.sources.join(" ＋ ") : "Reddit 持倉監控";
@@ -3054,10 +3090,13 @@ function renderSocialSentiment() {
     kpiEl.innerHTML = `<span>追蹤持倉：<strong>${sum.tracked_count || tickers.length}/${sum.target_count || 14}</strong> 檔活躍</span>`;
   }
   if (trendBadge) {
-    const firstD = hist.length ? hist[0].d.slice(5) : "";
-    const lastD = hist.length ? hist[hist.length - 1].d.slice(5) : "";
+    const firstD = hist.length ? hist[0].d : "";
+    const lastD = hist.length ? hist[hist.length - 1].d : "";
+    const spanD = hist.length >= 2 ? Math.round((parseD(lastD) - parseD(firstD)) / 86400000) : 0;
+    const lblFirst = spanD > 180 ? firstD.slice(2, 7) : firstD.slice(5);
+    const lblLast = spanD > 180 ? lastD.slice(2, 7) : lastD.slice(5);
     trendBadge.style.color = bullCol;
-    trendBadge.textContent = hist.length >= 2 ? `${firstD} → ${lastD}（${hist.length} 筆）` : `${hist.length} 筆紀錄`;
+    trendBadge.textContent = hist.length >= 2 ? `${lblFirst} → ${lblLast}（${hist.length} 筆）` : `${hist.length} 筆紀錄`;
   }
 
   // Compute key up/down movers (from backend summary or fallback from tickers list)
@@ -3145,13 +3184,10 @@ function renderSocialSentiment() {
     const plotW = W - pad.left - pad.right;
     const plotH = H - pad.top - pad.bottom;
 
-    const parseD = s => {
-      const p = String(s || "").split("-").map(Number);
-      return Date.UTC(p[0] || 2026, (p[1] || 1) - 1, p[2] || 1);
-    };
     const tsArr = hist.map(p => parseD(p.d));
     const minTs = tsArr[0], maxTs = tsArr[tsArr.length - 1];
     const tsSpan = Math.max(86400000, maxTs - minTs);
+    const spanDays = tsSpan / 86400000;
     const xPos = i => pad.left + (maxTs === minTs ? plotW / 2 : ((tsArr[i] - minTs) / tsSpan) * plotW);
 
     const hasBull = hist.filter(p => typeof p.bull_pct === "number").length >= 2;
@@ -3192,7 +3228,7 @@ function renderSocialSentiment() {
     });
 
     // Background Volume Bars
-    const barW = Math.max(3, Math.min(12, (plotW / Math.max(4, hist.length)) * 0.58));
+    const barW = Math.max(2.5, Math.min(11, (plotW / Math.max(4, hist.length)) * 0.55));
     const baseY = H - pad.bottom;
     hist.forEach((p, i) => {
       const v = Number(p.wsb_comments || p.mentions || 0);
@@ -3215,11 +3251,12 @@ function renderSocialSentiment() {
       svg += `<polyline fill="none" stroke="${hasBull ? cLine : cBar}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="${linePts.join(" ")}" />`;
     }
 
-    // X-axis date ticks (non-overlapping)
+    // X-axis date ticks (non-overlapping, YY-MM for >6M spans, MM-DD for shorter)
     const tickIdxs = pickXAxisTicks(hist.length, xPos, 66);
     tickIdxs.forEach(i => {
       const anc = i === 0 ? "start" : (i === hist.length - 1 ? "end" : "middle");
-      svg += `<text x="${xPos(i).toFixed(1)}" y="${H - 7}" text-anchor="${anc}" fill="${mutedCol}" font-size="9.5">${hist[i].d.slice(5)}</text>`;
+      const dLbl = spanDays > 180 ? hist[i].d.slice(2, 7) : hist[i].d.slice(5);
+      svg += `<text x="${xPos(i).toFixed(1)}" y="${H - 7}" text-anchor="${anc}" fill="${mutedCol}" font-size="9.5">${dLbl}</text>`;
     });
 
     // Interactive points

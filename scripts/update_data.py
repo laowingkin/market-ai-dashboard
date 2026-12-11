@@ -1018,7 +1018,9 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
 
         top_h_str = " · ".join(f"{h['symbol']} {h['weight_pct']:.1f}%" for h in holdings[:5]) if holdings else "個股／未揭露明細"
         sec_str = "、".join(f"{s['sector']} {s['weight_pct']:.0f}%" for s in sectors[:3]) if sectors else (yf_d.get("category") or "全市場／主題")
-        regions_rev, regions_dom = infer_etf_regions(sym, name, str(yf_d.get("category") or ""))
+        def_rev, def_dom = infer_etf_regions(sym, name, str(yf_d.get("category") or ""))
+        regions_rev = prev_meta.get("regions_rev") if (isinstance(prev_meta.get("regions_rev"), list) and prev_meta.get("regions_rev")) else def_rev
+        regions_dom = prev_meta.get("regions_dom") if (isinstance(prev_meta.get("regions_dom"), list) and prev_meta.get("regions_dom")) else def_dom
 
         new_catalog[sym] = {
             "symbol": sym,
@@ -1756,7 +1758,7 @@ def update_social_sentiment(data: dict[str, Any], active_etfs: list[str], today_
     else:
         today_tr_bull = avg_bull_pct
 
-    # Backfill up to 60 days of REAL historical Reddit sentiment via Tradestie (?date=YYYY-MM-DD) when history is short!
+    # Deep historical backfill via Tradestie (?date=YYYY-MM-DD): probe as far back as available (up to 3 years / 1095d)!
     hist_by_date: dict[str, dict[str, Any]] = {}
     for pt in (prev_social.get("history") or []):
         d_k = pt.get("d")
@@ -1764,24 +1766,32 @@ def update_social_sentiment(data: dict[str, Any], active_etfs: list[str], today_
             hist_by_date[d_k] = dict(pt)
 
     backfilled_cnt = 0
-    if len(hist_by_date) < 20:
+    max_probe_days = int(prev_social.get("backfill_max_days") or 0)
+    earliest_done = bool(prev_social.get("backfill_complete"))
+    try:
+        today_dt = dt.datetime.strptime(today_str, "%Y-%m-%d")
+        oldest_existing = min(hist_by_date.keys()) if hist_by_date else today_str
+        existing_span_days = (today_dt - dt.datetime.strptime(oldest_existing, "%Y-%m-%d")).days
+    except Exception:
+        today_dt = dt.datetime.now(dt.timezone.utc)
+        existing_span_days = 0
+
+    if not earliest_done or existing_span_days < 300:
         try:
-            today_dt = dt.datetime.strptime(today_str, "%Y-%m-%d")
-            # Daily for last 14 days, every 2 days for days 15..60 -> ~37 real dates spanning 2 months
-            offsets = list(range(1, 15)) + list(range(16, 62, 2))
-            cand_dates = [
-                (today_dt - dt.timedelta(days=off)).strftime("%Y-%m-%d")
-                for off in offsets
-                if (today_dt - dt.timedelta(days=off)).strftime("%Y-%m-%d") not in hist_by_date
-            ]
+            rate_limited = {"hits": 0}
 
             def _fetch_trad_day(d_s: str) -> tuple[str, dict[str, Any] | None]:
+                if rate_limited["hits"] >= 3:
+                    return d_s, None
                 try:
                     rr = requests.get(
                         f"https://tradestie.com/api/v1/apps/reddit?date={d_s}",
                         headers={"User-Agent": HEADERS["User-Agent"], "Accept": "application/json"},
                         timeout=7,
                     )
+                    if rr.status_code == 429:
+                        rate_limited["hits"] += 1
+                        return d_s, None
                     if rr.status_code != 200:
                         return d_s, None
                     arr = rr.json()
@@ -1822,19 +1832,46 @@ def update_social_sentiment(data: dict[str, Any], active_etfs: list[str], today_
                 except Exception:
                     return d_s, None
 
-            # Quick probe 1 date first to avoid wasting time if endpoint blocks historical queries
-            if cand_dates:
-                probe_d, probe_res = _fetch_trad_day(cand_dates[0])
-                if probe_res:
-                    hist_by_date[probe_d] = probe_res
+            # Step A: Probe boundary depths (120d, 240d, 365d, 540d, 730d, 1095d) to discover Tradestie's deepest available horizon
+            probe_offsets = [120, 240, 365, 540, 730, 1095]
+            probe_dates = [(off, (today_dt - dt.timedelta(days=off)).strftime("%Y-%m-%d")) for off in probe_offsets]
+            deepest_ok = max(existing_span_days, 60)
+            with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
+                probe_results = list(ex.map(lambda p: (p[0], _fetch_trad_day(p[1])), probe_dates))
+            for off, (d_s, res_pt) in probe_results:
+                if res_pt:
+                    hist_by_date[d_s] = res_pt
                     backfilled_cnt += 1
-                    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
-                        for d_s, res_pt in ex.map(_fetch_trad_day, cand_dates[1:]):
-                            if res_pt:
-                                hist_by_date[d_s] = res_pt
-                                backfilled_cnt += 1
+                    if off > deepest_ok:
+                        deepest_ok = off
+            max_probe_days = max(max_probe_days, deepest_ok)
+
+            # Step B: Build adaptive multi-resolution schedule across [1 .. deepest_ok]
+            offsets: list[int] = []
+            offsets.extend(range(1, min(15, deepest_ok + 1)))               # daily: 1..14d
+            offsets.extend(range(17, min(91, deepest_ok + 1), 3))           # every 3d: 15..90d
+            offsets.extend(range(95, min(181, deepest_ok + 1), 5))          # every 5d: 91..180d
+            offsets.extend(range(187, min(366, deepest_ok + 1), 7))         # weekly: 6M..1Y
+            offsets.extend(range(379, min(731, deepest_ok + 1), 14))        # biweekly: 1Y..2Y
+            offsets.extend(range(751, min(1096, deepest_ok + 1), 21))       # every 3w: 2Y..3Y
+
+            cand_dates = [
+                (today_dt - dt.timedelta(days=off)).strftime("%Y-%m-%d")
+                for off in offsets
+                if (today_dt - dt.timedelta(days=off)).strftime("%Y-%m-%d") not in hist_by_date
+            ]
+            # Cap per-run fetch at 70 dates to stay fast and polite; any remainder fills automatically on next run
+            batch = cand_dates[:70]
+            if batch and rate_limited["hits"] < 3:
+                with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
+                    for d_s, res_pt in ex.map(_fetch_trad_day, batch):
+                        if res_pt:
+                            hist_by_date[d_s] = res_pt
+                            backfilled_cnt += 1
+            if len(cand_dates) <= 70 and rate_limited["hits"] < 3:
+                earliest_done = True
         except Exception as exc:
-            print(f"[INFO] Tradestie backfill skipped: {exc}", flush=True)
+            print(f"[INFO] Tradestie deep backfill skipped: {exc}", flush=True)
 
     # Seed yesterday from ApeWisdom if backfill returned nothing
     if not hist_by_date and prev_total_mentions > 0:
@@ -1858,7 +1895,7 @@ def update_social_sentiment(data: dict[str, Any], active_etfs: list[str], today_
         "bull_pct": avg_bull_pct if avg_bull_pct is not None else today_tr_bull,
         "top_ticker": ticker_rows[0]["ticker"] if ticker_rows else "",
     }
-    history = [hist_by_date[k] for k in sorted(hist_by_date.keys())][-180:]
+    history = [hist_by_date[k] for k in sorted(hist_by_date.keys())][-500:]
 
     port_sent_lbl = (
         "偏多" if (avg_bull_pct is not None and avg_bull_pct >= 58)
@@ -1868,6 +1905,8 @@ def update_social_sentiment(data: dict[str, Any], active_etfs: list[str], today_
     data.setdefault("sentiment", {})["social"] = {
         "as_of": today_str,
         "sources": active_sources,
+        "backfill_complete": earliest_done,
+        "backfill_max_days": max_probe_days,
         "summary": {
             "total_mentions": total_mentions,
             "prev_total_mentions": prev_total_mentions,
@@ -1886,14 +1925,131 @@ def update_social_sentiment(data: dict[str, Any], active_etfs: list[str], today_
         "history": history,
     }
 
+    span_txt = f"{history[0]['d']}..{history[-1]['d']}" if history else today_str
     top_diag = ", ".join(f"{r['ticker']}({r['mentions']})" for r in ticker_rows[:5])
     print(
         f"[INFO] Portfolio social sentiment: {len(ticker_rows)}/{len(target_meta)} tickers, "
         f"mentions={total_mentions} ({tot_chg_pct}%), bull={avg_bull_pct}% ({port_sent_lbl}), "
-        f"history={len(history)}d (+{backfilled_cnt} backfill), sources={'+'.join(active_sources)}, top=[{top_diag}]",
+        f"history={len(history)} pts ({span_txt}, +{backfilled_cnt} backfill, max_d={max_probe_days}), "
+        f"sources={'+'.join(active_sources)}, top=[{top_diag}]",
         flush=True,
     )
-    return f"ok ({len(ticker_rows)} tickers, {total_mentions} mentions, bull {avg_bull_pct}%, {len(history)}d trend, {today_str})"
+    return f"ok ({len(ticker_rows)} tickers, bull {avg_bull_pct}%, {len(history)} pts {span_txt})"
+
+
+def update_quarterly_region_exposure(data: dict[str, Any], active_etfs: list[str], today_str: str) -> str:
+    """
+    Automatically refresh ETF geographic revenue & listing domicile exposure ONCE EVERY 90 DAYS (quarterly)
+    or immediately when a newly added ETF lacks quarterly-refreshed region data — using DeepSeek + live Top-10 holdings.
+    Zero cost on non-refresh days (skipped cleanly when < 90 days since last quarterly refresh).
+    """
+    meta = data.setdefault("meta", {})
+    last_upd = str(meta.get("regions_last_updated") or "")
+    catalog = data.get("etf_catalog") or {}
+    analyzed_set = set(meta.get("regions_analyzed_etfs") or [])
+
+    days_since = 999
+    if last_upd:
+        try:
+            days_since = (dt.datetime.strptime(today_str, "%Y-%m-%d") - dt.datetime.strptime(last_upd, "%Y-%m-%d")).days
+        except Exception:
+            days_since = 999
+
+    missing_etfs = [s for s in active_etfs if s not in analyzed_set]
+    if days_since < 90 and not missing_etfs:
+        return f"cached-quarterly (as of {last_upd}, next in {90 - days_since}d)"
+
+    deepseek_key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
+    if not deepseek_key:
+        meta["regions_last_updated"] = last_upd or today_str
+        return f"fallback-static (no DEEPSEEK_API_KEY, {today_str})"
+
+    etf_payload = []
+    for sym in active_etfs:
+        m = catalog.get(sym) or {}
+        hs = [{"t": h["symbol"], "w": h["weight_pct"]} for h in (m.get("holdings") or [])[:10]]
+        etf_payload.append({
+            "symbol": sym,
+            "name": m.get("name") or sym,
+            "sectors": m.get("sectors") or [],
+            "top10_holdings": hs,
+        })
+
+    allowed_regions = ["美國", "歐洲", "中國（含港澳）", "亞太其他（台日韓等）", "其他地區"]
+    sys_msg = (
+        "你是機構級 ETF 量化研究員。請嚴格輸出合法純 JSON（不可含 markdown 標記或註解）。"
+        f"每個 ETF 必須輸出 regions_rev（按成分股最新 10-K 年報估算的全球營收來源地區佔比）與 regions_dom（成分股主要掛牌註冊地佔比），"
+        f"地區名稱只能從以下 5 個選擇：{', '.join(allowed_regions)}，各清單 weight_pct 總和必須精確等於 100.0。"
+    )
+    usr_msg = (
+        "請依下列各 ETF 的最新前十大實盤成分股與板塊權重，估算其每季更新版地區分佈，回傳 JSON 格式：\n"
+        '{"QQQ": {"regions_rev": [{"region":"美國","weight_pct":51.0}, ...], "regions_dom": [{"region":"美國","weight_pct":97.2}, ...]}, ...}\n\n'
+        + json.dumps(etf_payload, ensure_ascii=False)
+    )
+
+    try:
+        r = requests.post(
+            "https://api.deepseek.com/chat/completions",
+            headers={"Authorization": f"Bearer {deepseek_key}", "Content-Type": "application/json"},
+            json={
+                "model": "deepseek-chat",
+                "messages": [{"role": "system", "content": sys_msg}, {"role": "user", "content": usr_msg}],
+                "temperature": 0.1,
+                "max_tokens": 1200,
+                "response_format": {"type": "json_object"},
+            },
+            timeout=30,
+        )
+        if r.status_code != 200:
+            return f"carried-quarterly (HTTP {r.status_code})"
+        content = r.json()["choices"][0]["message"]["content"]
+        parsed = json.loads(content)
+
+        def _norm_regions(arr: Any) -> list[dict[str, Any]] | None:
+            if not isinstance(arr, list) or not arr:
+                return None
+            clean = []
+            tot = 0.0
+            for item in arr:
+                reg = str(item.get("region") or "").strip()
+                w = item.get("weight_pct")
+                if reg in allowed_regions and isinstance(w, (int, float)) and w > 0:
+                    clean.append({"region": reg, "weight_pct": float(w)})
+                    tot += float(w)
+            if not clean or tot < 80 or tot > 120:
+                return None
+            for it in clean:
+                it["weight_pct"] = round((it["weight_pct"] / tot) * 100.0, 1)
+            clean.sort(key=lambda x: x["weight_pct"], reverse=True)
+            return clean
+
+        updated_syms = []
+        for sym in active_etfs:
+            entry = parsed.get(sym)
+            if not isinstance(entry, dict) or sym not in catalog:
+                continue
+            nr = _norm_regions(entry.get("regions_rev"))
+            nd = _norm_regions(entry.get("regions_dom"))
+            if nr:
+                catalog[sym]["regions_rev"] = nr
+            if nd:
+                catalog[sym]["regions_dom"] = nd
+            if nr or nd:
+                updated_syms.append(sym)
+
+        if "QLD" in catalog and "QQQ" in catalog:
+            catalog["QLD"]["regions_rev"] = catalog["QQQ"]["regions_rev"]
+            catalog["QLD"]["regions_dom"] = catalog["QQQ"]["regions_dom"]
+
+        if updated_syms:
+            meta["regions_last_updated"] = today_str
+            meta["regions_analyzed_etfs"] = sorted(set(active_etfs))
+            print(f"[INFO] Quarterly region exposure updated via DeepSeek ({today_str}): {', '.join(updated_syms)}", flush=True)
+            return f"ok-quarterly ({len(updated_syms)} ETFs, {today_str})"
+        return f"carried-quarterly ({last_upd or today_str})"
+    except Exception as exc:
+        print(f"[WARN] Quarterly region update failed: {exc}", flush=True)
+        return f"carried-quarterly ({last_upd or today_str})"
 
 
 def update_silicon_data(data: dict[str, Any], today_str: str) -> str:
@@ -3337,6 +3493,7 @@ def main() -> None:
     status["yfinance_prices"] = f"{q_st} | {idx_st}"
     status["historyofmarket_pe"] = pe_st
     status["vix_volatility"] = vix_st
+    status["region_exposure"] = update_quarterly_region_exposure(data, active_etfs, today_str)
     status["factset_rss"] = update_factset_live(data, today_str)
     status["openrouter_api"] = update_openrouter_live(data, today_str)
     status["cnn_fear_greed"] = update_cnn_fear_greed(data, today_str)
