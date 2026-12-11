@@ -1072,9 +1072,9 @@ function renderBetaPortfolioBody() {
       col: ratioCol
     },
     {
-      label: "水位 / 勝率 / 槓桿",
+      label: "水位 vs ATH / 策略績效",
       val: `${ps.pct_vs_ath !== null ? ps.pct_vs_ath + "%" : "—"} ATH`,
-      sub: `勝率 ${ps.win_rate_pct || "—"}% · CAGR ${ps.cagr_pct || "—"}% · 槓桿 <strong>${(ps.effective_leverage || 1).toFixed(2)}×</strong>`,
+      sub: `勝率 ${ps.win_rate_pct || "—"}% · CAGR ${ps.cagr_pct || "—"}%`,
       col: "var(--warning)"
     }
   ];
@@ -1239,7 +1239,7 @@ function renderExecutiveSummary() {
     betaTone = inBand ? "good" : (ratio > 105 || ratio < 90 ? "bad" : "mixed");
     const bandNote = inBand ? "[+精準落於 95–105% 安全帶內+]" : (ratio > 105 ? "[-高於 105% 上限，宜留意降槓桿-]" : "[-低於 95% 下限，具備增配空間-]");
     const mixStr = ps.holdings.map(h => `${h.ticker} ${(h.live_weight_pct || h.weight_pct || 0).toFixed(1)}%`).join(" · ");
-    betaSummaryText = `目前組合 Beta ${curB.toFixed(2)} vs 目標 ${tgtB.toFixed(2)}（達成率 ${ratio}%，${bandNote}）；水位 ${ps.pct_vs_ath || "—"}% ATH、有效槓桿 ${(ps.effective_leverage || 1).toFixed(2)}×。實盤比例：${mixStr}。結論：${inBand ? "[+槓桿控管穩健，利好長線紀律執行+]" : "[-槓桿偏離目標，需留意再平衡-]"}`;
+    betaSummaryText = `目前組合對大盤 Beta ${curB.toFixed(2)} vs 目標 ${tgtB.toFixed(2)}（達成率 ${ratio}%，${bandNote}）；水位 ${ps.pct_vs_ath || "—"}% ATH。實盤比例：${mixStr}。結論：${inBand ? "[+Beta 控管穩健，利好長線紀律執行+]" : "[-Beta 偏離目標，需留意再平衡-]"}`;
   }
 
   const baseBullets = ex.bullets.map((b, idx) => {
@@ -1257,7 +1257,7 @@ function renderExecutiveSummary() {
   });
 
   const bullets = betaSummaryText
-    ? [{ section: "sec-portfolio-bar", label: "🎯 Beta 實盤組合與槓桿控管", tone: betaTone, fullWidth: true, text: betaSummaryText }, ...baseBullets]
+    ? [{ section: "sec-portfolio-bar", label: "🎯 Beta 實盤組合與目標控管", tone: betaTone, fullWidth: true, text: betaSummaryText }, ...baseBullets]
     : baseBullets;
 
   const verdictMeta = {

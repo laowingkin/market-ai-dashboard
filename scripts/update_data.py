@@ -1685,7 +1685,6 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
             "beta_ratio_pct": ps.get("beta_ratio_pct"),
             "pct_vs_ath": ps.get("pct_vs_ath"),
             "win_rate_pct": ps.get("win_rate_pct"),
-            "effective_leverage": ps.get("effective_leverage"),
         } if ps.get("holdings") else None,
         "etfs": etf_briefs,
         "top10_stocks": [
@@ -1745,7 +1744,7 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
         '  "regime_badge": "14字內市場格局標籤",\n'
         '  "headline": "60字內頂部一句話大總結（用 [+利好+] 與 [-利空-] 標出對持倉 ETF 的核心正負面）",\n'
         '  "beta_tone": "good 或 bad 或 mixed（對持倉風險控管而言）",\n'
-        '  "bullet_beta": "100字內總結實盤 Beta（P3Y vs Target）、安全帶達成率、% vs ATH 與有效槓桿（切勿提美金金額），用 [+利好+] / [-風險-] 標記並以「結論：」收尾",\n'
+        '  "bullet_beta": "100字內總結實盤對大盤 Beta（P3Y vs Target Beta）、95-105% 安全帶達成率、% vs ATH 與持倉結構（切勿提美金金額或名目槓桿倍數），用 [+利好+] / [-風險-] 標記並以「結論：」收尾",\n'
         '  "etf_tone": "good 或 bad 或 mixed（對 active_etfs 長線估值與盈利而言，較低 P/E 屬利好）",\n'
         '  "bullet_etf": "100字內總結 active_etfs 估值 vs 歷史均值、FactSet 盈利修正與前十大集中度，用 [+利好+] / [-利空-] 標記並以「結論：」收尾",\n'
         '  "ai_tone": "good 或 bad 或 mixed（對科技/半導體持倉而言）",\n'
