@@ -3178,20 +3178,20 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
         "  ],\n"
         '  "next_events": [\n'
         '    {\n'
-        '      "date":"MM/DD（週X）","cat":"macro 或 tech","tag":"4-5字標籤","tone":"error|warning|primary|muted",\n'
+        '      "date":"MM/DD（週X）","cat":"macro 或 tech","tag":"4-5字標籤","tone":"warning（高波動焦點）或 primary（一般關注）",\n'
         '      "title":"30字內催化標題",\n'
         '      "key_figures":"市場共識預期數字（例如：共識 CPI 月跌 0.1%｜核心 CPI 備受矚目；或 預估 EPS $X.XX／營收 $XXB）",\n'
-        '      "desc":"55-85字說明市場共識預期、超預期或低於預期的情景推演與觀察重點",\n'
+        '      "desc":"55-85字說明市場共識預期、超預期或低於預期的雙向情景推演與觀察重點（尚未公佈結果，切勿預判利好或利空）",\n'
         '      "etf_impacts":[\n'
-        '        {"dir":"bullish 或 bearish 或 mixed","etfs":["active_etfs 內代號"],"note":"20-35字說明若結果超預期／遜預期對這些 ETF 的具體影響方向"}\n'
+        '        {"dir":"watch","etfs":["active_etfs 內代號"],"note":"20-35字說明若結果優於預期 vs 遜於預期對這些 ETF 的雙向影響觀察重點"}\n'
         '      ],\n'
-        '      "impact":"簡短彙總"\n'
+        '      "impact":"簡短標註受影響標的，如 關注 QQQ/QLD（切勿寫利好或利空）"\n'
         '    }\n'
         "  ]\n"
         "}\n"
         "重要規則：\n"
         "1. past_events 必須輸出 5 則最重要事件（優先涵蓋聯儲局利率決定/通脹宏觀、重倉股業績數字如 AVGO/TSMC/NVDA 等、及影響 active_etfs 的焦點），每則都必須有 key_figures 與至少 1 條 etf_impacts（若同時利好某 ETF、利空另一 ETF 請分成 2 條列明）。\n"
-        "2. next_events 輸出 5 則（保留 upcoming 真實日期與預估數字），每則同樣要有 key_figures 與 etf_impacts。\n\n"
+        "2. next_events 輸出 5 則（保留 upcoming 真實日期與預估數字）；因結果尚未公佈，next_events 絕對不可標示 bullish/bearish/利好/利空，一律用 dir=\"watch\" 說明雙向觀察重點。\n\n"
         + json.dumps(prompt_ctx, ensure_ascii=False)
     )
 
@@ -3474,7 +3474,22 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
             data["events"]["past"] = parsed["past_events"][:6]
 
         if isinstance(parsed.get("next_events"), list) and len(parsed["next_events"]) >= 3:
-            data["events"]["next"] = parsed["next_events"][:6]
+            clean_next = []
+            for ev in parsed["next_events"][:6]:
+                if not isinstance(ev, dict):
+                    continue
+                ev_c = dict(ev)
+                if ev_c.get("tone") not in ("warning", "primary", "muted"):
+                    ev_c["tone"] = "warning" if ev_c.get("tone") == "error" else "primary"
+                if isinstance(ev_c.get("impact"), str):
+                    ev_c["impact"] = re.sub(r"利好|利空", "關注", ev_c["impact"])
+                if isinstance(ev_c.get("etf_impacts"), list):
+                    ev_c["etf_impacts"] = [
+                        {**imp, "dir": "watch"} for imp in ev_c["etf_impacts"] if isinstance(imp, dict)
+                    ]
+                clean_next.append(ev_c)
+            if clean_next:
+                data["events"]["next"] = clean_next
 
         if isinstance(parsed.get("etf_insights"), list) and parsed["etf_insights"]:
             data.setdefault("sector_research", {})["etf_insights"] = parsed["etf_insights"]
