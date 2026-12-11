@@ -392,8 +392,19 @@
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-2 border-t" style="border-color:var(--card-border);">
         <div class="lg:col-span-8 subcard p-4 space-y-3">
           <div class="flex items-center justify-between flex-wrap gap-2">
-            <h3 class="text-sm font-bold">🏆 實盤組合前十大底層持股（依實際影響力排序）</h3>
-            <span id="overlap-scope-label" class="text-[11px]" style="color:var(--muted-foreground);"></span>
+            <div>
+              <h3 class="text-sm font-bold">🏆 實盤組合前十大底層持股（依實際影響力排序）</h3>
+              <span id="overlap-scope-label" class="text-[11px]" style="color:var(--muted-foreground);"></span>
+            </div>
+            <div class="flex items-center gap-1 flex-wrap" id="top10-spark-btns" title="切換前十大持股股價走勢區間">
+              <span class="text-[10.5px] mr-0.5" style="color:var(--muted-foreground);">走勢區間:</span>
+              <button type="button" data-spark-range="3M" class="top10-spark-btn pill-btn active px-2 py-0.5 rounded text-[10.5px] cursor-pointer">3M</button>
+              <button type="button" data-spark-range="6M" class="top10-spark-btn pill-btn px-2 py-0.5 rounded text-[10.5px] cursor-pointer">6M</button>
+              <button type="button" data-spark-range="1Y" class="top10-spark-btn pill-btn px-2 py-0.5 rounded text-[10.5px] cursor-pointer">1Y</button>
+              <button type="button" data-spark-range="3Y" class="top10-spark-btn pill-btn px-2 py-0.5 rounded text-[10.5px] cursor-pointer">3Y</button>
+              <button type="button" data-spark-range="5Y" class="top10-spark-btn pill-btn px-2 py-0.5 rounded text-[10.5px] cursor-pointer">5Y</button>
+              <button type="button" data-spark-range="10Y" class="top10-spark-btn pill-btn px-2 py-0.5 rounded text-[10.5px] cursor-pointer">10Y</button>
+            </div>
           </div>
           <div id="dynamic-overlap-table" class="overflow-x-auto"></div>
           <div id="overlap-callout" class="text-xs p-3 rounded-lg border leading-relaxed" style="border-color:color-mix(in srgb,var(--warning) 55%,var(--border));background:color-mix(in srgb,var(--warning) 8%,var(--card));"></div>
@@ -776,6 +787,7 @@ let HIDDEN_SERIES = new Set();
 let SELECTED_PE_ETF = "";
 let ETF_RANGE = "MAX";
 let LOG_PRICE = false;
+let TOP10_SPARK_RANGE = "3M";
 let VIX_RANGE = "1Y";
 let CNN_RANGE = "6M";
 let SOCIAL_RANGE = "1M";
@@ -2044,11 +2056,29 @@ function renderDynamicOverlapAndSectors() {
   const tblEl = document.getElementById("dynamic-overlap-table");
   const stockMetrics = DATA.stock_metrics || {};
 
-  const buildSparkSvg = (pts, chgPct) => {
+  const sparkRangeLabels = {
+    "3M": "近 3 月股價走勢",
+    "6M": "近 6 月股價走勢",
+    "1Y": "近 1 年股價走勢",
+    "3Y": "近 3 年股價走勢",
+    "5Y": "近 5 年股價走勢",
+    "10Y": "近 10 年股價走勢",
+  };
+  const sparkColHdr = sparkRangeLabels[TOP10_SPARK_RANGE] || "近 3 月股價走勢";
+
+  const fmtChgPct = (val) => {
+    if (typeof val !== "number" || !Number.isFinite(val)) return "—";
+    const sign = val >= 0 ? "+" : "";
+    if (Math.abs(val) >= 1000) return `${sign}${Math.round(val).toLocaleString("en-US")}%`;
+    if (Math.abs(val) >= 100) return `${sign}${val.toFixed(0)}%`;
+    return `${sign}${val.toFixed(1)}%`;
+  };
+
+  const buildSparkSvg = (pts, chgPct, tipText) => {
     if (!Array.isArray(pts) || pts.length < 3) {
       return `<span class="text-[10.5px]" style="color:var(--muted-foreground);">—</span>`;
     }
-    const w = 74, h = 24, padX = 2, padY = 3;
+    const w = 80, h = 24, padX = 2, padY = 3;
     const minV = Math.min(...pts);
     const maxV = Math.max(...pts);
     const span = Math.max(1e-6, maxV - minV);
@@ -2062,6 +2092,7 @@ function renderDynamicOverlapAndSectors() {
     const areaPts = `${padX},${h - 1} ${linePts} ${(w - padX).toFixed(1)},${h - 1}`;
     const last = coords[coords.length - 1];
     return `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" class="shrink-0 overflow-visible">
+      ${tipText ? `<title>${tipText}</title>` : ""}
       <polygon points="${areaPts}" fill="${col}" fill-opacity="0.14" />
       <polyline fill="none" stroke="${col}" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" points="${linePts}" />
       <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="2.2" fill="${col}" />
@@ -2078,7 +2109,7 @@ function renderDynamicOverlapAndSectors() {
         <tr class="border-b" style="border-color:var(--border);color:var(--muted-foreground);">
           <th class="py-1.5 pr-1.5 font-medium w-5">#</th>
           <th class="py-1.5 pr-2 font-medium">底層個股 ＆ 來源 ETF</th>
-          <th class="py-1.5 px-2 font-medium">近 3 月股價走勢</th>
+          <th class="py-1.5 px-2 font-medium">${sparkColHdr}</th>
           <th class="py-1.5 px-2 font-medium text-right">NTM P/E (vs 10Y)</th>
           <th class="py-1.5 pl-2 font-medium text-right">${colHdr}</th>
         </tr>
@@ -2091,15 +2122,29 @@ function renderDynamicOverlapAndSectors() {
           }).join("");
 
           const sm = stockMetrics[ov.ticker] || {};
-          const chg3m = typeof sm.chg_3m_pct === "number" ? sm.chg_3m_pct : null;
-          const chg3mCol = chg3m === null ? "var(--muted-foreground)" : (chg3m >= 0 ? "var(--success)" : "var(--error)");
+          const sparksMap = sm.sparks || {};
+          const chgsMap = sm.chg_pcts || {};
+          const sinceMap = sm.spark_since || {};
+          const pts = sparksMap[TOP10_SPARK_RANGE] || (TOP10_SPARK_RANGE === "3M" ? sm.spark : null);
+          let chgVal = typeof chgsMap[TOP10_SPARK_RANGE] === "number"
+            ? chgsMap[TOP10_SPARK_RANGE]
+            : (TOP10_SPARK_RANGE === "3M" && typeof sm.chg_3m_pct === "number" ? sm.chg_3m_pct : null);
+          if (chgVal === null && Array.isArray(pts) && pts.length >= 2 && pts[0] > 0) {
+            chgVal = ((pts[pts.length - 1] - pts[0]) / pts[0]) * 100;
+          }
+          const chgCol = chgVal === null ? "var(--muted-foreground)" : (chgVal >= 0 ? "var(--success)" : "var(--error)");
           const pxTxt = typeof sm.price === "number" ? `$${sm.price.toFixed(sm.price >= 100 ? 0 : 1)}` : "";
-          const sparkCell = sm.spark
-            ? `<div class="flex items-center gap-2">
-                ${buildSparkSvg(sm.spark, chg3m)}
+          const sinceYm = sinceMap[TOP10_SPARK_RANGE] || "";
+          const sinceTag = sinceYm ? ` · '${sinceYm.slice(2, 4)}起` : "";
+          const tipTxt = (Array.isArray(pts) && pts.length >= 2)
+            ? `${ov.ticker} ${TOP10_SPARK_RANGE}${sinceYm ? ` (${sinceYm} 起)` : ""}：$${pts[0].toFixed(pts[0] >= 100 ? 0 : 2)} → $${pts[pts.length - 1].toFixed(pts[pts.length - 1] >= 100 ? 0 : 2)} (${fmtChgPct(chgVal)})`
+            : "";
+          const sparkCell = Array.isArray(pts) && pts.length >= 3
+            ? `<div class="flex items-center gap-2" title="${tipTxt}">
+                ${buildSparkSvg(pts, chgVal, tipTxt)}
                 <div class="leading-tight">
-                  <div class="text-[11px] font-bold" style="color:${chg3mCol};">${chg3m !== null ? `${chg3m >= 0 ? "+" : ""}${chg3m.toFixed(1)}%` : "—"}</div>
-                  ${pxTxt ? `<div class="text-[10px]" style="color:var(--muted-foreground);">${pxTxt}</div>` : ""}
+                  <div class="text-[11px] font-bold" style="color:${chgCol};">${fmtChgPct(chgVal)}</div>
+                  ${pxTxt ? `<div class="text-[10px]" style="color:var(--muted-foreground);">${pxTxt}${sinceTag}</div>` : ""}
                 </div>
               </div>`
             : `<span class="text-[11px]" style="color:var(--muted-foreground);">待同步</span>`;
@@ -3986,6 +4031,14 @@ if (toggleLogPxEl) {
     renderEtfPeChart();
   });
 }
+
+document.querySelectorAll(".top10-spark-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    TOP10_SPARK_RANGE = btn.dataset.sparkRange || "3M";
+    document.querySelectorAll(".top10-spark-btn").forEach(b => b.classList.toggle("active", b === btn));
+    if (DATA) renderDynamicOverlapAndSectors();
+  });
+});
 
 ["fs-toggle-revtrend", "fs-toggle-eps", "fs-toggle-rev", "fs-toggle-it"].forEach((id, idx) => {
   const mode = ["revtrend", "eps", "rev", "it"][idx];

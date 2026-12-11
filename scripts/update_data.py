@@ -1222,7 +1222,7 @@ STOCK_PE_10Y_AVG: dict[str, float] = {
 
 
 def fetch_top10_stock_metrics(data: dict[str, Any], today_str: str) -> None:
-    """Fetch 3-month daily price sparkline + live NTM P/E vs 10Y average for Top 10 underlying portfolio stocks."""
+    """Fetch multi-period (3M/6M/1Y/3Y/5Y/10Y) price sparklines + live NTM P/E vs 10Y average for Top 10 underlying stocks."""
     if yf is None:
         return
     pa = data.get("portfolio_analysis") or {}
@@ -1237,28 +1237,73 @@ def fetch_top10_stock_metrics(data: dict[str, Any], today_str: str) -> None:
 
     existing = data.get("stock_metrics") or {}
 
+    def _downsample(vals: list[float], max_pts: int) -> list[float]:
+        n = len(vals)
+        if n <= max_pts:
+            return [round(v, 2) for v in vals]
+        step = (n - 1) / float(max_pts - 1)
+        out = [round(vals[int(round(k * step))], 2) for k in range(max_pts)]
+        out[0] = round(vals[0], 2)
+        out[-1] = round(vals[-1], 2)
+        return out
+
     def _fetch_one(tk: str) -> tuple[str, dict[str, Any] | None]:
         yf_sym = tk.replace(".", "-")
         prev = existing.get(tk) or {}
         rec: dict[str, Any] = dict(prev)
         rec["updated"] = today_str
+        sparks_out: dict[str, list[float]] = dict(prev.get("sparks") or {})
+        chgs_out: dict[str, float] = dict(prev.get("chg_pcts") or {})
+        since_out: dict[str, str] = dict(prev.get("spark_since") or {})
         try:
             t = yf.Ticker(yf_sym)
-            # 1. Recent 3-month daily price sparkline (~28 points)
-            h3m = t.history(period="3mo", interval="1d", auto_adjust=False)
-            if h3m is not None and len(h3m) >= 5:
-                closes = [float(v) for v in h3m["Close"].dropna().tolist() if float(v) > 0]
-                if len(closes) >= 5:
-                    n = len(closes)
-                    if n > 28:
-                        step = (n - 1) / 27.0
-                        sampled = [round(closes[int(round(k * step))], 2) for k in range(28)]
-                        sampled[-1] = round(closes[-1], 2)
-                    else:
-                        sampled = [round(v, 2) for v in closes]
-                    rec["spark"] = sampled
-                    rec["price"] = round(closes[-1], 2)
-                    rec["chg_3m_pct"] = round(((closes[-1] - closes[0]) / closes[0]) * 100.0, 1)
+
+            # 1a. 1-year daily closes -> slice 3M, 6M, 1Y sparklines cleanly
+            h1y = t.history(period="1y", interval="1d", auto_adjust=False)
+            daily_pairs: list[tuple[dt.date, float]] = []
+            if h1y is not None and len(h1y) >= 5:
+                for ts, row in h1y.iterrows():
+                    val = row.get("Close")
+                    if val is not None and not math.isnan(float(val)) and float(val) > 0:
+                        daily_pairs.append((ts.date(), float(val)))
+            if len(daily_pairs) >= 5:
+                last_d = daily_pairs[-1][0]
+                rec["price"] = round(daily_pairs[-1][1], 2)
+                for p_key, days_back, max_pts in (("3M", 92, 30), ("6M", 184, 32), ("1Y", 370, 36)):
+                    cutoff = last_d - dt.timedelta(days=days_back)
+                    sub = [v for d, v in daily_pairs if d >= cutoff]
+                    if len(sub) < 5:
+                        sub = [v for _, v in daily_pairs]
+                    if len(sub) >= 5:
+                        pts = _downsample(sub, max_pts)
+                        sparks_out[p_key] = pts
+                        if pts[0] > 0:
+                            chgs_out[p_key] = round(((pts[-1] - pts[0]) / pts[0]) * 100.0, 1)
+
+            # 1b. 10-year monthly closes -> slice 3Y, 5Y, 10Y sparklines (and reuse for 10Y P/E fallback)
+            h10y = t.history(period="10y", interval="1mo", auto_adjust=False)
+            monthly_pairs: list[tuple[str, float]] = []
+            if h10y is not None and len(h10y) >= 3:
+                for ts, row in h10y.iterrows():
+                    val = row.get("Close")
+                    if val is not None and not math.isnan(float(val)) and float(val) > 0:
+                        monthly_pairs.append((ts.strftime("%Y-%m"), float(val)))
+            if len(monthly_pairs) >= 3:
+                latest_px = rec.get("price") or round(monthly_pairs[-1][1], 2)
+                for p_key, months_back, max_pts in (("3Y", 36, 36), ("5Y", 60, 40), ("10Y", 120, 44)):
+                    sl = monthly_pairs[-(months_back + 1):]
+                    if len(sl) >= 3:
+                        vals = [v for _, v in sl]
+                        vals[-1] = float(latest_px)
+                        pts = _downsample(vals, max_pts)
+                        sparks_out[p_key] = pts
+                        if pts[0] > 0:
+                            chgs_out[p_key] = round(((pts[-1] - pts[0]) / pts[0]) * 100.0, 1)
+                        # Flag if stock's available history is meaningfully shorter than requested period
+                        if len(sl) < months_back - 5:
+                            since_out[p_key] = sl[0][0]
+                        else:
+                            since_out.pop(p_key, None)
 
             # 2. Live Forward (NTM) P/E & current quote
             info = {}
@@ -1269,10 +1314,22 @@ def fetch_top10_stock_metrics(data: dict[str, Any], today_str: str) -> None:
             reg_px = info.get("regularMarketPrice") or info.get("currentPrice")
             if isinstance(reg_px, (int, float)) and reg_px > 0:
                 rec["price"] = round(float(reg_px), 2)
-                if rec.get("spark"):
-                    rec["spark"][-1] = rec["price"]
-                    if rec["spark"][0] > 0:
-                        rec["chg_3m_pct"] = round(((rec["price"] - rec["spark"][0]) / rec["spark"][0]) * 100.0, 1)
+                for p_key, pts in sparks_out.items():
+                    if pts and pts[0] > 0:
+                        pts[-1] = rec["price"]
+                        chgs_out[p_key] = round(((rec["price"] - pts[0]) / pts[0]) * 100.0, 1)
+
+            if sparks_out:
+                rec["sparks"] = sparks_out
+                rec["chg_pcts"] = chgs_out
+                if since_out:
+                    rec["spark_since"] = since_out
+                else:
+                    rec.pop("spark_since", None)
+                if "3M" in sparks_out:
+                    rec["spark"] = sparks_out["3M"]
+                if "3M" in chgs_out:
+                    rec["chg_3m_pct"] = chgs_out["3M"]
 
             fpe = info.get("forwardPE")
             tpe = info.get("trailingPE")
@@ -1283,21 +1340,14 @@ def fetch_top10_stock_metrics(data: dict[str, Any], today_str: str) -> None:
                 rec["pe"] = round(float(tpe), 1)
                 rec["pe_type"] = "TTM"
 
-            # 3. 10Y historical average P/E (curated benchmark or dynamic 10Y detrended fallback)
+            # 3. 10Y historical average P/E (curated benchmark or dynamic 10Y detrended fallback using h10y)
             avg_10y = STOCK_PE_10Y_AVG.get(tk)
-            if avg_10y is None and rec.get("pe"):
+            if avg_10y is None and rec.get("pe") and len(monthly_pairs) >= 24:
                 try:
-                    h10 = t.history(period="10y", interval="1mo", auto_adjust=False)
-                    if h10 is not None and len(h10) >= 24:
-                        mpx = {
-                            ts.strftime("%Y-%m"): round(float(row["Close"]), 2)
-                            for ts, row in h10.iterrows()
-                            if row.get("Close") is not None and not math.isnan(float(row["Close"])) and float(row["Close"]) > 0
-                        }
-                        if len(mpx) >= 24:
-                            _, calc_mean = build_detrended_pe_series(mpx, float(rec["pe"]), sorted(mpx.keys()))
-                            if calc_mean and 4 < calc_mean < 250:
-                                avg_10y = round(float(calc_mean), 1)
+                    mpx = {ym: round(v, 2) for ym, v in monthly_pairs}
+                    _, calc_mean = build_detrended_pe_series(mpx, float(rec["pe"]), sorted(mpx.keys()))
+                    if calc_mean and 4 < calc_mean < 250:
+                        avg_10y = round(float(calc_mean), 1)
                 except Exception:
                     pass
             if avg_10y is not None:
@@ -1315,13 +1365,14 @@ def fetch_top10_stock_metrics(data: dict[str, Any], today_str: str) -> None:
     diag: list[str] = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:
         for tk, rec in ex.map(_fetch_one, tickers):
-            if rec and (rec.get("spark") or rec.get("pe")):
+            if rec and (rec.get("spark") or rec.get("sparks") or rec.get("pe")):
                 out_metrics[tk] = rec
                 ok_cnt += 1
                 pe_s = f"{rec['pe']}x" if rec.get("pe") else "n/a"
                 vs_s = f"({rec['pe_vs_avg_pct']:+.0f}%)" if rec.get("pe_vs_avg_pct") is not None else ""
+                p_cnt = len(rec.get("sparks") or {})
                 c3_s = f"{rec['chg_3m_pct']:+.1f}%" if rec.get("chg_3m_pct") is not None else ""
-                diag.append(f"{tk}:{pe_s}{vs_s}/{c3_s}")
+                diag.append(f"{tk}:{pe_s}{vs_s}/{c3_s}[{p_cnt}p]")
 
     # Keep metrics clean (only retain active top tickers + recent ones, max 25)
     keep_keys = set(tickers)
