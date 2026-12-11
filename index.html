@@ -2122,8 +2122,8 @@ function renderDynamicOverlapAndSectors() {
 
     if (regNote) {
       regNote.textContent = REGION_MODE === "dom"
-        ? "依成分股主要掛牌註冊地加權（計入 2× 槓桿，總和 100%）。"
-        : "依成分股實際全球營收來源估算（計入 2× 槓桿），更能反映關稅與地緣曝險。";
+        ? "依各 ETF 指數基準掛牌註冊地 × 每日實盤權重動態加權（含 2× 槓桿，總和 100%）。"
+        : "依 FactSet／指數公開年報基準估算 × 每日實盤權重動態加權（含 2× 槓桿），供關稅與地緣曝險參考。";
     }
     document.querySelectorAll(".region-mode-btn").forEach(btn => {
       btn.classList.toggle("active", btn.dataset.regionMode === REGION_MODE);
