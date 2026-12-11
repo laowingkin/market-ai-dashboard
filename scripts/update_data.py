@@ -1704,6 +1704,7 @@ def update_social_sentiment(data: dict[str, Any], active_etfs: list[str], today_
             "mentions": m_now,
             "mentions_24h_ago": m_prev,
             "mentions_chg_pct": m_chg,
+            "wsb_comments": tr["comments"] if tr else 0,
             "upvotes": ap["upvotes"] if ap else 0,
             "rank": ap["rank"] if ap else None,
             "rank_delta": ap["rank_delta"] if ap else 0,
@@ -1718,34 +1719,151 @@ def update_social_sentiment(data: dict[str, Any], active_etfs: list[str], today_
         if prev_total_mentions > 0
         else None
     )
-    avg_bull_pct = round(sum(bull_pcts) / len(bull_pcts), 1) if bull_pcts else None
 
-    # Rolling 90-day history (seed yesterday from ApeWisdom's exact 24h-ago total on Day 1!)
-    history = list(prev_social.get("history") or [])
-    if not history and prev_total_mentions > 0:
+    # Portfolio-weighted bullish % (weights by portfolio share_pct + mention activity)
+    w_bull_num = 0.0
+    w_bull_den = 0.0
+    for r in ticker_rows:
+        if r.get("bull_pct") is not None:
+            wt = max(1.0, float(r.get("share_pct") or 0.0))
+            w_bull_num += wt * float(r["bull_pct"])
+            w_bull_den += wt
+    avg_bull_pct = round(w_bull_num / w_bull_den, 1) if w_bull_den > 0 else (
+        round(sum(bull_pcts) / len(bull_pcts), 1) if bull_pcts else None
+    )
+
+    # Identify key movers (buzz risers/coolers & bullish/bearish leaders)
+    with_chg = [r for r in ticker_rows if r.get("mentions_chg_pct") is not None and r.get("mentions", 0) >= 8]
+    top_risers = sorted([r for r in with_chg if r["mentions_chg_pct"] > 0], key=lambda x: x["mentions_chg_pct"], reverse=True)[:3]
+    top_coolers = sorted([r for r in with_chg if r["mentions_chg_pct"] < 0], key=lambda x: x["mentions_chg_pct"])[:3]
+    with_bull = [r for r in ticker_rows if r.get("bull_pct") is not None]
+    most_bull = sorted(with_bull, key=lambda x: x["bull_pct"], reverse=True)[:2]
+    most_bear = sorted(with_bull, key=lambda x: x["bull_pct"])[:2]
+
+    # Today's Tradestie WSB comment total (apples-to-apples scale for multi-month historical trend!)
+    today_wsb_comments = sum(int(v.get("comments") or 0) for v in trad_map.values())
+    if trad_map:
+        tr_w_num = 0.0
+        tr_w_den = 0.0
+        for tk, v in trad_map.items():
+            sc = v.get("score")
+            if sc is not None:
+                bp = max(0.0, min(100.0, (float(sc) + 1.0) * 50.0))
+                cw = max(1, int(v.get("comments") or 1))
+                tr_w_num += bp * cw
+                tr_w_den += cw
+        today_tr_bull = round(tr_w_num / tr_w_den, 1) if tr_w_den > 0 else avg_bull_pct
+    else:
+        today_tr_bull = avg_bull_pct
+
+    # Backfill up to 60 days of REAL historical Reddit sentiment via Tradestie (?date=YYYY-MM-DD) when history is short!
+    hist_by_date: dict[str, dict[str, Any]] = {}
+    for pt in (prev_social.get("history") or []):
+        d_k = pt.get("d")
+        if d_k:
+            hist_by_date[d_k] = dict(pt)
+
+    backfilled_cnt = 0
+    if len(hist_by_date) < 20:
+        try:
+            today_dt = dt.datetime.strptime(today_str, "%Y-%m-%d")
+            # Daily for last 14 days, every 2 days for days 15..60 -> ~37 real dates spanning 2 months
+            offsets = list(range(1, 15)) + list(range(16, 62, 2))
+            cand_dates = [
+                (today_dt - dt.timedelta(days=off)).strftime("%Y-%m-%d")
+                for off in offsets
+                if (today_dt - dt.timedelta(days=off)).strftime("%Y-%m-%d") not in hist_by_date
+            ]
+
+            def _fetch_trad_day(d_s: str) -> tuple[str, dict[str, Any] | None]:
+                try:
+                    rr = requests.get(
+                        f"https://tradestie.com/api/v1/apps/reddit?date={d_s}",
+                        headers={"User-Agent": HEADERS["User-Agent"], "Accept": "application/json"},
+                        timeout=7,
+                    )
+                    if rr.status_code != 200:
+                        return d_s, None
+                    arr = rr.json()
+                    if not isinstance(arr, list) or not arr:
+                        return d_s, None
+                    c_sum = 0
+                    b_num = 0.0
+                    b_den = 0.0
+                    best_tk = ""
+                    best_c = -1
+                    for row in arr:
+                        tk = str(row.get("ticker") or "").upper().strip()
+                        if tk not in target_meta or tk == "USD":
+                            continue
+                        cm = int(row.get("no_of_comments") or 0)
+                        c_sum += cm
+                        if cm > best_c:
+                            best_c = cm
+                            best_tk = tk
+                        sc = row.get("sentiment_score")
+                        if isinstance(sc, (int, float)):
+                            bp = max(0.0, min(100.0, (float(sc) + 1.0) * 50.0))
+                            b_num += bp * max(1, cm)
+                            b_den += max(1, cm)
+                        elif row.get("sentiment"):
+                            bp = 68.0 if str(row["sentiment"]).lower() == "bullish" else 32.0
+                            b_num += bp * max(1, cm)
+                            b_den += max(1, cm)
+                    if c_sum <= 0 and b_den <= 0:
+                        return d_s, None
+                    return d_s, {
+                        "d": d_s,
+                        "wsb_comments": c_sum,
+                        "mentions": c_sum,
+                        "bull_pct": round(b_num / b_den, 1) if b_den > 0 else None,
+                        "top_ticker": best_tk,
+                    }
+                except Exception:
+                    return d_s, None
+
+            # Quick probe 1 date first to avoid wasting time if endpoint blocks historical queries
+            if cand_dates:
+                probe_d, probe_res = _fetch_trad_day(cand_dates[0])
+                if probe_res:
+                    hist_by_date[probe_d] = probe_res
+                    backfilled_cnt += 1
+                    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
+                        for d_s, res_pt in ex.map(_fetch_trad_day, cand_dates[1:]):
+                            if res_pt:
+                                hist_by_date[d_s] = res_pt
+                                backfilled_cnt += 1
+        except Exception as exc:
+            print(f"[INFO] Tradestie backfill skipped: {exc}", flush=True)
+
+    # Seed yesterday from ApeWisdom if backfill returned nothing
+    if not hist_by_date and prev_total_mentions > 0:
         try:
             yest_str = (dt.datetime.strptime(today_str, "%Y-%m-%d") - dt.timedelta(days=1)).strftime("%Y-%m-%d")
-            history.append({
+            hist_by_date[yest_str] = {
                 "d": yest_str,
                 "mentions": prev_total_mentions,
+                "wsb_comments": today_wsb_comments or prev_total_mentions,
                 "bull_pct": avg_bull_pct,
                 "top_ticker": ticker_rows[0]["ticker"] if ticker_rows else "",
-            })
+            }
         except Exception:
             pass
 
-    today_pt = {
+    hist_by_date[today_str] = {
         "d": today_str,
         "mentions": total_mentions,
+        "wsb_comments": today_wsb_comments if today_wsb_comments > 0 else total_mentions,
         "chg_pct": tot_chg_pct,
-        "bull_pct": avg_bull_pct,
+        "bull_pct": avg_bull_pct if avg_bull_pct is not None else today_tr_bull,
         "top_ticker": ticker_rows[0]["ticker"] if ticker_rows else "",
     }
-    if history and history[-1].get("d") == today_str:
-        history[-1] = today_pt
-    else:
-        history.append(today_pt)
-    history = history[-90:]
+    history = [hist_by_date[k] for k in sorted(hist_by_date.keys())][-180:]
+
+    port_sent_lbl = (
+        "偏多" if (avg_bull_pct is not None and avg_bull_pct >= 58)
+        else ("偏空" if (avg_bull_pct is not None and avg_bull_pct <= 42) else "中性")
+    )
 
     data.setdefault("sentiment", {})["social"] = {
         "as_of": today_str,
@@ -1757,7 +1875,12 @@ def update_social_sentiment(data: dict[str, Any], active_etfs: list[str], today_
             "tracked_count": len(ticker_rows),
             "target_count": len(target_meta),
             "avg_bull_pct": avg_bull_pct,
+            "sentiment_label": port_sent_lbl,
             "top_buzzed": [r["ticker"] for r in ticker_rows[:3]],
+            "top_risers": [{"ticker": r["ticker"], "chg_pct": r["mentions_chg_pct"], "mentions": r["mentions"]} for r in top_risers],
+            "top_coolers": [{"ticker": r["ticker"], "chg_pct": r["mentions_chg_pct"], "mentions": r["mentions"]} for r in top_coolers],
+            "most_bullish": [{"ticker": r["ticker"], "bull_pct": r["bull_pct"]} for r in most_bull if r["bull_pct"] >= 55],
+            "most_bearish": [{"ticker": r["ticker"], "bull_pct": r["bull_pct"]} for r in most_bear if r["bull_pct"] <= 48],
         },
         "tickers": ticker_rows,
         "history": history,
@@ -1766,10 +1889,11 @@ def update_social_sentiment(data: dict[str, Any], active_etfs: list[str], today_
     top_diag = ", ".join(f"{r['ticker']}({r['mentions']})" for r in ticker_rows[:5])
     print(
         f"[INFO] Portfolio social sentiment: {len(ticker_rows)}/{len(target_meta)} tickers, "
-        f"mentions={total_mentions} ({tot_chg_pct}%), sources={'+'.join(active_sources)}, top=[{top_diag}]",
+        f"mentions={total_mentions} ({tot_chg_pct}%), bull={avg_bull_pct}% ({port_sent_lbl}), "
+        f"history={len(history)}d (+{backfilled_cnt} backfill), sources={'+'.join(active_sources)}, top=[{top_diag}]",
         flush=True,
     )
-    return f"ok ({len(ticker_rows)} tickers, {total_mentions} mentions, {'+'.join(active_sources)}, {today_str})"
+    return f"ok ({len(ticker_rows)} tickers, {total_mentions} mentions, bull {avg_bull_pct}%, {len(history)}d trend, {today_str})"
 
 
 def update_silicon_data(data: dict[str, Any], today_str: str) -> str:

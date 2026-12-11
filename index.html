@@ -689,24 +689,24 @@
       <div id="social-sentiment-card" class="subcard p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2 flex-wrap">
-            <h3 class="text-sm font-bold m-0">📱 持倉個股／ETF 社群熱度與趨勢（Reddit ＆ 社群）</h3>
-            <span id="social-sources-badge" class="text-[11px] px-2 py-0.5 rounded-full tabular-nums" style="background:color-mix(in srgb,var(--primary) 15%,transparent);color:var(--primary);">僅監控實盤持倉</span>
+            <h3 class="text-sm font-bold m-0">📱 實盤組合社群情緒與熱度走勢（Reddit ＆ StockTwits）</h3>
+            <span id="social-sources-badge" class="text-[11px] px-2 py-0.5 rounded-full tabular-nums" style="background:color-mix(in srgb,var(--primary) 15%,transparent);color:var(--primary);">僅彙總實盤持倉</span>
           </div>
           <div id="social-kpi-inline" class="text-xs tabular-nums flex items-center gap-2 flex-wrap" style="color:var(--muted-foreground);"></div>
         </div>
 
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-          <div class="lg:col-span-7 overflow-x-auto">
-            <div id="social-tickers-table"></div>
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+          <div class="lg:col-span-5 flex flex-col justify-between gap-2.5">
+            <div id="social-tickers-table" class="space-y-2.5"></div>
           </div>
-          <div class="lg:col-span-5 space-y-2">
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-xs font-semibold" style="color:var(--muted-foreground);">持倉社群總討論量走勢（每日累積快照）</span>
+          <div class="lg:col-span-7 space-y-2">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <span class="text-xs font-semibold" style="color:var(--muted-foreground);">組合社群多空情緒（折線）＆ 討論熱度（柱狀）走勢</span>
               <span id="social-trend-badge" class="text-[11px] tabular-nums font-semibold"></span>
             </div>
             <div id="chart-social-trend" class="w-full overflow-x-auto"></div>
             <div class="text-[10.5px] leading-snug" style="color:var(--muted-foreground);">
-              僅追蹤你實盤持倉 ETF 及前十大底層個股，每日 06:17 HKT 自動累積快照（最多保留 90 天走勢）。
+              僅彙總你實盤 ETF 與前十大持股；已回溯近 60 天 Reddit 紀錄並每日 06:17 HKT 自動累積（最多 180 天）。
             </div>
           </div>
         </div>
@@ -3030,7 +3030,7 @@ function renderSocialSentiment() {
   const trendBadge = document.getElementById("social-trend-badge");
 
   if (!soc || (!soc.tickers?.length && !soc.history?.length)) {
-    if (tblEl) tblEl.innerHTML = `<div class="text-xs p-3" style="color:var(--muted-foreground);">尚無社群熱度快照 — 下次每日更新或點擊「🔄 刷新整個儀表板」將自動抓取 Reddit 持倉討論數據。</div>`;
+    if (tblEl) tblEl.innerHTML = `<div class="text-xs p-3" style="color:var(--muted-foreground);">尚無社群熱度快照 — 下次每日更新將自動抓取持倉社群數據。</div>`;
     if (chartEl) chartEl.innerHTML = "";
     return;
   }
@@ -3045,120 +3045,194 @@ function renderSocialSentiment() {
 
   const chgVal = typeof sum.mentions_chg_pct === "number" ? sum.mentions_chg_pct : null;
   const chgCol = chgVal === null ? "var(--muted-foreground)" : (chgVal >= 35 ? "var(--warning)" : (chgVal >= 0 ? "var(--primary)" : "var(--muted-foreground)"));
-  const chgTxt = chgVal !== null ? `${chgVal >= 0 ? "+" : ""}${chgVal.toFixed(1)}% vs 24H 前` : "";
-  const bullTxt = typeof sum.avg_bull_pct === "number"
-    ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold" style="background:color-mix(in srgb,${sum.avg_bull_pct >= 58 ? "var(--success)" : (sum.avg_bull_pct <= 42 ? "var(--error)" : "var(--warning)")} 16%,transparent);color:${sum.avg_bull_pct >= 58 ? "var(--success)" : (sum.avg_bull_pct <= 42 ? "var(--error)" : "var(--warning)")};">社群多頭比例 ${sum.avg_bull_pct.toFixed(0)}%</span>`
-    : "";
+  const chgTxt = chgVal !== null ? `${chgVal >= 0 ? "+" : ""}${chgVal.toFixed(1)}% vs 前日` : "";
+  const bullPct = typeof sum.avg_bull_pct === "number" ? sum.avg_bull_pct : null;
+  const bullCol = bullPct === null ? "var(--muted-foreground)" : (bullPct >= 58 ? "var(--success)" : (bullPct <= 42 ? "var(--error)" : "var(--warning)"));
+  const sentLbl = sum.sentiment_label || (bullPct === null ? "—" : (bullPct >= 58 ? "偏多" : (bullPct <= 42 ? "偏空" : "中性")));
 
   if (kpiEl) {
-    kpiEl.innerHTML = `<span>持倉 24H 討論：<strong style="color:var(--foreground);">${(sum.total_mentions || 0).toLocaleString()}</strong> 則</span>
-      ${chgTxt ? `<span class="font-semibold" style="color:${chgCol};">(${chgTxt})</span>` : ""}
-      ${bullTxt}`;
+    kpiEl.innerHTML = `<span>追蹤持倉：<strong>${sum.tracked_count || tickers.length}/${sum.target_count || 14}</strong> 檔活躍</span>`;
   }
   if (trendBadge) {
-    trendBadge.style.color = chgCol;
-    trendBadge.textContent = `${hist.length} 日紀錄${chgTxt ? " · " + chgTxt : ""}`;
+    const firstD = hist.length ? hist[0].d.slice(5) : "";
+    const lastD = hist.length ? hist[hist.length - 1].d.slice(5) : "";
+    trendBadge.style.color = bullCol;
+    trendBadge.textContent = hist.length >= 2 ? `${firstD} → ${lastD}（${hist.length} 筆）` : `${hist.length} 筆紀錄`;
   }
 
-  if (!tickers.length) {
-    tblEl.innerHTML = `<div class="text-xs p-3" style="color:var(--muted-foreground);">目前持倉標的於過去 24 小時未進入 Reddit 熱門前 300 討論榜（社群熱度極低／冷清）。</div>`;
-  } else {
-    tblEl.innerHTML = `<table class="w-full text-xs text-left border-collapse tabular-nums" style="min-width:440px;">
-      <thead>
-        <tr class="border-b" style="border-color:var(--border);color:var(--muted-foreground);">
-          <th class="py-1.5 pr-2 font-medium">持倉標的</th>
-          <th class="py-1.5 px-2 font-medium text-right">24H 討論量</th>
-          <th class="py-1.5 px-2 font-medium text-right">熱度變化</th>
-          <th class="py-1.5 pl-2 font-medium text-right">全站排名 / 情緒</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${tickers.map(t => {
-          const chg = typeof t.mentions_chg_pct === "number" ? t.mentions_chg_pct : null;
-          const isHot = chg !== null && chg >= 40;
-          const chgStyleCol = isHot ? "var(--warning)" : (chg !== null && chg > 0 ? "var(--primary)" : "var(--muted-foreground)");
-          const chgHtml = chg !== null
-            ? `<strong style="color:${chgStyleCol};">${chg >= 0 ? "+" : ""}${chg.toFixed(0)}%${isHot ? " 🔥" : ""}</strong>`
-            : `<span style="color:var(--muted-foreground);">—</span>`;
+  // Compute key up/down movers (from backend summary or fallback from tickers list)
+  const risers = (sum.top_risers && sum.top_risers.length)
+    ? sum.top_risers
+    : tickers.filter(t => typeof t.mentions_chg_pct === "number" && t.mentions_chg_pct > 0 && t.mentions >= 8).sort((a, b) => b.mentions_chg_pct - a.mentions_chg_pct).slice(0, 3);
+  const coolers = (sum.top_coolers && sum.top_coolers.length)
+    ? sum.top_coolers
+    : tickers.filter(t => typeof t.mentions_chg_pct === "number" && t.mentions_chg_pct < 0 && t.mentions >= 8).sort((a, b) => a.mentions_chg_pct - b.mentions_chg_pct).slice(0, 3);
+  const mostBull = (sum.most_bullish && sum.most_bullish.length)
+    ? sum.most_bullish
+    : tickers.filter(t => typeof t.bull_pct === "number" && t.bull_pct >= 55).sort((a, b) => b.bull_pct - a.bull_pct).slice(0, 2);
+  const mostBear = (sum.most_bearish && sum.most_bearish.length)
+    ? sum.most_bearish
+    : tickers.filter(t => typeof t.bull_pct === "number" && t.bull_pct <= 48).sort((a, b) => a.bull_pct - b.bull_pct).slice(0, 2);
 
-          const rnkStr = t.rank ? `#${t.rank}${t.rank_delta > 0 ? ` <span style="color:var(--success);">↑${t.rank_delta}</span>` : (t.rank_delta < 0 ? ` <span style="color:var(--error);">↓${Math.abs(t.rank_delta)}</span>` : "")}` : "";
-          let sentPill = "";
-          if (typeof t.bull_pct === "number") {
-            const sc = t.bull_pct >= 58 ? "var(--success)" : (t.bull_pct <= 42 ? "var(--error)" : "var(--warning)");
-            sentPill = `<span class="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold" style="background:color-mix(in srgb,${sc} 16%,transparent);color:${sc};">${t.sentiment_label || ""} ${t.bull_pct.toFixed(0)}%</span>`;
-          }
-          const roleCol = t.role === "持倉 ETF" ? "var(--chart-1)" : "var(--muted-foreground)";
-          return `<tr class="border-b" style="border-color:var(--card-border);">
-            <td class="py-1.5 pr-2">
-              <strong>${t.ticker}</strong>
-              <span class="ml-1 text-[10px] px-1.5 py-0.2 rounded" style="background:color-mix(in srgb,${roleCol} 14%,transparent);color:${roleCol};">${t.role}${t.share_pct ? " " + t.share_pct.toFixed(1) + "%" : ""}</span>
-            </td>
-            <td class="py-1.5 px-2 text-right">
-              <strong>${(t.mentions || 0).toLocaleString()}</strong>
-              ${t.mentions_24h_ago ? `<span class="text-[10px] ml-1" style="color:var(--muted-foreground);">(前日 ${t.mentions_24h_ago})</span>` : ""}
-            </td>
-            <td class="py-1.5 px-2 text-right">${chgHtml}</td>
-            <td class="py-1.5 pl-2 text-right">${rnkStr || "—"}${sentPill}</td>
-          </tr>`;
-        }).join("")}
-      </tbody>
-    </table>`;
+  const bullBarWidth = bullPct !== null ? Math.max(4, Math.min(96, bullPct)) : 50;
+  const riserHtml = risers.length
+    ? risers.map(r => `<strong style="color:var(--warning);">${r.ticker} +${Math.round(r.mentions_chg_pct ?? r.chg_pct)}%</strong>`).join(" · ")
+    : `<span style="color:var(--muted-foreground);">無顯著暴衝</span>`;
+  const coolerHtml = coolers.length
+    ? coolers.map(r => `<strong style="color:var(--muted-foreground);">${r.ticker} ${Math.round(r.mentions_chg_pct ?? r.chg_pct)}%</strong>`).join(" · ")
+    : `<span style="color:var(--muted-foreground);">無顯著降溫</span>`;
+
+  const biasParts = [];
+  if (mostBull.length) {
+    biasParts.push(`<span style="color:var(--success);">偏多：<strong>${mostBull.map(x => `${x.ticker} ${Math.round(x.bull_pct)}%`).join("、")}</strong></span>`);
+  }
+  if (mostBear.length) {
+    biasParts.push(`<span style="color:var(--error);">偏空：<strong>${mostBear.map(x => `${x.ticker} ${Math.round(x.bull_pct)}%`).join("、")}</strong></span>`);
   }
 
-  // Render daily rolling portfolio social buzz trend chart
+  const topPills = tickers.slice(0, 5).map(t => {
+    const sc = typeof t.bull_pct === "number" ? (t.bull_pct >= 58 ? "var(--success)" : (t.bull_pct <= 42 ? "var(--error)" : "var(--warning)")) : "var(--muted-foreground)";
+    const bStr = typeof t.bull_pct === "number" ? ` <span style="color:${sc};font-weight:700;">${Math.round(t.bull_pct)}%多</span>` : "";
+    return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10.5px] tabular-nums" style="background:var(--card);border-color:var(--border);">
+      <strong>${t.ticker}</strong><span style="color:var(--muted-foreground);">${t.mentions}</span>${bStr}
+    </span>`;
+  }).join("");
+
+  // Simplified Portfolio-Level Aggregate Card (no 13-row table!)
+  tblEl.innerHTML = `
+    <div class="grid grid-cols-2 gap-2.5 tabular-nums">
+      <div class="p-3 rounded-lg border space-y-1.5" style="background:var(--card);border-color:color-mix(in srgb,${bullCol} 40%,var(--border));">
+        <div class="text-[11px]" style="color:var(--muted-foreground);">組合社群多空（加權）</div>
+        <div class="flex items-baseline gap-1.5">
+          <span class="text-xl font-extrabold" style="color:${bullCol};">${bullPct !== null ? bullPct.toFixed(0) + "%" : "—"}</span>
+          <span class="text-xs font-bold" style="color:${bullCol};">${sentLbl}</span>
+        </div>
+        <div class="w-full h-1.5 rounded-full overflow-hidden flex" style="background:color-mix(in srgb,var(--error) 45%,transparent);">
+          <div style="width:${bullBarWidth.toFixed(1)}%;background:var(--success);"></div>
+        </div>
+      </div>
+
+      <div class="p-3 rounded-lg border space-y-1" style="background:var(--card);border-color:var(--border);">
+        <div class="text-[11px]" style="color:var(--muted-foreground);">持倉 24H 總討論熱度</div>
+        <div class="text-xl font-extrabold" style="color:var(--foreground);">${(sum.total_mentions || 0).toLocaleString()} <span class="text-xs font-normal" style="color:var(--muted-foreground);">則</span></div>
+        <div class="text-[11px] font-semibold" style="color:${chgCol};">${chgTxt || "平穩"}</div>
+      </div>
+    </div>
+
+    <div class="p-3 rounded-lg border text-xs space-y-1.5 leading-relaxed" style="background:var(--card);border-color:var(--card-border);">
+      <div><span style="color:var(--muted-foreground);">🔥 熱度升溫：</span>${riserHtml}</div>
+      <div><span style="color:var(--muted-foreground);">❄️ 熱度降溫：</span>${coolerHtml}</div>
+      ${biasParts.length ? `<div><span style="color:var(--muted-foreground);">💬 多空代表：</span>${biasParts.join(`<span class="mx-1.5 opacity-40">｜</span>`)}</div>` : ""}
+    </div>
+
+    <div class="space-y-1">
+      <div class="text-[10.5px] font-semibold" style="color:var(--muted-foreground);">熱議 Top 5 持倉快覽</div>
+      <div class="flex flex-wrap gap-1.5">${topPills}</div>
+    </div>`;
+
+  // Render LONGER Dual-Layer Portfolio Social Trend Chart (Volume Bars + Bullish % Line)
   if (chartEl) {
     if (hist.length < 2) {
       const only = hist[0] || {};
-      chartEl.innerHTML = `<div class="p-4 rounded-lg border text-center space-y-1" style="background:var(--card);border-color:var(--border);">
+      chartEl.innerHTML = `<div class="p-6 rounded-lg border text-center space-y-1" style="background:var(--card);border-color:var(--border);">
         <div class="text-lg font-extrabold tabular-nums" style="color:var(--primary);">${(only.mentions || 0).toLocaleString()} 則</div>
-        <div class="text-[11px]" style="color:var(--muted-foreground);">${only.d || ""} 首日基準快照已建立，明日 06:17 HKT 起自動連成走勢曲線</div>
+        <div class="text-[11px]" style="color:var(--muted-foreground);">${only.d || ""} 首日基準已建立，每日自動累積走勢</div>
       </div>`;
       return;
     }
 
-    const W = 400, H = 152, pad = { top: 18, right: 16, bottom: 26, left: 42 };
+    const W = 520, H = 200, pad = { top: 24, right: 42, bottom: 28, left: 38 };
     const plotW = W - pad.left - pad.right;
     const plotH = H - pad.top - pad.bottom;
-    const vals = hist.map(p => Number(p.mentions || 0));
-    const maxV = Math.max(10, Math.ceil(Math.max(...vals) * 1.15));
-    const minV = Math.max(0, Math.floor(Math.min(...vals) * 0.8));
-    const span = Math.max(1, maxV - minV);
-    const xPos = i => pad.left + (hist.length === 1 ? plotW / 2 : (i / (hist.length - 1)) * plotW);
-    const yPos = v => pad.top + ((maxV - v) / span) * plotH;
+
+    const parseD = s => {
+      const p = String(s || "").split("-").map(Number);
+      return Date.UTC(p[0] || 2026, (p[1] || 1) - 1, p[2] || 1);
+    };
+    const tsArr = hist.map(p => parseD(p.d));
+    const minTs = tsArr[0], maxTs = tsArr[tsArr.length - 1];
+    const tsSpan = Math.max(86400000, maxTs - minTs);
+    const xPos = i => pad.left + (maxTs === minTs ? plotW / 2 : ((tsArr[i] - minTs) / tsSpan) * plotW);
+
+    const hasBull = hist.filter(p => typeof p.bull_pct === "number").length >= 2;
+    const volVals = hist.map(p => Number(p.wsb_comments || p.mentions || 0));
+    const maxVol = Math.max(20, Math.ceil(Math.max(...volVals) * 1.25));
+
+    const yBull = v => pad.top + ((100 - v) / 100) * plotH;
+    const yVol = v => pad.top + ((maxVol - v) / maxVol) * plotH;
+
     const gridCol = getCssVar("--border");
     const mutedCol = getCssVar("--muted-foreground");
-    const lineCol = getCssVar("--primary");
+    const cBar = getCssVar("--chart-1");
+    const cLine = getCssVar("--chart-3");
+    const cUp = getCssVar("--success");
+    const cDown = getCssVar("--error");
 
-    let svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto select-none">
-      <defs>
-        <linearGradient id="socialAreaGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="${lineCol}" stop-opacity="0.24" />
-          <stop offset="100%" stop-color="${lineCol}" stop-opacity="0.01" />
-        </linearGradient>
-      </defs>`;
+    let svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto select-none">`;
+    // Mini Legend
+    svg += `<g transform="translate(${pad.left}, 12)" font-size="9.5" fill="${mutedCol}">
+      ${hasBull ? `<rect x="0" y="-6" width="10" height="2.5" fill="${cLine}" rx="1" /><text x="14" y="-2" font-weight="600" fill="${cLine}">組合看多 % (左軸)</text>` : ""}
+      <rect x="${hasBull ? 116 : 0}" y="-7" width="8" height="7" fill="${cBar}" fill-opacity="0.35" rx="1" />
+      <text x="${hasBull ? 128 : 12}" y="-2">社群討論量 (右軸)</text>
+      ${hasBull ? `<line x1="226" y1="-4.5" x2="240" y2="-4.5" stroke="${mutedCol}" stroke-dasharray="3,2" /><text x="244" y="-2">50% 多空分界</text>` : ""}
+    </g>`;
 
-    for (let s = 0; s <= 3; s++) {
-      const fv = minV + (span * s) / 3;
-      const y = yPos(fv);
-      svg += `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="${gridCol}" stroke-opacity="0.35" stroke-dasharray="3,4" />`;
-      svg += `<text x="${pad.left - 6}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="${mutedCol}" font-size="9.5">${Math.round(fv)}</text>`;
-    }
-
-    const pts = hist.map((p, i) => `${xPos(i).toFixed(1)},${yPos(p.mentions || 0).toFixed(1)}`);
-    const baseY = (H - pad.bottom).toFixed(1);
-    svg += `<polygon points="${xPos(0).toFixed(1)},${baseY} ${pts.join(" ")} ${xPos(hist.length - 1).toFixed(1)},${baseY}" fill="url(#socialAreaGrad)" />`;
-    svg += `<polyline fill="none" stroke="${lineCol}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="${pts.join(" ")}" />`;
-
-    const tickIdxs = pickXAxisTicks(hist.length, xPos, 64);
-    tickIdxs.forEach(i => {
-      const anc = i === 0 ? "start" : (i === hist.length - 1 ? "end" : "middle");
-      svg += `<text x="${xPos(i).toFixed(1)}" y="${H - 6}" text-anchor="${anc}" fill="${mutedCol}" font-size="9.5">${hist[i].d.slice(5)}</text>`;
+    // Horizontal gridlines (0, 25, 50, 75, 100%)
+    [0, 25, 50, 75, 100].forEach(pct => {
+      const y = yBull(pct);
+      const isMid = pct === 50;
+      svg += `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="${isMid ? mutedCol : gridCol}" stroke-opacity="${isMid ? 0.5 : 0.28}" stroke-dasharray="${isMid ? "4,3" : "2,4"}" />`;
+      if (hasBull) {
+        svg += `<text x="${pad.left - 6}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="${isMid ? mutedCol : cLine}" font-size="9">${pct}%</text>`;
+      }
+      const volTick = Math.round((maxVol * pct) / 100);
+      if (pct === 0 || pct === 50 || pct === 100) {
+        svg += `<text x="${W - pad.right + 6}" y="${(y + 3.5).toFixed(1)}" text-anchor="start" fill="${mutedCol}" font-size="9">${volTick}</text>`;
+      }
     });
 
+    // Background Volume Bars
+    const barW = Math.max(3, Math.min(12, (plotW / Math.max(4, hist.length)) * 0.58));
+    const baseY = H - pad.bottom;
     hist.forEach((p, i) => {
-      const cx = xPos(i).toFixed(1), cy = yPos(p.mentions || 0).toFixed(1);
-      svg += `<circle cx="${cx}" cy="${cy}" r="${hist.length <= 14 ? 3.5 : 2.2}" fill="${lineCol}" stroke="var(--card)" stroke-width="1.2" />`;
-      svg += `<circle class="social-hit" data-i="${i}" cx="${cx}" cy="${cy}" r="11" fill="transparent" style="cursor:pointer;" />`;
+      const v = Number(p.wsb_comments || p.mentions || 0);
+      const cx = xPos(i);
+      const y = yVol(v);
+      const bh = Math.max(1, baseY - y);
+      svg += `<rect x="${(cx - barW / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" fill="${cBar}" fill-opacity="0.28" rx="1.5" />`;
+    });
+
+    // Foreground Bullish % Line (or volume line if no bull_pct)
+    const linePts = [];
+    hist.forEach((p, i) => {
+      if (hasBull && typeof p.bull_pct === "number") {
+        linePts.push(`${xPos(i).toFixed(1)},${yBull(p.bull_pct).toFixed(1)}`);
+      } else if (!hasBull) {
+        linePts.push(`${xPos(i).toFixed(1)},${yVol(Number(p.wsb_comments || p.mentions || 0)).toFixed(1)}`);
+      }
+    });
+    if (linePts.length >= 2) {
+      svg += `<polyline fill="none" stroke="${hasBull ? cLine : cBar}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="${linePts.join(" ")}" />`;
+    }
+
+    // X-axis date ticks (non-overlapping)
+    const tickIdxs = pickXAxisTicks(hist.length, xPos, 66);
+    tickIdxs.forEach(i => {
+      const anc = i === 0 ? "start" : (i === hist.length - 1 ? "end" : "middle");
+      svg += `<text x="${xPos(i).toFixed(1)}" y="${H - 7}" text-anchor="${anc}" fill="${mutedCol}" font-size="9.5">${hist[i].d.slice(5)}</text>`;
+    });
+
+    // Interactive points
+    hist.forEach((p, i) => {
+      const cx = xPos(i);
+      const cy = (hasBull && typeof p.bull_pct === "number")
+        ? yBull(p.bull_pct)
+        : yVol(Number(p.wsb_comments || p.mentions || 0));
+      const dotCol = (hasBull && typeof p.bull_pct === "number")
+        ? (p.bull_pct >= 58 ? cUp : (p.bull_pct <= 42 ? cDown : cLine))
+        : cBar;
+      svg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${hist.length <= 22 ? 3.2 : 2.3}" fill="${dotCol}" stroke="var(--card)" stroke-width="1.1" />`;
+      svg += `<rect class="social-hit" data-i="${i}" x="${(cx - Math.max(6, barW)).toFixed(1)}" y="${pad.top}" width="${Math.max(12, barW * 2).toFixed(1)}" height="${plotH}" fill="transparent" style="cursor:crosshair;" />`;
     });
 
     svg += `</svg>`;
@@ -3167,11 +3241,14 @@ function renderSocialSentiment() {
     chartEl.querySelectorAll(".social-hit").forEach(el => {
       el.addEventListener("mousemove", evt => {
         const pt = hist[Number(el.dataset.i)];
-        const bullLine = typeof pt.bull_pct === "number" ? `<div>社群多頭比例：<strong>${pt.bull_pct.toFixed(0)}%</strong></div>` : "";
-        const topLine = pt.top_ticker ? `<div>最熱持倉股：<strong>${pt.top_ticker}</strong></div>` : "";
+        const volNum = Number(pt.wsb_comments || pt.mentions || 0);
+        const bp = typeof pt.bull_pct === "number" ? pt.bull_pct : null;
+        const bc = bp === null ? "var(--muted-foreground)" : (bp >= 58 ? "var(--success)" : (bp <= 42 ? "var(--error)" : "var(--warning)"));
+        const bl = bp === null ? "" : (bp >= 58 ? "（偏多）" : (bp <= 42 ? "（偏空）" : "（中性）"));
         showTip(evt, `<div class="font-bold tabular-nums mb-0.5">${pt.d}</div>
-          <div>持倉 24H 討論：<strong>${(pt.mentions || 0).toLocaleString()}</strong> 則</div>
-          ${topLine}${bullLine}`);
+          ${bp !== null ? `<div>組合看多比例：<strong style="color:${bc};">${bp.toFixed(0)}%${bl}</strong></div>` : ""}
+          <div>持倉社群討論量：<strong>${volNum.toLocaleString()}</strong> 則</div>
+          ${pt.top_ticker ? `<div>當日最熱持倉：<strong>${pt.top_ticker}</strong></div>` : ""}`);
       });
       el.addEventListener("mouseleave", hideTip);
     });
