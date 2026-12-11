@@ -2017,7 +2017,7 @@ def _extract_sec_geo_excerpt(cik_str: str, ticker: str, sec_headers: dict[str, s
             timeout=10,
         )
         if sub_r.status_code != 200:
-            return None
+            return {"ticker": ticker, "err": f"sub_HTTP_{sub_r.status_code}"}
         sub = sub_r.json()
         recent = (sub.get("filings") or {}).get("recent") or {}
         forms = recent.get("form") or []
@@ -2030,7 +2030,7 @@ def _extract_sec_geo_excerpt(cik_str: str, ticker: str, sec_headers: dict[str, s
                 target_idx = idx
                 break
         if target_idx is None:
-            return None
+            return {"ticker": ticker, "err": "no_10K_20F"}
 
         form_used = forms[target_idx]
         acc_no = accs[target_idx]
@@ -2043,7 +2043,7 @@ def _extract_sec_geo_excerpt(cik_str: str, ticker: str, sec_headers: dict[str, s
         time.sleep(0.14)
         fs_r = requests.get(f"{base_dir}/FilingSummary.xml", headers=sec_headers, timeout=10)
         if fs_r.status_code != 200:
-            return {"ticker": ticker, "form": form_used, "filed": filed_date, "dom": dom_region, "excerpt": ""}
+            return {"ticker": ticker, "form": form_used, "filed": filed_date, "dom": dom_region, "excerpt": "", "diag": f"{form_used}:fs_HTTP_{fs_r.status_code}"}
 
         candidates: list[tuple[int, str, str]] = []
         try:
@@ -2121,9 +2121,26 @@ def _extract_sec_geo_excerpt(cik_str: str, ticker: str, sec_headers: dict[str, s
             "filed": filed_date,
             "dom": dom_region,
             "excerpt": best_excerpt,
+            "diag": f"{form_used}:{len(candidates)}cand:{len(best_excerpt)}ch",
         }
-    except Exception:
-        return None
+    except Exception as exc:
+        return {"ticker": ticker, "err": str(exc)[:60]}
+
+
+_FALLBACK_CIK_MAP: dict[str, str] = {
+    "AAPL": "320193", "MSFT": "789019", "NVDA": "1045810", "AMZN": "1018724",
+    "GOOGL": "1652044", "GOOG": "1652044", "META": "1326801", "TSLA": "1318605",
+    "AVGO": "1730168", "MU": "723125", "AMD": "2488", "WMT": "104169",
+    "LLY": "59478", "INTC": "50863", "QCOM": "804328", "TXN": "97476",
+    "AMAT": "6951", "LRCX": "707549", "KLAC": "319201", "ADI": "6281",
+    "MRVL": "1835632", "ASML": "937966", "TSM": "1046179", "COST": "909832",
+    "NFLX": "1065280", "PLTR": "1321655", "ORCL": "1341439", "CRM": "1108524",
+    "CSCO": "858877", "ADBE": "796343", "PEP": "77476", "LIN": "1707925",
+    "TMUS": "1283699", "ISRG": "1035267", "MCHP": "827054", "ON": "1097864",
+    "NXPI": "1413447", "MPWR": "1280452", "SNPS": "883241", "CDNS": "813672",
+    "PANW": "1327567", "CRWD": "1535527", "GEV": "1996810", "GE": "40545",
+    "JPM": "19617", "XOM": "34088", "CVX": "93410", "V": "1403161", "MA": "1141391",
+}
 
 
 def update_quarterly_region_exposure(data: dict[str, Any], active_etfs: list[str], today_str: str) -> str:
@@ -2159,8 +2176,10 @@ def update_quarterly_region_exposure(data: dict[str, Any], active_etfs: list[str
     analyzed_set = set(meta.get("regions_analyzed_etfs") or [])
     missing_etfs = [s for s in active_etfs if s not in analyzed_set]
     missing_core = [tk for tk in core_tickers[:12] if tk not in stock_geo_cache]
+    prev_sec_v = int((meta.get("sec_edgar_geo") or {}).get("stocks_verified") or 0)
     need_sec_refresh = (
-        meta.get("regions_source_v") != "sec_edgar_v1"
+        meta.get("regions_source_v") != "sec_edgar_v2"
+        or prev_sec_v < 3
         or days_since >= 90
         or bool(missing_etfs)
         or len(missing_core) >= 3
@@ -2170,13 +2189,16 @@ def update_quarterly_region_exposure(data: dict[str, Any], active_etfs: list[str
     ai_tokens_note = ""
 
     if need_sec_refresh:
+        # SEC Fair Access compliant User-Agent (App/Person + contact email, minimal clean headers)
         sec_headers = {
-            "User-Agent": "BetaInvestmentCockpit/1.0 (laowingkin-dashboard@github.com)",
-            "Accept": "application/json, application/xml, text/html",
+            "User-Agent": "PersonalPortfolioResearch laowingkin.research@outlook.com",
+            "Accept-Encoding": "gzip, deflate",
         }
-        cik_map: dict[str, str] = {}
+        cik_map: dict[str, str] = dict(_FALLBACK_CIK_MAP)
+        tk_status = "fallback"
         try:
             tr = requests.get("https://www.sec.gov/files/company_tickers.json", headers=sec_headers, timeout=12)
+            tk_status = f"HTTP {tr.status_code}"
             if tr.status_code == 200:
                 raw_tks = tr.json()
                 for item in raw_tks.values():
@@ -2185,7 +2207,7 @@ def update_quarterly_region_exposure(data: dict[str, Any], active_etfs: list[str
                     if t_sym and cik_v:
                         cik_map[t_sym] = cik_v
         except Exception as exc:
-            print(f"[WARN] SEC EDGAR company_tickers.json failed: {exc}", flush=True)
+            tk_status = f"ERR:{str(exc)[:40]}"
 
         # Fetch SEC EDGAR 10-K/20-F compact geographic excerpts for core stocks in parallel (polite 2 workers)
         fetch_jobs = []
@@ -2195,11 +2217,22 @@ def update_quarterly_region_exposure(data: dict[str, Any], active_etfs: list[str
                 fetch_jobs.append((cik_v, tk))
 
         sec_records: dict[str, dict[str, Any]] = {}
+        sec_diags: list[str] = []
         if fetch_jobs:
             with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
                 for rec in ex.map(lambda p: _extract_sec_geo_excerpt(p[0], p[1], sec_headers), fetch_jobs):
                     if rec:
-                        sec_records[rec["ticker"]] = rec
+                        if rec.get("err"):
+                            sec_diags.append(f"{rec['ticker']}:ERR({rec['err']})")
+                        else:
+                            sec_records[rec["ticker"]] = rec
+                            sec_diags.append(f"{rec['ticker']}:{rec.get('diag', 'ok')}")
+        print(
+            f"[INFO] SEC EDGAR fetch: tickers_json={tk_status}, jobs={len(fetch_jobs)}, "
+            f"records={len(sec_records)}, with_excerpt={sum(1 for r in sec_records.values() if r.get('excerpt'))} | "
+            f"sample=[{', '.join(sec_diags[:6])}]",
+            flush=True,
+        )
 
         # Single ultra-compact quarterly DeepSeek call to normalize SEC table excerpts into exact % across 5 regions
         deepseek_key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
@@ -2273,12 +2306,13 @@ def update_quarterly_region_exposure(data: dict[str, Any], active_etfs: list[str
         if stock_geo_cache:
             meta["regions_last_updated"] = today_str
             meta["regions_analyzed_etfs"] = sorted(set(active_etfs))
-            meta["regions_source_v"] = "sec_edgar_v1"
             verified_filings = {
                 tk: f"{v['form']} {v['filed']}".strip()
                 for tk, v in stock_geo_cache.items()
                 if v.get("sec_verified") and v.get("form")
             }
+            if len(verified_filings) >= 3:
+                meta["regions_source_v"] = "sec_edgar_v2"
             meta["sec_edgar_geo"] = {
                 "as_of": today_str,
                 "stocks_verified": len(verified_filings),
@@ -2312,7 +2346,6 @@ def update_quarterly_region_exposure(data: dict[str, Any], active_etfs: list[str
                 key=lambda x: x["weight_pct"],
                 reverse=True,
             )
-            # Adjust rounding remainder onto largest region so sum == 100.0
             diff_r = round(100.0 - sum(x["weight_pct"] for x in rev_list), 1)
             if rev_list and abs(diff_r) <= 1.0:
                 rev_list[0]["weight_pct"] = round(rev_list[0]["weight_pct"] + diff_r, 1)
