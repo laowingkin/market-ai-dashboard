@@ -615,17 +615,17 @@
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div class="subcard p-4 space-y-3">
-          <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
             <h3 class="text-sm font-bold">近 7 日即時市場與持倉焦點（Top 10）</h3>
-            <span id="past-events-count" class="text-xs px-2 py-0.5 rounded-full tabular-nums" style="background:color-mix(in srgb, var(--success) 16%, transparent);color:var(--success);">每日自動抓取</span>
+            <span id="past-events-count" class="text-[11px] font-semibold px-2 py-0.5 rounded-full tabular-nums" style="background:color-mix(in srgb, var(--warning) 16%, transparent);color:var(--warning);" title="由多來源量化熱度＋DeepSeek 依對你實盤持倉的實質衝擊力由高至低排序">🔥 依影響力排序（#1 最重要）</span>
           </div>
           <div id="past-events-list" class="space-y-2.5"></div>
         </div>
 
         <div class="subcard p-4 space-y-3">
-          <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
             <h3 class="text-sm font-bold">未來關鍵宏觀與持倉財報催化（Top 10）</h3>
-            <span id="next-events-count" class="text-xs px-2 py-0.5 rounded-full tabular-nums" style="background:color-mix(in srgb, var(--primary) 16%, transparent);color:var(--primary);">自動滾動更新</span>
+            <span id="next-events-count" class="text-[11px] font-semibold px-2 py-0.5 rounded-full tabular-nums" style="background:color-mix(in srgb, var(--primary) 16%, transparent);color:var(--primary);" title="嚴選未來核心宏觀與持倉財報催化，依發生日期先後排列並標註高波動焦點">📅 依日期先後排序</span>
           </div>
           <div id="next-events-list" class="space-y-2.5"></div>
         </div>
@@ -2825,18 +2825,19 @@ function renderEvents() {
     neutral: { icon: "⚖️", label: "中性", color: "var(--muted-foreground)" }
   };
   const renderList = (items, elId, isFuture = false, countId = "") => {
-    const capped = (items || []).slice(0, 10);
-    const filtered = EVENT_FILTER === "all" ? capped : capped.filter(e => e.cat === EVENT_FILTER);
+    const indexed = (items || []).slice(0, 10).map((ev, origIdx) => ({ ev, origIdx }));
+    const filtered = EVENT_FILTER === "all" ? indexed : indexed.filter(x => x.ev.cat === EVENT_FILTER);
     const cntEl = countId ? document.getElementById(countId) : null;
     if (cntEl) {
       cntEl.textContent = isFuture
-        ? `共 ${filtered.length} 則 · 自動滾動更新`
-        : `共 ${filtered.length} 則 · 每日自動抓取`;
+        ? `📅 依日期先後排序 · 共 ${filtered.length} 則`
+        : `🔥 依影響力排序（#1 最重要）· 共 ${filtered.length} 則`;
     }
-    document.getElementById(elId).innerHTML = filtered.map((ev, idx) => {
+    document.getElementById(elId).innerHTML = filtered.map(({ ev, origIdx }) => {
       // Future events haven't happened yet -> never flash red(利空) or green(利好); use amber(高波動催化) or blue(重點關注)
+      const isHighVolFuture = isFuture && (ev.tone === "error" || ev.tone === "warning");
       const effectiveTone = isFuture
-        ? (ev.tone === "error" || ev.tone === "warning" ? "warning" : "primary")
+        ? (isHighVolFuture ? "warning" : "primary")
         : ev.tone;
       const c = toneColors[effectiveTone] || "var(--primary)";
 
@@ -2889,12 +2890,20 @@ function renderEvents() {
       const titleHtml = ev.url
         ? `<a href="${ev.url}" target="_blank" rel="noopener noreferrer" class="hover:underline no-underline" style="color:var(--foreground);">${ev.title} <span style="color:var(--primary);font-size:11px;">↗</span></a>`
         : ev.title;
+
+      const rankNum = origIdx + 1;
+      const leadMetaHtml = isFuture
+        ? `<span class="text-[11px] font-bold tabular-nums">📅 ${ev.date}</span>
+           <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold" style="background:color-mix(in srgb,${c} 16%,transparent);color:${c};">${ev.tag}</span>
+           ${isHighVolFuture ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold" style="background:color-mix(in srgb,var(--warning) 18%,transparent);color:var(--warning);">⚡ 高波動焦點</span>` : ""}`
+        : `<span class="text-[10.5px] font-extrabold tabular-nums px-1.5 py-0.2 rounded" style="${rankNum <= 3 ? "background:color-mix(in srgb,var(--warning) 20%,transparent);color:var(--warning);" : "background:color-mix(in srgb,var(--foreground) 8%,transparent);color:var(--muted-foreground);"}" title="過去 7 日對持倉實質市場衝擊力排名第 ${rankNum} 位">${rankNum <= 3 ? `🔥 #${rankNum}` : `#${rankNum}`}</span>
+           <span class="text-[11px] font-bold tabular-nums">${ev.date}</span>
+           <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold" style="background:color-mix(in srgb,${c} 16%,transparent);color:${c};">${ev.tag}</span>`;
+
       return `<div class="p-3 rounded-lg border-l-4" style="background:var(--card);border-left-color:${c};">
         <div class="flex items-center justify-between gap-2 flex-wrap mb-1.5">
-          <div class="flex items-center gap-1.5">
-            <span class="text-[10.5px] font-extrabold tabular-nums px-1.5 py-0.2 rounded" style="background:color-mix(in srgb,var(--foreground) 8%,transparent);color:var(--muted-foreground);">#${idx + 1}</span>
-            <span class="text-[11px] font-bold tabular-nums">${ev.date}</span>
-            <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold" style="background:color-mix(in srgb,${c} 16%,transparent);color:${c};">${ev.tag}</span>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            ${leadMetaHtml}
           </div>
           ${impactBadgesHtml}
         </div>
