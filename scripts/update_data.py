@@ -2184,15 +2184,11 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
         '      ],\n'
         '      "impact":"簡短彙總"\n'
         '    }\n'
-        "  ],\n"
-        '  "etf_insights": [\n'
-        '    {"symbol":"ETF代號","title":"ETF 標題與定位","metrics":"關鍵估值與風險指標一行","body":"70-95字針對此 ETF 成分股、估值與在組合中角色的深度短評"}\n'
         "  ]\n"
         "}\n"
         "重要規則：\n"
         "1. past_events 必須輸出 5 則最重要事件（優先涵蓋聯儲局利率決定/通脹宏觀、重倉股業績數字如 AVGO/TSMC/NVDA 等、及影響 active_etfs 的焦點），每則都必須有 key_figures 與至少 1 條 etf_impacts（若同時利好某 ETF、利空另一 ETF 請分成 2 條列明）。\n"
-        "2. next_events 輸出 5 則（保留 upcoming 真實日期與預估數字），每則同樣要有 key_figures 與 etf_impacts。\n"
-        "3. etf_insights 必須為 active_etfs 中「每一檔」都生成一張深度分析卡。\n\n"
+        "2. next_events 輸出 5 則（保留 upcoming 真實日期與預估數字），每則同樣要有 key_figures 與 etf_impacts。\n\n"
         + json.dumps(prompt_ctx, ensure_ascii=False)
     )
 

@@ -452,9 +452,6 @@
         <div id="factset-rss-feed" class="pt-3 border-t space-y-2" style="border-color:var(--card-border);"></div>
       </div>
 
-      <!-- Contextual Deep Sector Insights (Filtered to Active ETFs) -->
-      <div id="sector-etf-insights" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
-
       <div class="pt-2 border-t flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]" style="border-color:var(--card-border);color:var(--muted-foreground);">
         <span class="font-semibold">📚 原始來源：</span>
         <a href="https://historyofmarket.com/nasdaq/ndx-forward-pe/" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">HistoryOfMarket NDX/SOX Forward P/E ↗</a>
@@ -2060,17 +2057,6 @@ function renderDynamicOverlapAndSectors() {
     return `<div class="p-1.5 rounded border flex items-center justify-between" style="background:var(--card);border-color:var(--card-border);">
       <span><strong>${item.ticker}</strong> <span style="color:var(--muted-foreground);">${item.name.split(" ")[0]}</span></span>
       <strong style="color:${c};">${item.pe.toFixed(1)}×</strong>
-    </div>`;
-  }).join("");
-
-  // Per-ETF insights filtered to active ETFs
-  const insList = (DATA.sector_research?.etf_insights || []).filter(ins => ACTIVE_ETFS.includes(ins.symbol));
-  document.getElementById("sector-etf-insights").innerHTML = insList.map(ins => {
-    const m = getEtfMeta(ins.symbol);
-    return `<div class="subcard p-3.5 space-y-1.5 border-l-4" style="border-left-color:${m.color};">
-      <div class="text-sm font-bold">${ins.title}</div>
-      <div class="text-[11px] font-semibold tabular-nums" style="color:${m.color};">${ins.metrics}</div>
-      <p class="text-xs leading-relaxed m-0" style="color:var(--muted-foreground);">${ins.body}</p>
     </div>`;
   }).join("");
 }
