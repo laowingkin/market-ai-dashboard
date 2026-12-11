@@ -3001,65 +3001,184 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
     if not (ds_key or groq_key or or_key or gem_key):
         return "not-configured (需於 GitHub Secrets 加入 DEEPSEEK_API_KEY / GROQ_API_KEY / OPENROUTER_API_KEY)"
 
-    # Gather RICH news summaries (full descriptions with earnings figures, Fed rate decisions, CPI numbers!)
-    # 1) CNBC Economy/Fed, Earnings, and Tech RSS (includes actual summary paragraphs, not just headlines!)
-    cnbc_feeds = [
-        ("macro", "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=20910258"),
-        ("earnings", "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=15839135"),
-        ("tech", "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=19854910"),
-    ]
-    rich_news: list[dict[str, str]] = []
-    seen_rt: set[str] = set()
-    for cat_tag, feed_url in cnbc_feeds:
-        r = safe_get(feed_url, timeout=8)
-        if not r:
-            continue
-        for it in parse_rss_items(r.text, limit=8):
-            k = it["title"][:35].lower()
-            if k in seen_rt:
-                continue
-            seen_rt.add(k)
-            rich_news.append({
-                "d": it["date_iso"] or today_str,
-                "cat": cat_tag,
-                "t": it["title"],
-                "s": it.get("summary", "")[:220],
-                "u": it.get("url", ""),
-            })
-
-    # 2) Yahoo Finance ticker.news summaries for top active portfolio holdings (captures exact earnings/guidance numbers!)
+    # Gather 7-DAY IMPACT-RANKED multi-source news (fixes recency-only blind spot & prevents CNBC from crowding out holding news!)
     top_holdings_syms: list[str] = []
     for sym in active_etfs:
         for h in data.get("etf_catalog", {}).get(sym, {}).get("holdings", [])[:5]:
             tk = str(h.get("symbol", "")).upper()
             if tk and tk not in top_holdings_syms:
                 top_holdings_syms.append(tk)
-    yf_news_targets = list(dict.fromkeys(top_holdings_syms[:7] + active_etfs[:2]))[:9]
-    if yf is not None:
-        for tk in yf_news_targets:
-            try:
-                items = (yf.Ticker(tk).news or [])[:2]
-                for item in items:
-                    c = item.get("content") if isinstance(item, dict) and isinstance(item.get("content"), dict) else item
-                    if not isinstance(c, dict):
-                        continue
-                    t = str(c.get("title") or "").strip()
-                    s = str(c.get("summary") or c.get("description") or "").strip()
-                    pub = str(c.get("pubDate") or "")[:10]
-                    canon = c.get("canonicalUrl")
-                    u = canon.get("url", "") if isinstance(canon, dict) else str(c.get("link") or "")
-                    if not t or t[:35].lower() in seen_rt:
-                        continue
-                    seen_rt.add(t[:35].lower())
-                    rich_news.append({
+
+    raw_candidates: list[dict[str, Any]] = []
+    seen_rt: set[str] = set()
+
+    # 1) English Google News RSS (when:7d) — Google ranks by GLOBAL STORY IMPORTANCE & cluster size across Reuters/Bloomberg/WSJ/CNBC/FT!
+    #    This captures blockbuster 7-day events (e.g., Jensen Huang testifying before Congress, export controls, FOMC, CPI, mega-cap earnings)
+    #    even if they happened 2-6 days ago and scrolled off live hourly feeds!
+    gnews_en_queries = [
+        ("macro", "(Federal Reserve OR FOMC OR Powell OR CPI OR PCE OR payrolls OR Treasury yield OR tariffs) stock market when:7d", 10),
+        ("semis", '(Nvidia OR "Jensen Huang" OR Broadcom OR TSMC OR Micron OR AMD OR "chip export" OR semiconductor) when:7d', 12),
+        ("megacap", "(Apple OR Microsoft OR Amazon OR Alphabet OR Meta OR Tesla OR Nasdaq OR QQQ) (earnings OR Congress OR antitrust OR guidance OR plunges OR surges OR AI) when:7d", 10),
+    ]
+    cnbc_feeds = [
+        ("macro", "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=20910258"),
+        ("earnings", "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=15839135"),
+        ("tech", "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=19854910"),
+    ]
+
+    def _fetch_gnews_en(spec: tuple[str, str, int]) -> list[dict[str, Any]]:
+        cat_tag, q_str, lim = spec
+        url = "https://news.google.com/rss/search?" + urllib.parse.urlencode(
+            {"q": q_str, "hl": "en-US", "gl": "US", "ceid": "US:en"}
+        )
+        r = safe_get(url, timeout=10)
+        if not r:
+            return []
+        out_l = []
+        for rank_i, it in enumerate(parse_rss_items(r.text, limit=lim)):
+            out_l.append({
+                "d": it["date_iso"] or today_str,
+                "cat": cat_tag,
+                "t": it["title"],
+                "s": it.get("summary", "")[:180],
+                "u": it.get("url", ""),
+                "src": it.get("source", "") or "Google News",
+                "origin": "gnews_en",
+                "rank": rank_i,
+            })
+        return out_l
+
+    def _fetch_cnbc(spec: tuple[str, str]) -> list[dict[str, Any]]:
+        cat_tag, feed_url = spec
+        r = safe_get(feed_url, timeout=8)
+        if not r:
+            return []
+        out_l = []
+        for rank_i, it in enumerate(parse_rss_items(r.text, limit=5)):
+            out_l.append({
+                "d": it["date_iso"] or today_str,
+                "cat": cat_tag,
+                "t": it["title"],
+                "s": it.get("summary", "")[:220],
+                "u": it.get("url", ""),
+                "src": "CNBC",
+                "origin": "cnbc",
+                "rank": rank_i,
+            })
+        return out_l
+
+    def _fetch_yf_news(tk: str) -> list[dict[str, Any]]:
+        if yf is None:
+            return []
+        out_l = []
+        try:
+            items = (yf.Ticker(tk).news or [])[:3]
+            for rank_i, item in enumerate(items):
+                c = item.get("content") if isinstance(item, dict) and isinstance(item.get("content"), dict) else item
+                if not isinstance(c, dict):
+                    continue
+                t = str(c.get("title") or "").strip()
+                s = str(c.get("summary") or c.get("description") or "").strip()
+                pub = str(c.get("pubDate") or "")[:10]
+                canon = c.get("canonicalUrl")
+                u = canon.get("url", "") if isinstance(canon, dict) else str(c.get("link") or "")
+                prov = (c.get("provider") or {}).get("displayName") if isinstance(c.get("provider"), dict) else ""
+                if t:
+                    out_l.append({
                         "d": pub or today_str,
                         "cat": f"holding:{tk}",
                         "t": t,
-                        "s": re.sub(r"\s+", " ", s)[:220],
+                        "s": re.sub(r"\s+", " ", s)[:210],
                         "u": u,
+                        "src": str(prov or "Yahoo Finance"),
+                        "origin": "yfinance",
+                        "rank": rank_i,
                     })
+        except Exception:
+            pass
+        return out_l
+
+    yf_news_targets = list(dict.fromkeys(top_holdings_syms[:6] + active_etfs[:2]))[:7]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
+        futs = (
+            [ex.submit(_fetch_gnews_en, sp) for sp in gnews_en_queries]
+            + [ex.submit(_fetch_cnbc, sp) for sp in cnbc_feeds]
+            + [ex.submit(_fetch_yf_news, tk) for tk in yf_news_targets]
+        )
+        for fut in concurrent.futures.as_completed(futs):
+            try:
+                for row in (fut.result() or []):
+                    raw_candidates.append(row)
             except Exception:
                 continue
+
+    # Deterministic Impact Scoring + Clickbait Rejection + Balanced Quota (Macro + Tech/Semis/Holdings)
+    clickbait_terms = (
+        "motley fool", "zacks", "24/7 wall st", "should you buy", "stocks to buy",
+        "millionaire", "best dividend", "price prediction", "jim cramer", "top 3 ",
+        "top 5 ", "better buy", "buy, sell, or hold", "why i'm buying", "fool.com",
+        "investorplace", "simply wall st", "benzinga", "tipranks",
+    )
+    tier1_sources = ("reuters", "bloomberg", "wall street journal", "wsj", "cnbc", "financial times", "associated press", "ap news", "barron", "marketwatch", "new york times", "washington post")
+    high_impact_kws = (
+        "congress", "senate", "house", "testif", "hearing", "subpoena", "export control", "export ban", "sanction", "tariff", "antitrust", "doj", "ftc",
+        "federal reserve", "fomc", "powell", "rate hike", "rate cut", "cpi", "pce", "inflation", "payroll", "jobs report", "gdp", "treasury", "yield",
+        "earnings", "revenue", "guidance", "forecast", "beats", "misses", "q1", "q2", "q3", "q4", "billion", "plunge", "tumble", "surge", "rally", "record", "acquisition", "merger", "lawsuit", "probe", "investigation",
+    )
+    portfolio_kws = (
+        "nvidia", "nvda", "jensen", "huang", "apple", "aapl", "microsoft", "msft", "broadcom", "avgo",
+        "micron", "amd", "tsmc", "amazon", "amzn", "alphabet", "google", "meta", "tesla", "tsla", "nasdaq", "qqq", "semiconductor", "chip", "ai ",
+    )
+
+    scored_news: list[tuple[int, dict[str, str]]] = []
+    for item in raw_candidates:
+        t_clean = re.sub(r"\s+", " ", str(item.get("t") or "")).strip()
+        if not t_clean:
+            continue
+        norm_k = re.sub(r"[^a-z0-9]+", "", t_clean.lower())[:38]
+        if not norm_k or norm_k in seen_rt:
+            continue
+        blob = f"{t_clean} {item.get('s', '')} {item.get('src', '')}".lower()
+        if any(cb in blob for cb in clickbait_terms):
+            continue
+        seen_rt.add(norm_k)
+
+        sc = 0
+        if item["origin"] == "gnews_en":
+            sc += max(2, 10 - item["rank"])  # Google News 7d cluster importance rank!
+        elif item["origin"] == "cnbc":
+            sc += max(1, 5 - item["rank"])
+        else:
+            sc += 2
+        if any(s1 in str(item.get("src", "")).lower() for s1 in tier1_sources):
+            sc += 5
+        sc += min(12, sum(3 for kw in high_impact_kws if kw in blob))
+        sc += min(9, sum(3 for kw in portfolio_kws if kw in blob))
+
+        is_macro = item["cat"] == "macro"
+        scored_news.append((sc, {
+            "d": item["d"],
+            "cat": "macro" if is_macro else item["cat"],
+            "src": item.get("src", ""),
+            "t": t_clean,
+            "s": item.get("s", ""),
+            "u": item.get("u", ""),
+            "_score": sc,
+        }))
+
+    scored_news.sort(key=lambda x: x[0], reverse=True)
+    macro_pool = [x[1] for x in scored_news if x[1]["cat"] == "macro"][:11]
+    tech_pool = [x[1] for x in scored_news if x[1]["cat"] != "macro"][:15]
+    merged_rich = macro_pool + tech_pool
+    merged_rich.sort(key=lambda x: x.get("_score", 0), reverse=True)
+    rich_news: list[dict[str, str]] = [
+        {k: v for k, v in it.items() if k != "_score"} for it in merged_rich[:26]
+    ]
+    print(
+        f"[INFO] 7d Impact-Ranked News Pool: raw={len(raw_candidates)}, filtered={len(scored_news)}, "
+        f"selected={len(rich_news)} (macro={len(macro_pool)}, tech/holdings={len(tech_pool)})",
+        flush=True,
+    )
 
     ps = data.get("portfolio_sheet") or {}
     ps_map = {str(h.get("ticker", "")).upper(): h for h in (ps.get("holdings") or [])}
@@ -3149,7 +3268,7 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
             },
         },
         # === SECTION 3 (PAST & UPCOMING NEWS) ONLY ===
-        "rich_news": rich_news[:22],
+        "rich_news": rich_news[:26],
         "zh_news": [{"d": e.get("date"), "t": e.get("title"), "u": e.get("url", "")} for e in data.get("events", {}).get("past", [])[:10]],
         "upcoming": [{"d": e.get("date"), "c": e.get("cat"), "t": e.get("title"), "desc": e.get("desc")} for e in data.get("events", {}).get("next", [])[:12]],
         # === SECTION 4 (SENTIMENT: VIX + CNN + AAII) ONLY ===
@@ -3236,7 +3355,7 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
         "  ]\n"
         "}\n"
         "重要規則：\n"
-        "1. past_events 必須輸出 Top 10（整整 10 則）最重要且不重複的近 7 日事件（依重要性排序，兼顧宏觀聯儲局／通脹與重倉科技／晶片業績新聞），每則都必須有 key_figures 與至少 1 條 etf_impacts。\n"
+        "1. past_events 必須輸出 Top 10（整整 10 則）過去 7 日對持倉「實質市場衝擊力最大」且不重複的事件，嚴格依衝擊力由 #1 到 #10 排序（涵蓋整個過去 7 日，不要只選今日零碎小新聞！優先納入：重磅政經／國會聽證／晶片出口管制／關稅、聯儲局利率與通脹數據、核心持倉重磅財報／指引／股價劇震，剔除分析師口水或一般買股推薦），每則都必須有 key_figures 與至少 1 條 etf_impacts。\n"
         "2. next_events 必須輸出 Top 10（整整 10 則）未來關鍵催化（優先保留 upcoming 真實日期與預估數字，依日期先後排序）；因結果尚未公佈，next_events 絕對不可標示 bullish/bearish/利好/利空，一律用 dir=\"watch\" 說明雙向觀察重點。\n\n"
         + json.dumps(prompt_ctx, ensure_ascii=False)
     )
@@ -3542,9 +3661,11 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
         if isinstance(parsed.get("etf_insights"), list) and parsed["etf_insights"]:
             data.setdefault("sector_research", {})["etf_insights"] = parsed["etf_insights"]
 
-        p_cnt = len(data.get("events", {}).get("past") or [])
-        n_cnt = len(data.get("events", {}).get("next") or [])
-        return f"ok ({used_provider}, past={p_cnt}/next={n_cnt}, {today_str})"
+        p_list = data.get("events", {}).get("past") or []
+        n_list = data.get("events", {}).get("next") or []
+        p_titles = " | ".join(f"{i+1}.{e.get('title','')[:22]}" for i, e in enumerate(p_list[:10]))
+        print(f"[INFO] Top 10 past events selected: {p_titles}", flush=True)
+        return f"ok ({used_provider}, past={len(p_list)}/next={len(n_list)}, {today_str})"
     except Exception as exc:
         print(f"[WARN] AI JSON parse failed: {exc}")
         return f"fallback ({today_str})"
