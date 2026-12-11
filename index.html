@@ -1010,7 +1010,7 @@ function renderBetaCurveSvg(ps) {
   });
 
   // Current portfolio dot
-  const curBeta = ps.live_beta_p3y || ps.current_beta_p3y;
+  const curBeta = ps.current_beta_p3y || ps.live_beta_p3y;
   const curIdx = pts.findIndex(p => p.is_current);
   if (curIdx >= 0 && curBeta) {
     const cx = xPos(curIdx);
@@ -1059,9 +1059,11 @@ function renderBetaPortfolioBody() {
     ? `<span style="color:${dayCol};">日漲跌 ${dayDollarStr}(${dayPct >= 0 ? "+" : ""}${Number(dayPct).toFixed(2)}%)</span>`
     : `同步 ${ps.synced_date || ""}`;
 
-  const curBeta = ps.live_beta_p3y || ps.current_beta_p3y || 0;
+  const curBeta = ps.current_beta_p3y || ps.live_beta_p3y || 0;
   const tgtBeta = ps.target_beta || 0;
-  const ratio = tgtBeta > 0 ? Math.round((curBeta / tgtBeta) * 100) : (ps.beta_ratio_pct || 100);
+  const ratio = (ps.beta_ratio_pct !== undefined && ps.beta_ratio_pct !== null)
+    ? Math.round(ps.beta_ratio_pct)
+    : (tgtBeta > 0 ? Math.round((curBeta / tgtBeta) * 100) : 100);
   const inBand = ratio >= 95 && ratio <= 105;
   const ratioCol = inBand ? "var(--success)" : ((ratio > 105 || ratio < 90) ? "var(--error)" : "var(--warning)");
   const ratioStatus = inBand ? "✅ 安全帶內" : (ratio > 105 ? "⚠️ 偏高・宜降槓桿" : "📌 偏低・可增 Beta");
@@ -1077,7 +1079,7 @@ function renderBetaPortfolioBody() {
     {
       label: "目前 / 目標 Beta (P3Y)",
       val: `${curBeta ? curBeta.toFixed(2) : "—"} / ${tgtBeta ? tgtBeta.toFixed(2) : "—"}`,
-      sub: `P5Y ${ps.live_beta_p5y || ps.current_beta_p5y || "—"} · P10Y ${ps.live_beta_p10y || ps.current_beta_p10y || "—"}`,
+      sub: `P5Y ${ps.current_beta_p5y || ps.live_beta_p5y || "—"} · P10Y ${ps.current_beta_p10y || ps.live_beta_p10y || "—"}`,
       col: "var(--primary)"
     },
     {
@@ -1247,9 +1249,11 @@ function renderExecutiveSummary() {
   let betaSummaryText = ex.beta_summary || "";
   let betaTone = ex.beta_tone || "good";
   if (!betaSummaryText && hasPs) {
-    const curB = ps.live_beta_p3y || ps.current_beta_p3y || 0;
+    const curB = ps.current_beta_p3y || ps.live_beta_p3y || 0;
     const tgtB = ps.target_beta || 0;
-    const ratio = tgtB > 0 ? Math.round((curB / tgtB) * 100) : (ps.beta_ratio_pct || 100);
+    const ratio = (ps.beta_ratio_pct !== undefined && ps.beta_ratio_pct !== null)
+      ? Math.round(ps.beta_ratio_pct)
+      : (tgtB > 0 ? Math.round((curB / tgtB) * 100) : 100);
     const inBand = ratio >= 95 && ratio <= 105;
     betaTone = inBand ? "good" : (ratio > 105 || ratio < 90 ? "bad" : "mixed");
     const bandNote = inBand ? "[+精準落於 95–105% 安全帶內+]" : (ratio > 105 ? "[-高於 105% 上限，宜留意降槓桿-]" : "[-低於 95% 下限，具備增配空間-]");

@@ -2345,7 +2345,10 @@ def parse_beta_sheet_rows(rows: list[list[Any]], today_str: str) -> dict[str, An
         elif kl == "target beta":
             summary["target_beta"] = _parse_num(v1)
         elif kl.startswith("beta ratio"):
-            summary["beta_ratio_pct"] = _parse_num(v1)
+            br = _parse_num(v1)
+            if br is not None and 0 < br <= 2.5 and "%" not in str(v1):
+                br = round(br * 100.0, 2)
+            summary["beta_ratio_pct"] = br
         elif kl == "win rate" and _parse_num(v1) is not None:
             summary["win_rate_pct"] = _parse_num(v1)
         elif kl == "earliest date" and v1:
@@ -2419,7 +2422,9 @@ def fetch_beta_google_sheet(data: dict[str, Any], today_str: str) -> tuple[list[
         tickers = [h["ticker"] for h in parsed["holdings"]]
         cur_b = parsed.get("current_beta_p3y")
         tgt_b = parsed.get("target_beta")
-        b_info = f"Beta {cur_b:.2f}/{tgt_b:.2f}" if (cur_b and tgt_b) else "Beta synced"
+        br_pct = parsed.get("beta_ratio_pct")
+        br_str = f" ratio={br_pct}%" if br_pct is not None else ""
+        b_info = f"Beta {cur_b:.2f}/{tgt_b:.2f}{br_str}" if (cur_b and tgt_b) else "Beta synced"
         # Privacy: NEVER log dollar amounts or share counts!
         print(f"[INFO] Google Sheet 'Beta' synced: {len(tickers)} non-zero holdings ({b_info})", flush=True)
         return tickers, f"ok ({len(tickers)} holdings, {b_info}, {today_str})"
