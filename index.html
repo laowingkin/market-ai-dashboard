@@ -565,6 +565,7 @@
       <div class="pt-2 border-t flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]" style="border-color:var(--card-border);color:var(--muted-foreground);">
         <span class="font-semibold">📚 原始來源：</span>
         <a href="https://epoch.ai/eci" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--primary);">Epoch AI ECI ↗</a>
+        <a href="https://epoch.ai/data" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">Epoch AI Data ↗</a>
         <a href="https://openrouter.ai/rankings" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--primary);">OpenRouter Rankings ↗</a>
         <a href="https://openrouter.ai/models" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">OpenRouter Models API ↗</a>
         <a href="https://tokensperday.com/" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">Tokens Per Day ↗</a>
@@ -727,7 +728,7 @@
             </div>
             <div id="chart-social-trend" class="w-full overflow-x-auto"></div>
             <div class="text-[10.5px] leading-snug" style="color:var(--muted-foreground);">
-              僅彙總你實盤 ETF 與前十大持股；已自動向歷史最深可用日期回溯（最長 3 年），並每日 06:17 HKT 持續累積。
+              <strong>定義：</strong>僅彙總實盤 ETF 及前十大底層持股；折線＝社群看多比例（StockTwits ＋ Tradestie 權重彙總，≥58% 偏多／≤42% 偏空），柱狀＝當日討論則數（已均一補齊 1 年週一／三／五歷史，每日 06:17 HKT 持續累積）。
             </div>
           </div>
         </div>
@@ -739,7 +740,8 @@
         <a href="https://www.aaii.com/sentimentsurvey/sent_results" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">AAII 散戶情緒調查（1987+ 歷史均值）↗</a>
         <a href="https://edition.cnn.com/markets/fear-and-greed" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">CNN Fear & Greed Index ↗</a>
         <a href="https://apewisdom.io/" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">ApeWisdom Reddit 討論追蹤 ↗</a>
-        <a href="https://tradestie.com/apps/reddit/api/" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">Tradestie / StockTwits ↗</a>
+        <a href="https://tradestie.com/apps/reddit/api/" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">Tradestie Reddit 情緒 ↗</a>
+        <a href="https://stocktwits.com/" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">StockTwits 即時情緒 ↗</a>
       </div>
     </section>
   </main>
@@ -2163,13 +2165,19 @@ function renderDynamicOverlapAndSectors() {
       const secGeo = DATA.meta?.sec_edgar_geo || {};
       const secCnt = Number(secGeo.stocks_verified || 0);
       const secTot = Number(secGeo.stocks_total || 0);
+      const topN = Number(secGeo.top_n || 25);
+      const covPct = typeof secGeo.coverage_pct === "number" && secGeo.coverage_pct > 0 ? `、覆蓋約 <strong>${secGeo.coverage_pct.toFixed(0)}%</strong> 組合權重` : "";
       const regUpd = DATA.meta?.regions_last_updated ? `每季自動更新 · 基準 ${DATA.meta.regions_last_updated}` : "每季自動更新";
-      const secTag = secCnt > 0
-        ? `SEC EDGAR 官方 10-K/20-F 財報（已核對 ${secCnt}/${secTot || secCnt} 檔核心股 · ${regUpd}）`
-        : `最新前十大持股 10-K 估算（${regUpd}）`;
-      regNote.textContent = REGION_MODE === "dom"
-        ? `來源：SEC EDGAR 官方註冊地（${regUpd}）× 每日實盤權重加權（含 2× 槓桿）。`
-        : `來源：${secTag} × 每日實盤權重加權（含 2× 槓桿）。`;
+      const secLink = `<a href="https://www.sec.gov/edgar/searchedgar/companysearch" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--primary);">SEC EDGAR 官方 10-K/20-F ↗</a>`;
+      const saLink = `<a href="https://stockanalysis.com/etf/" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">StockAnalysis ↗</a>`;
+      if (REGION_MODE === "dom") {
+        regNote.innerHTML = `<strong>定義（掛牌地）：</strong>依各 ETF 每日最新前 ${topN} 大持股（${saLink}）之 ${secLink} 官方公司註冊／主要掛牌地統計${covPct}（${regUpd}），再乘實盤比例（計入 2× 槓桿）歸一化為 100%。`;
+      } else {
+        const verTag = secCnt > 0
+          ? `已核對 <strong>${secCnt}/${secTot || secCnt}</strong> 檔官方財報${covPct}`
+          : `依最新核心持股財報估算`;
+        regNote.innerHTML = `<strong>定義（營收來源）：</strong>依各 ETF 每日最新前 ${topN} 大持股（${saLink}），抓取 ${secLink} 地區營收附註加權推算（${verTag} · ${regUpd}），再乘實盤比例（計入 2× 槓桿）歸一化為 100%。`;
+      }
     }
     document.querySelectorAll(".region-mode-btn").forEach(btn => {
       btn.classList.toggle("active", btn.dataset.regionMode === REGION_MODE);

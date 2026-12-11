@@ -441,7 +441,7 @@ def scrape_stockanalysis_etf(symbol: str) -> dict[str, Any]:
             soup = BeautifulSoup(h_resp.text, "html.parser")
             holdings = []
             skip_syms = {"CASH", "IQMM", "SGOV", "BIL", "SPAXX", "VMFXX", "NA", "N/A", "USD", "USDOLLAR"}
-            for tr in soup.select("table tbody tr")[:25]:
+            for tr in soup.select("table tbody tr")[:35]:
                 cols = [c.get_text(" ", strip=True) for c in tr.find_all("td")]
                 if len(cols) >= 4:
                     # Typical columns: No., Symbol, Name, % Weight, Shares
@@ -468,7 +468,7 @@ def scrape_stockanalysis_etf(symbol: str) -> dict[str, Any]:
                                 "name": name_c[:32],
                                 "weight_pct": w_val,
                             })
-                    if len(holdings) >= 10:
+                    if len(holdings) >= 25:
                         break
             if len(holdings) >= 3:
                 out["holdings"] = holdings
@@ -1034,7 +1034,7 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
             "leverage": lev,
             "mean_10y": mean_10y,
             "pe_source": pe_source,
-            "holdings": holdings[:10],
+            "holdings": holdings[:25],
             "sectors": sectors[:6],
             "regions_rev": regions_rev,
             "regions_dom": regions_dom,
@@ -2145,10 +2145,10 @@ _FALLBACK_CIK_MAP: dict[str, str] = {
 
 def update_quarterly_region_exposure(data: dict[str, Any], active_etfs: list[str], today_str: str) -> str:
     """
-    Official SEC EDGAR 10-K/20-F geographic revenue breakdown (quarterly refresh every 90 days) +
-    ZERO-TOKEN daily deterministic roll-up from live StockAnalysis holdings to ETF & portfolio level.
-    - SEC EDGAR FilingSummary.xml extracts only ~400-char numeric geo tables per core stock (free, no API key).
-    - Single ultra-compact quarterly DeepSeek call (~1,500 input tokens = <$0.001/quarter; 0 tokens on the other 89 days).
+    Official SEC EDGAR 10-K/20-F geographic revenue breakdown covering TOP 25 holdings per ETF (~40 core stocks,
+    quarterly refresh every 90 days) + ZERO-TOKEN daily deterministic roll-up to ETF & portfolio level.
+    - SEC EDGAR FilingSummary.xml extracts only ~440-char numeric geo tables per core stock (free, no API key).
+    - Chunked ultra-compact quarterly DeepSeek parsing (<~$0.003/quarter; 0 tokens on the other 89 days).
     """
     meta = data.setdefault("meta", {})
     last_upd = str(meta.get("regions_last_updated") or "")
@@ -2156,15 +2156,15 @@ def update_quarterly_region_exposure(data: dict[str, Any], active_etfs: list[str
     allowed_regions = ["美國", "歐洲", "中國（含港澳）", "亞太其他（台日韓等）", "其他地區"]
     stock_geo_cache: dict[str, dict[str, Any]] = data.setdefault("stock_geo_revenue", {})
 
-    # Collect core unique underlying holdings across all active ETFs (ranked by combined weight)
+    # Collect core unique underlying holdings across TOP 25 of all active ETFs (ranked by combined weight)
     stock_weight_rank: dict[str, float] = {}
     for sym in active_etfs:
         m = catalog.get(sym) or {}
-        for h in (m.get("holdings") or [])[:10]:
+        for h in (m.get("holdings") or [])[:25]:
             tk = str(h.get("symbol") or "").upper().strip()
             if tk and not any(bad in tk for bad in ("CASH", "SWAP", "TREASURY", "FUT", "BILL")):
                 stock_weight_rank[tk] = stock_weight_rank.get(tk, 0.0) + float(h.get("weight_pct") or 0.0)
-    core_tickers = [tk for tk, _ in sorted(stock_weight_rank.items(), key=lambda x: x[1], reverse=True)[:16]]
+    core_tickers = [tk for tk, _ in sorted(stock_weight_rank.items(), key=lambda x: x[1], reverse=True)[:42]]
 
     days_since = 999
     if last_upd:
@@ -2175,43 +2175,52 @@ def update_quarterly_region_exposure(data: dict[str, Any], active_etfs: list[str
 
     analyzed_set = set(meta.get("regions_analyzed_etfs") or [])
     missing_etfs = [s for s in active_etfs if s not in analyzed_set]
-    missing_core = [tk for tk in core_tickers[:12] if tk not in stock_geo_cache]
+    missing_core = [tk for tk in core_tickers if tk not in stock_geo_cache]
     prev_sec_v = int((meta.get("sec_edgar_geo") or {}).get("stocks_verified") or 0)
     need_sec_refresh = (
-        meta.get("regions_source_v") != "sec_edgar_v2"
-        or prev_sec_v < 3
+        meta.get("regions_source_v") != "sec_edgar_top25_v1"
+        or prev_sec_v < 10
         or days_since >= 90
         or bool(missing_etfs)
-        or len(missing_core) >= 3
+        or len(missing_core) >= 4
     )
 
-    sec_verified_now = 0
+    ai_in_tok = 0
+    ai_out_tok = 0
     ai_tokens_note = ""
 
     if need_sec_refresh:
-        # SEC Fair Access compliant User-Agent (App/Person + contact email, minimal clean headers)
+        # Incremental within 90d window (don't re-fetch stocks already SEC-verified recently); full refresh if >= 90d
+        if days_since >= 90:
+            tickers_to_fetch = list(core_tickers)
+        else:
+            tickers_to_fetch = [
+                tk for tk in core_tickers
+                if tk not in stock_geo_cache or not stock_geo_cache[tk].get("sec_verified")
+            ]
+
         sec_headers = {
             "User-Agent": "PersonalPortfolioResearch laowingkin.research@outlook.com",
             "Accept-Encoding": "gzip, deflate",
         }
         cik_map: dict[str, str] = dict(_FALLBACK_CIK_MAP)
         tk_status = "fallback"
-        try:
-            tr = requests.get("https://www.sec.gov/files/company_tickers.json", headers=sec_headers, timeout=12)
-            tk_status = f"HTTP {tr.status_code}"
-            if tr.status_code == 200:
-                raw_tks = tr.json()
-                for item in raw_tks.values():
-                    t_sym = str(item.get("ticker") or "").upper().strip()
-                    cik_v = str(item.get("cik_str") or "").strip()
-                    if t_sym and cik_v:
-                        cik_map[t_sym] = cik_v
-        except Exception as exc:
-            tk_status = f"ERR:{str(exc)[:40]}"
+        if tickers_to_fetch:
+            try:
+                tr = requests.get("https://www.sec.gov/files/company_tickers.json", headers=sec_headers, timeout=12)
+                tk_status = f"HTTP {tr.status_code}"
+                if tr.status_code == 200:
+                    raw_tks = tr.json()
+                    for item in raw_tks.values():
+                        t_sym = str(item.get("ticker") or "").upper().strip()
+                        cik_v = str(item.get("cik_str") or "").strip()
+                        if t_sym and cik_v:
+                            cik_map[t_sym] = cik_v
+            except Exception as exc:
+                tk_status = f"ERR:{str(exc)[:40]}"
 
-        # Fetch SEC EDGAR 10-K/20-F compact geographic excerpts for core stocks in parallel (polite 2 workers)
         fetch_jobs = []
-        for tk in core_tickers:
+        for tk in tickers_to_fetch:
             cik_v = cik_map.get(tk) or cik_map.get(tk.replace(".", "-")) or cik_map.get(tk.replace("-", ""))
             if cik_v:
                 fetch_jobs.append((cik_v, tk))
@@ -2219,7 +2228,7 @@ def update_quarterly_region_exposure(data: dict[str, Any], active_etfs: list[str
         sec_records: dict[str, dict[str, Any]] = {}
         sec_diags: list[str] = []
         if fetch_jobs:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
                 for rec in ex.map(lambda p: _extract_sec_geo_excerpt(p[0], p[1], sec_headers), fetch_jobs):
                     if rec:
                         if rec.get("err"):
@@ -2228,80 +2237,83 @@ def update_quarterly_region_exposure(data: dict[str, Any], active_etfs: list[str
                             sec_records[rec["ticker"]] = rec
                             sec_diags.append(f"{rec['ticker']}:{rec.get('diag', 'ok')}")
         print(
-            f"[INFO] SEC EDGAR fetch: tickers_json={tk_status}, jobs={len(fetch_jobs)}, "
+            f"[INFO] SEC EDGAR Top-25 fetch: tickers_json={tk_status}, jobs={len(fetch_jobs)}/{len(core_tickers)}, "
             f"records={len(sec_records)}, with_excerpt={sum(1 for r in sec_records.values() if r.get('excerpt'))} | "
             f"sample=[{', '.join(sec_diags[:6])}]",
             flush=True,
         )
 
-        # Single ultra-compact quarterly DeepSeek call to normalize SEC table excerpts into exact % across 5 regions
+        # Ultra-compact quarterly DeepSeek parse in chunks of 20 stocks so JSON output never truncates
         deepseek_key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
-        if deepseek_key and core_tickers:
-            compact_payload = []
-            for tk in core_tickers:
-                rec = sec_records.get(tk) or {}
-                item_p: dict[str, Any] = {"t": tk}
-                if rec.get("form"):
-                    item_p["f"] = f"{rec['form']} {rec.get('filed', '')}".strip()
-                if rec.get("excerpt"):
-                    item_p["sec"] = rec["excerpt"]
-                compact_payload.append(item_p)
-
+        if deepseek_key and tickers_to_fetch:
             sys_msg = (
                 "從提供的 SEC 10-K/20-F 地區營收表格摘錄中，抽出最新年度各公司營收地區百分比，嚴格輸出純 JSON（無 markdown）。"
                 f"地區鍵名限定 5 個：{', '.join(allowed_regions)}；每家總和=100。"
                 "優先嚴格依 sec 欄位的官方財報數字計算（若某國/區未單列則併入對應大區；若 sec 缺漏則依該公司最新公開年報估算）。"
             )
-            usr_msg = (
-                '輸出格式：{"NVDA":{"美國":47,"亞太其他（台日韓等）":26,"中國（含港澳）":13,"歐洲":8,"其他地區":6},...}\n'
-                + json.dumps(compact_payload, ensure_ascii=False, separators=(",", ":"))
-            )
-            try:
-                r = requests.post(
-                    "https://api.deepseek.com/chat/completions",
-                    headers={"Authorization": f"Bearer {deepseek_key}", "Content-Type": "application/json"},
-                    json={
-                        "model": "deepseek-chat",
-                        "messages": [{"role": "system", "content": sys_msg}, {"role": "user", "content": usr_msg}],
-                        "temperature": 0.0,
-                        "max_tokens": 1100,
-                        "response_format": {"type": "json_object"},
-                    },
-                    timeout=35,
+            for start_i in range(0, len(tickers_to_fetch), 20):
+                chunk = tickers_to_fetch[start_i:start_i + 20]
+                compact_payload = []
+                for tk in chunk:
+                    rec = sec_records.get(tk) or {}
+                    item_p: dict[str, Any] = {"t": tk}
+                    if rec.get("form"):
+                        item_p["f"] = f"{rec['form']} {rec.get('filed', '')}".strip()
+                    if rec.get("excerpt"):
+                        item_p["sec"] = rec["excerpt"]
+                    compact_payload.append(item_p)
+
+                usr_msg = (
+                    '輸出格式：{"NVDA":{"美國":47,"亞太其他（台日韓等）":26,"中國（含港澳）":13,"歐洲":8,"其他地區":6},...}\n'
+                    + json.dumps(compact_payload, ensure_ascii=False, separators=(",", ":"))
                 )
-                if r.status_code == 200:
-                    rj = r.json()
-                    usage = rj.get("usage") or {}
-                    if usage:
-                        ai_tokens_note = f", tokens={usage.get('prompt_tokens', 0)}in/{usage.get('completion_tokens', 0)}out"
-                    parsed = json.loads(rj["choices"][0]["message"]["content"])
-                    for tk in core_tickers:
-                        raw_split = parsed.get(tk)
-                        if not isinstance(raw_split, dict):
-                            continue
-                        clean_rev: dict[str, float] = {}
-                        tot = 0.0
-                        for rg in allowed_regions:
-                            val = raw_split.get(rg)
-                            if isinstance(val, (int, float)) and val > 0:
-                                clean_rev[rg] = float(val)
-                                tot += float(val)
-                        if tot >= 80 and tot <= 120:
-                            norm_rev = {rg: round((v / tot) * 100.0, 1) for rg, v in clean_rev.items()}
-                            rec = sec_records.get(tk) or {}
-                            has_sec = bool(rec.get("excerpt"))
-                            if has_sec:
-                                sec_verified_now += 1
-                            stock_geo_cache[tk] = {
-                                "rev": norm_rev,
-                                "dom": rec.get("dom") or "美國",
-                                "form": rec.get("form") or "",
-                                "filed": rec.get("filed") or "",
-                                "sec_verified": has_sec,
-                                "as_of": today_str,
-                            }
-            except Exception as exc:
-                print(f"[WARN] SEC EDGAR quarterly DeepSeek parse failed: {exc}", flush=True)
+                try:
+                    r = requests.post(
+                        "https://api.deepseek.com/chat/completions",
+                        headers={"Authorization": f"Bearer {deepseek_key}", "Content-Type": "application/json"},
+                        json={
+                            "model": "deepseek-chat",
+                            "messages": [{"role": "system", "content": sys_msg}, {"role": "user", "content": usr_msg}],
+                            "temperature": 0.0,
+                            "max_tokens": 1500,
+                            "response_format": {"type": "json_object"},
+                        },
+                        timeout=38,
+                    )
+                    if r.status_code == 200:
+                        rj = r.json()
+                        usage = rj.get("usage") or {}
+                        ai_in_tok += int(usage.get("prompt_tokens") or 0)
+                        ai_out_tok += int(usage.get("completion_tokens") or 0)
+                        parsed = json.loads(rj["choices"][0]["message"]["content"])
+                        for tk in chunk:
+                            raw_split = parsed.get(tk)
+                            if not isinstance(raw_split, dict):
+                                continue
+                            clean_rev: dict[str, float] = {}
+                            tot = 0.0
+                            for rg in allowed_regions:
+                                val = raw_split.get(rg)
+                                if isinstance(val, (int, float)) and val > 0:
+                                    clean_rev[rg] = float(val)
+                                    tot += float(val)
+                            if tot >= 80 and tot <= 120:
+                                norm_rev = {rg: round((v / tot) * 100.0, 1) for rg, v in clean_rev.items()}
+                                rec = sec_records.get(tk) or {}
+                                has_sec = bool(rec.get("excerpt"))
+                                stock_geo_cache[tk] = {
+                                    "rev": norm_rev,
+                                    "dom": rec.get("dom") or "美國",
+                                    "form": rec.get("form") or "",
+                                    "filed": rec.get("filed") or "",
+                                    "sec_verified": has_sec,
+                                    "as_of": today_str,
+                                }
+                except Exception as exc:
+                    print(f"[WARN] SEC EDGAR quarterly DeepSeek chunk failed: {exc}", flush=True)
+
+            if ai_in_tok or ai_out_tok:
+                ai_tokens_note = f", tokens={ai_in_tok}in/{ai_out_tok}out"
 
         if stock_geo_cache:
             meta["regions_last_updated"] = today_str
@@ -2309,24 +2321,26 @@ def update_quarterly_region_exposure(data: dict[str, Any], active_etfs: list[str
             verified_filings = {
                 tk: f"{v['form']} {v['filed']}".strip()
                 for tk, v in stock_geo_cache.items()
-                if v.get("sec_verified") and v.get("form")
+                if tk in stock_weight_rank and v.get("sec_verified") and v.get("form")
             }
-            if len(verified_filings) >= 3:
-                meta["regions_source_v"] = "sec_edgar_v2"
+            if len(verified_filings) >= 12:
+                meta["regions_source_v"] = "sec_edgar_top25_v1"
             meta["sec_edgar_geo"] = {
                 "as_of": today_str,
+                "top_n": 25,
                 "stocks_verified": len(verified_filings),
-                "stocks_total": len(stock_geo_cache),
+                "stocks_total": len(core_tickers),
                 "filings": verified_filings,
             }
 
-    # DAILY DETERMINISTIC ROLL-UP (0 AI tokens!): weight live daily StockAnalysis holdings by cached SEC 10-K splits
+    # DAILY DETERMINISTIC ROLL-UP (0 AI tokens!): weight live daily Top-25 StockAnalysis holdings by cached SEC 10-K splits
     rolled_etfs = []
+    etf_coverage: dict[str, float] = {}
     for sym in active_etfs:
         m = catalog.get(sym)
         if not isinstance(m, dict):
             continue
-        holdings = (m.get("holdings") or [])[:10]
+        holdings = (m.get("holdings") or [])[:25]
         rev_acc: dict[str, float] = {}
         dom_acc: dict[str, float] = {}
         matched_w = 0.0
@@ -2340,6 +2354,7 @@ def update_quarterly_region_exposure(data: dict[str, Any], active_etfs: list[str
                     rev_acc[rg] = rev_acc.get(rg, 0.0) + hw * (float(pct) / 100.0)
                 dom_rg = sg.get("dom") or "美國"
                 dom_acc[dom_rg] = dom_acc.get(dom_rg, 0.0) + hw
+        etf_coverage[sym] = round(min(100.0, matched_w), 1)
         if matched_w >= 15.0 and rev_acc:
             rev_list = sorted(
                 [{"region": rg, "weight_pct": round((v / matched_w) * 100.0, 1)} for rg, v in rev_acc.items() if v > 0],
@@ -2365,17 +2380,34 @@ def update_quarterly_region_exposure(data: dict[str, Any], active_etfs: list[str
     if "QLD" in catalog and "QQQ" in catalog:
         catalog["QLD"]["regions_rev"] = catalog["QQQ"].get("regions_rev") or []
         catalog["QLD"]["regions_dom"] = catalog["QQQ"].get("regions_dom") or []
+        etf_coverage["QLD"] = etf_coverage.get("QQQ", 0.0)
 
-    sec_info = meta.get("sec_edgar_geo") or {}
+    # Compute leveraged-weighted portfolio coverage % for transparent footnote reporting
+    ps_h = (data.get("portfolio_sync") or {}).get("holdings") or []
+    cov_num = 0.0
+    cov_den = 0.0
+    for ph in ps_h:
+        s_tk = str(ph.get("ticker") or "").upper()
+        w_p = float(ph.get("weight_pct") or 0.0)
+        if w_p <= 0 or s_tk not in etf_coverage:
+            continue
+        lv = 2.0 if s_tk in ("QLD", "USD") else 1.0
+        cov_num += w_p * lv * etf_coverage[s_tk]
+        cov_den += w_p * lv
+    port_cov = round(cov_num / cov_den, 1) if cov_den > 0 else round(sum(etf_coverage.values()) / max(1, len(etf_coverage)), 1)
+    sec_info = meta.setdefault("sec_edgar_geo", {})
+    sec_info["top_n"] = 25
+    sec_info["coverage_pct"] = port_cov
+
     v_cnt = int(sec_info.get("stocks_verified") or 0)
     if need_sec_refresh:
         print(
-            f"[INFO] SEC EDGAR quarterly region exposure: verified={v_cnt}/{len(core_tickers)} 10-K/20-F filings, "
-            f"rolled={len(rolled_etfs)} ETFs{ai_tokens_note}",
+            f"[INFO] SEC EDGAR Top-25 region exposure: verified={v_cnt}/{len(core_tickers)} 10-K/20-F filings, "
+            f"portfolio_cov={port_cov}%, rolled={len(rolled_etfs)} ETFs{ai_tokens_note}",
             flush=True,
         )
-        return f"ok-sec-edgar ({v_cnt}/{len(core_tickers)} 10-K{ai_tokens_note}, {today_str})"
-    return f"cached-sec-edgar ({v_cnt} 10-K as of {last_upd}, next in {max(0, 90 - days_since)}d)"
+        return f"ok-sec-top25 ({v_cnt}/{len(core_tickers)} 10-K, cov {port_cov}%{ai_tokens_note}, {today_str})"
+    return f"cached-sec-top25 ({v_cnt} 10-K, cov {port_cov}% as of {last_upd}, next in {max(0, 90 - days_since)}d)"
 
 
 def update_silicon_data(data: dict[str, Any], today_str: str) -> str:
