@@ -946,34 +946,59 @@ function computeDynamicPortfolioScope() {
   }
   if (totalEffLev <= 0) totalEffLev = 1;
 
+  const DUAL_CLASS_MAP = { GOOG: "GOOGL", "BRK.A": "BRK.B", FOX: "FOXA", NWS: "NWSA" };
+  const DUAL_CLASS_NAME = { GOOGL: "Alphabet Inc.", "BRK.B": "Berkshire Hathaway", FOXA: "Fox Corp.", NWSA: "News Corp." };
+
   const stockMap = {};
   fetched.forEach(sym => {
     const m = DATA.etf_catalog[sym];
     const etfW = useRealWeights ? (realWeights[sym] || 0) : (1 / Math.max(1, fetched.length));
     const lm = levMult(sym, m);
     (m.holdings || []).forEach(h => {
-      const tk = h.symbol;
-      if (!tk || tk === "CASH") return;
+      const rawTk = String(h.symbol || "").toUpperCase().trim();
+      if (!rawTk || rawTk === "CASH" || rawTk === "USD") return;
+      const tk = DUAL_CLASS_MAP[rawTk] || rawTk;
       if (!stockMap[tk]) {
-        stockMap[tk] = { ticker: tk, name: h.name, etfs: [], sum_weight: 0, effective_weight: 0, norm_weight: 0, held_count: 0 };
+        stockMap[tk] = { ticker: tk, name: h.name, etfs: [], _etfIdx: {}, _classes: new Set(), sum_weight: 0, effective_weight: 0, norm_weight: 0, held_count: 0 };
       }
+      const entry = stockMap[tk];
+      entry._classes.add(rawTk);
       const wPct = Number(h.weight_pct) || 0;
-      stockMap[tk].etfs.push({ etf: sym, weight_pct: wPct });
+      const isNewEtf = entry._etfIdx[sym] === undefined;
+      if (isNewEtf) {
+        entry._etfIdx[sym] = entry.etfs.length;
+        entry.etfs.push({ etf: sym, weight_pct: +wPct.toFixed(2) });
+      } else {
+        const slot = entry.etfs[entry._etfIdx[sym]];
+        slot.weight_pct = +(Number(slot.weight_pct) + wPct).toFixed(2);
+      }
       if (useRealWeights) {
-        stockMap[tk].sum_weight += etfW * wPct;
-        stockMap[tk].effective_weight += etfW * lm * wPct;
-        stockMap[tk].norm_weight += ((etfW * lm) / totalEffLev) * wPct;
-        stockMap[tk].held_count += 1;
+        entry.sum_weight += etfW * wPct;
+        entry.effective_weight += etfW * lm * wPct;
+        entry.norm_weight += ((etfW * lm) / totalEffLev) * wPct;
+        if (isNewEtf) entry.held_count += 1;
       } else if (sym !== bench || fetched.length === 1) {
-        stockMap[tk].sum_weight += wPct;
-        stockMap[tk].effective_weight += wPct;
-        stockMap[tk].norm_weight += wPct;
-        stockMap[tk].held_count += 1;
+        entry.sum_weight += wPct;
+        entry.effective_weight += wPct;
+        entry.norm_weight += wPct;
+        if (isNewEtf) entry.held_count += 1;
       }
     });
   });
 
   const allStocks = Object.values(stockMap)
+    .map(st => {
+      const classes = Array.from(st._classes).sort();
+      if (classes.length >= 2) {
+        const others = classes.filter(c => c !== st.ticker);
+        const baseNm = DUAL_CLASS_NAME[st.ticker] || st.name;
+        st.name = `${baseNm} (含 ${others.join("/")} 合併)`;
+        st.merged_classes = classes;
+      }
+      delete st._classes;
+      delete st._etfIdx;
+      return st;
+    })
     .sort((a, b) => useRealWeights
       ? (b.norm_weight - a.norm_weight) || (b.sum_weight - a.sum_weight)
       : (b.sum_weight - a.sum_weight) || (b.effective_weight - a.effective_weight));

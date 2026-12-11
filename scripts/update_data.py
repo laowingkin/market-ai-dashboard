@@ -1420,47 +1420,82 @@ def recompute_portfolio_analysis(
     if total_eff_lev <= 0:
         total_eff_lev = 1.0
 
+    DUAL_CLASS_MAP: dict[str, str] = {
+        "GOOG": "GOOGL",
+        "BRK.A": "BRK.B",
+        "FOX": "FOXA",
+        "NWS": "NWSA",
+    }
+    DUAL_CLASS_NAME: dict[str, str] = {
+        "GOOGL": "Alphabet Inc.",
+        "BRK.B": "Berkshire Hathaway",
+        "FOXA": "Fox Corp.",
+        "NWSA": "News Corp.",
+    }
+
     stock_map: dict[str, dict[str, Any]] = {}
     for sym in active_etfs:
         etf_w = real_weights.get(sym, 1.0 / max(1, len(active_etfs))) if use_real_weights else (1.0 / max(1, len(active_etfs)))
         lev_m = _leverage_multiplier(sym, catalog[sym])
         for h in catalog[sym].get("holdings", []):
-            tk = h["symbol"]
-            if not tk or tk in ("CASH", "USD"):
+            raw_tk = str(h.get("symbol") or "").upper().strip()
+            if not raw_tk or raw_tk in ("CASH", "USD"):
                 continue
+            tk = DUAL_CLASS_MAP.get(raw_tk, raw_tk)
+            w_pct = float(h["weight_pct"])
             entry = stock_map.setdefault(
                 tk,
                 {
                     "ticker": tk,
                     "name": h["name"],
                     "etfs": [],
+                    "_etf_idx": {},
+                    "_classes": set(),
                     "sum_weight": 0.0,
                     "effective_weight": 0.0,
                     "norm_weight": 0.0,
                     "held_count": 0,
                 },
             )
-            entry["etfs"].append({"etf": sym, "weight_pct": h["weight_pct"]})
+            entry["_classes"].add(raw_tk)
+            is_new_etf = sym not in entry["_etf_idx"]
+            if is_new_etf:
+                entry["_etf_idx"][sym] = len(entry["etfs"])
+                entry["etfs"].append({"etf": sym, "weight_pct": round(w_pct, 2)})
+            else:
+                e_slot = entry["etfs"][entry["_etf_idx"][sym]]
+                e_slot["weight_pct"] = round(float(e_slot["weight_pct"]) + w_pct, 2)
+
             if use_real_weights:
-                entry["sum_weight"] += etf_w * float(h["weight_pct"])
-                entry["effective_weight"] += etf_w * lev_m * float(h["weight_pct"])
-                entry["norm_weight"] += ((etf_w * lev_m) / total_eff_lev) * float(h["weight_pct"])
-                entry["held_count"] += 1
+                entry["sum_weight"] += etf_w * w_pct
+                entry["effective_weight"] += etf_w * lev_m * w_pct
+                entry["norm_weight"] += ((etf_w * lev_m) / total_eff_lev) * w_pct
+                if is_new_etf:
+                    entry["held_count"] += 1
             elif sym != benchmark:
-                entry["sum_weight"] += float(h["weight_pct"])
-                entry["effective_weight"] += float(h["weight_pct"])
-                entry["norm_weight"] += float(h["weight_pct"])
-                entry["held_count"] += 1
+                entry["sum_weight"] += w_pct
+                entry["effective_weight"] += w_pct
+                entry["norm_weight"] += w_pct
+                if is_new_etf:
+                    entry["held_count"] += 1
 
     all_stocks = list(stock_map.values())
+    for st in all_stocks:
+        classes = sorted(st.pop("_classes", set()))
+        st.pop("_etf_idx", None)
+        if len(classes) >= 2:
+            others = [c for c in classes if c != st["ticker"]]
+            base_nm = DUAL_CLASS_NAME.get(st["ticker"]) or st["name"]
+            st["name"] = f"{base_nm} (含 {'/'.join(others)} 合併)"
+            st["merged_classes"] = classes
+        st["sum_weight"] = round(st["sum_weight"], 2 if use_real_weights else 1)
+        st["effective_weight"] = round(st["effective_weight"], 2)
+        st["norm_weight"] = round(st["norm_weight"], 2)
+
     all_stocks.sort(
         key=lambda x: (x["norm_weight"] if use_real_weights else x["sum_weight"], x["sum_weight"]),
         reverse=True,
     )
-    for st in all_stocks:
-        st["sum_weight"] = round(st["sum_weight"], 2 if use_real_weights else 1)
-        st["effective_weight"] = round(st["effective_weight"], 2)
-        st["norm_weight"] = round(st["norm_weight"], 2)
 
     overlaps = [v for v in all_stocks if len(v["etfs"]) >= 2]
     overlaps.sort(
@@ -1753,8 +1788,10 @@ def update_social_sentiment(data: dict[str, Any], active_etfs: list[str], today_
             rows = (r.json() or {}).get("results") or []
             if not rows:
                 break
+            _soc_alias = {"GOOG": "GOOGL", "BRK.A": "BRK.B", "FOX": "FOXA", "NWS": "NWSA"}
             for row in rows:
-                tk = str(row.get("ticker") or "").upper().strip()
+                raw_tk = str(row.get("ticker") or "").upper().strip()
+                tk = _soc_alias.get(raw_tk, raw_tk)
                 if tk not in target_meta:
                     continue
                 # Guard against generic currency mentions for ticker "USD"
@@ -1766,14 +1803,22 @@ def update_social_sentiment(data: dict[str, Any], active_etfs: list[str], today_
                 upv = int(row.get("upvotes") or 0)
                 rnk = int(row.get("rank") or 0)
                 rnk_24h = int(row.get("rank_24h_ago") or 0)
-                ape_map[tk] = {
-                    "mentions": m_now,
-                    "mentions_24h_ago": m_24h,
-                    "upvotes": upv,
-                    "rank": rnk,
-                    "rank_24h_ago": rnk_24h,
-                    "rank_delta": (rnk_24h - rnk) if (rnk > 0 and rnk_24h > 0) else 0,
-                }
+                if tk in ape_map:
+                    prev_a = ape_map[tk]
+                    prev_a["mentions"] += m_now
+                    prev_a["mentions_24h_ago"] += m_24h
+                    prev_a["upvotes"] += upv
+                    if rnk > 0 and (prev_a["rank"] == 0 or rnk < prev_a["rank"]):
+                        prev_a["rank"] = rnk
+                else:
+                    ape_map[tk] = {
+                        "mentions": m_now,
+                        "mentions_24h_ago": m_24h,
+                        "upvotes": upv,
+                        "rank": rnk,
+                        "rank_24h_ago": rnk_24h,
+                        "rank_delta": (rnk_24h - rnk) if (rnk > 0 and rnk_24h > 0) else 0,
+                    }
         except Exception as exc:
             print(f"[INFO] ApeWisdom page {page}: {exc}", flush=True)
             break
