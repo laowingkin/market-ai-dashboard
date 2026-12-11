@@ -1760,7 +1760,7 @@ function renderEtfPeChart() {
 
   // Pass 3: On multi-decade views (10Y / 20Y / MAX), keep catalyst dots visually balanced without clumping
   // while preserving every single dot when zoomed into 5Y / 3Y / 1Y / YTD
-  const minDotGapPx = spanDays > 6500 ? 15 : (spanDays > 3000 ? 11 : 0);
+  const minDotGapPx = spanDays > 6500 ? 9 : (spanDays > 3000 ? 7 : 0);
   if (minDotGapPx > 0) {
     let lastKept = null;
     pointMeta.forEach(pm => {
