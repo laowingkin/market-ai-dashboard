@@ -361,6 +361,7 @@
             <button data-etf-range="10Y" class="etf-range-btn pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer">10Y</button>
             <button data-etf-range="5Y" class="etf-range-btn pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer">5Y</button>
             <button data-etf-range="3Y" class="etf-range-btn pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer">3Y</button>
+            <button data-etf-range="2Y" class="etf-range-btn pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer">2Y</button>
             <button data-etf-range="1Y" class="etf-range-btn pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer">1Y</button>
             <button data-etf-range="YTD" class="etf-range-btn pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer">YTD</button>
           </div>
@@ -382,7 +383,7 @@
 
         <div id="chart-etf-ntm-pe" class="w-full overflow-x-auto"></div>
         <div class="text-[11px] pt-2 border-t leading-relaxed" style="border-color:var(--card-border);color:var(--muted-foreground);">
-          單選一檔持倉 ETF（預設最大持倉）同圖對比<strong>實盤股價（左軸 $，支援對數切換）</strong>與 <strong>NTM P/E（右軸 ×）</strong>，最長追溯至各 ETF 上市起點（QQQ 1999 / QLD 2006 / USD 2007 / SPMO 2015）；滑鼠移至線上或<strong style="color:var(--success);">綠點（大漲催化）</strong>／<strong style="color:var(--error);">紅點（急跌衝擊）</strong>即可查看歷史關鍵事件。
+          單選一檔持倉 ETF（預設最大持倉）同圖對比<strong>實盤股價（左軸 $，支援對數切換）</strong>與 <strong>NTM P/E（右軸 ×）</strong>；採<strong>三段高精度採樣</strong>（近 2 年逐日收市價、2–5 年週線、5 年以上月線回溯至上市起點），滑鼠移至線上或<strong style="color:var(--success);">綠點（大漲催化）</strong>／<strong style="color:var(--error);">紅點（急跌衝擊）</strong>即可查看歷史關鍵事件。
         </div>
       </div>
 
@@ -1516,14 +1517,17 @@ function filterPeHistory(allRows, range) {
   const lastDate = allRows[allRows.length - 1].d;
   const lastYear = parseInt(lastDate.slice(0, 4), 10);
   const lastMonth = parseInt(lastDate.slice(5, 7), 10);
+  const lastDay = lastDate.length >= 10 ? lastDate.slice(8, 10) : "01";
+  const mm = String(lastMonth).padStart(2, "0");
 
   if (range === "MAX" || range === "10Y+") return allRows;
-  if (range === "20Y") return allRows.filter(r => r.d >= `${lastYear - 20}-${String(lastMonth).padStart(2, "0")}`);
-  if (range === "10Y") return allRows.filter(r => r.d >= `${lastYear - 10}-${String(lastMonth).padStart(2, "0")}`);
-  if (range === "5Y") return allRows.filter(r => r.d >= `${lastYear - 5}-${String(lastMonth).padStart(2, "0")}`);
-  if (range === "3Y") return allRows.filter(r => r.d >= `${lastYear - 3}-${String(lastMonth).padStart(2, "0")}`);
-  if (range === "1Y") return allRows.filter(r => r.d >= `${lastYear - 1}-${String(lastMonth).padStart(2, "0")}`);
-  if (range === "YTD") return allRows.filter(r => r.d >= `${lastYear}-01`);
+  if (range === "20Y") return allRows.filter(r => r.d >= `${lastYear - 20}-${mm}`);
+  if (range === "10Y") return allRows.filter(r => r.d >= `${lastYear - 10}-${mm}`);
+  if (range === "5Y") return allRows.filter(r => r.d >= `${lastYear - 5}-${mm}-${lastDay}`);
+  if (range === "3Y") return allRows.filter(r => r.d >= `${lastYear - 3}-${mm}-${lastDay}`);
+  if (range === "2Y") return allRows.filter(r => r.d >= `${lastYear - 2}-${mm}-${lastDay}`);
+  if (range === "1Y") return allRows.filter(r => r.d >= `${lastYear - 1}-${mm}-${lastDay}`);
+  if (range === "YTD") return allRows.filter(r => r.d >= `${lastYear}-01-01`);
   if (range === "6M") {
     const dtObj = new Date(lastYear, lastMonth - 1 - 6, 1);
     return allRows.filter(r => r.d >= `${dtObj.getFullYear()}-${String(dtObj.getMonth() + 1).padStart(2, "0")}`);
@@ -1590,7 +1594,7 @@ function renderEtfPeChart() {
 
   const titleEl = document.getElementById("etf-pe-chart-title");
   if (titleEl) {
-    const spanLbl = rows.length >= 2 ? `（${rows[0].d.slice(0, 4)} – ${rows[rows.length - 1].d.slice(0, 4)}）` : "";
+    const spanLbl = rows.length >= 2 ? `（${rows[0].d.slice(0, 7)} – ${rows[rows.length - 1].d.slice(0, 7)} · ${rows.length} 點）` : "";
     titleEl.textContent = `${sym}（${meta.zh_name}）股價 vs NTM Forward P/E 雙軸走勢${spanLbl}`;
   }
 
@@ -1688,18 +1692,27 @@ function renderEtfPeChart() {
   const histEvs = DATA.historical_market_events || {};
   const aiEvs = DATA.ai_chart_events || {};
   const isLev = String(meta.leverage || "").includes("2") || sym === "QLD" || sym === "USD";
-  const bigMoveThresh = isLev ? 11.0 : 5.8;
 
   let prevValidPx = null;
+  let prevValidTs = null;
   const pointMeta = rows.map((r, i) => {
     const px = (typeof r[pxKey] === "number" && r[pxKey] > 0) ? r[pxKey] : null;
     const pe = (typeof r[sk] === "number" && r[sk] > 0) ? r[sk] : null;
+    const curTs = rowTs[i];
     let chgPct = null;
+    let dtDays = 30;
     if (px !== null && prevValidPx !== null && prevValidPx > 0) {
       chgPct = ((px - prevValidPx) / prevValidPx) * 100;
+      if (prevValidTs !== null) dtDays = Math.max(1, (curTs - prevValidTs) / 86400000);
     }
-    if (px !== null) prevValidPx = px;
-    const isBigMove = chgPct !== null && Math.abs(chgPct) >= bigMoveThresh;
+    if (px !== null) {
+      prevValidPx = px;
+      prevValidTs = curTs;
+    }
+    const thresh = dtDays <= 4
+      ? (isLev ? 6.0 : 3.0)
+      : (dtDays <= 11 ? (isLev ? 8.5 : 4.5) : (isLev ? 11.0 : 5.8));
+    const isBigMove = chgPct !== null && Math.abs(chgPct) >= thresh;
     return { r, i, x: xPos(i), px, pe, chgPct, ev: null, isBigMove, showEventDot: false, dotDir: chgPct !== null && chgPct < 0 ? "down" : "up" };
   });
 
@@ -1745,11 +1758,13 @@ function renderEtfPeChart() {
         best = only;
       }
     } else {
-      // Multiple daily bars in same month: pick the single strongest same-direction daily move
+      // Multiple daily/weekly bars in same month: pick the single strongest same-direction move (fallback to monthly extrema)
       const dirMatched = cands.filter(pm => pm.chgPct !== null && (hev.dir === "up" ? pm.chgPct > 0.1 : pm.chgPct < -0.1));
       if (dirMatched.length) {
         dirMatched.sort((a, b) => Math.abs(b.chgPct) - Math.abs(a.chgPct));
         best = dirMatched[0];
+      } else {
+        best = cands.reduce((acc, cur) => (hev.dir === "down" ? (cur.px < acc.px ? cur : acc) : (cur.px > acc.px ? cur : acc)), cands[0]);
       }
     }
     if (!best) return;

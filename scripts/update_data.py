@@ -542,7 +542,7 @@ def scrape_stockanalysis_etf(symbol: str) -> dict[str, Any]:
 
 
 def fetch_yfinance_etf_details(sym: str) -> dict[str, Any]:
-    """Fetch quote, 52W DD, 60D vol, expense ratio, holdings, sectors, 1Y daily & 12Y monthly prices via yfinance."""
+    """Fetch quote, 52W DD, 60D vol, expense ratio, holdings, sectors, 2Y daily, 5Y weekly & max monthly prices via yfinance."""
     res: dict[str, Any] = {}
     if yf is None:
         return res
@@ -550,14 +550,14 @@ def fetch_yfinance_etf_details(sym: str) -> dict[str, Any]:
         t = yf.Ticker(sym)
         info = getattr(t, "info", {}) or {}
         fi = getattr(t, "fast_info", None)
-        hist_1y = t.history(period="1y", auto_adjust=False)
+        hist_2y = t.history(period="2y", interval="1d", auto_adjust=False)
 
         daily_prices: dict[str, float] = {}
         hist_close = None
         hist_prev = None
         high52 = None
-        if hist_1y is not None and len(hist_1y) >= 1:
-            closes = hist_1y["Close"].dropna()
+        if hist_2y is not None and len(hist_2y) >= 1:
+            closes = hist_2y["Close"].dropna()
             for ts, val in closes.items():
                 fval = float(val)
                 if not math.isnan(fval) and fval > 0:
@@ -565,7 +565,7 @@ def fetch_yfinance_etf_details(sym: str) -> dict[str, Any]:
             if len(closes) >= 1:
                 hist_close = float(closes.iloc[-1])
                 hist_prev = float(closes.iloc[-2]) if len(closes) >= 2 else hist_close
-                high52 = float(closes.max())
+                high52 = float(closes.tail(252).max())
             # 60-trading-day annualized volatility
             if len(closes) >= 20:
                 recent = closes.tail(61)
@@ -661,6 +661,20 @@ def fetch_yfinance_etf_details(sym: str) -> dict[str, Any]:
                         res["sectors"] = sectors[:6]
         except Exception as exc:
             print(f"[INFO] funds_data {sym}: {exc}")
+
+        # 5-year weekly split-adjusted prices for crisp 3Y/5Y multi-resolution view
+        try:
+            hist_5y_wk = t.history(period="5y", interval="1wk", auto_adjust=False)
+            if hist_5y_wk is not None and len(hist_5y_wk) >= 10:
+                weekly: dict[str, float] = {}
+                for ts, row in hist_5y_wk.iterrows():
+                    val = row.get("Close")
+                    if val is not None and not math.isnan(float(val)) and float(val) > 0:
+                        weekly[ts.strftime("%Y-%m-%d")] = round(float(val), 2)
+                if weekly:
+                    res["weekly_prices"] = weekly
+        except Exception:
+            pass
 
         # Full inception-to-today split-adjusted monthly prices for dual-axis Price vs NTM P/E chart (up to 27Y+ for QQQ!)
         hist_max = t.history(period="max", interval="1mo", auto_adjust=False)
@@ -950,16 +964,29 @@ def densify_pe_history_monthly(hist_rows: list[dict[str, Any]]) -> list[dict[str
     return dense_monthly + daily_rows
 
 
+def _row_day_ordinal(d_str: str) -> int:
+    if len(d_str) >= 10:
+        try:
+            return dt.date.fromisoformat(d_str[:10]).toordinal()
+        except Exception:
+            pass
+    try:
+        return dt.date(int(d_str[:4]), int(d_str[5:7]), 28).toordinal()
+    except Exception:
+        return 730000
+
+
 def interpolate_missing_pe_monthly(
     hist_rows: list[dict[str, Any]],
     sk: str,
     px_key: str,
     is_lev: bool = False,
 ) -> None:
-    """Fill intermediate monthly NTM P/E between anchor points using price-anchored EPS interpolation (smooth & realistic)."""
+    """Fill intermediate monthly/weekly/daily NTM P/E between anchor points using calendar-time price-anchored EPS interpolation."""
     anchors = [i for i, r in enumerate(hist_rows) if isinstance(r.get(sk), (int, float)) and r[sk] > 0]
     if len(anchors) < 2:
         return
+    ords = [_row_day_ordinal(str(r.get("d", ""))) for r in hist_rows]
     damp = 0.5 if is_lev else 1.0
     for seg in range(len(anchors) - 1):
         i0, i1 = anchors[seg], anchors[seg + 1]
@@ -970,20 +997,23 @@ def interpolate_missing_pe_monthly(
         px0 = r0.get(px_key)
         px1 = r1.get(px_key)
         has_anchor_px = isinstance(px0, (int, float)) and px0 > 0 and isinstance(px1, (int, float)) and px1 > 0
-        # Use effective underlying price ratio for 2x ETFs (damp=0.5) so P/E doesn't double-exaggerate swings
         if has_anchor_px:
             eff_px0 = float(px0)
             eff_px1 = float(px0) * ((float(px1) / float(px0)) ** damp)
             eps0 = eff_px0 / pe0
             eps1 = eff_px1 / pe1
-        lo_pe = min(pe0, pe1) * 0.72
-        hi_pe = max(pe0, pe1) * 1.28
+        day_span = max(1, ords[i1] - ords[i0])
+        # Slightly wider band on short intra-month spans so intra-month flash crashes reflect cleanly in daily P/E
+        lo_mult = 0.65 if day_span <= 45 else 0.72
+        hi_mult = 1.35 if day_span <= 45 else 1.28
+        lo_pe = min(pe0, pe1) * lo_mult
+        hi_pe = max(pe0, pe1) * hi_mult
 
         for k in range(i0 + 1, i1):
             rk = hist_rows[k]
             if isinstance(rk.get(sk), (int, float)) and rk[sk] > 0:
                 continue
-            alpha = (k - i0) / float(i1 - i0)
+            alpha = max(0.0, min(1.0, (ords[k] - ords[i0]) / float(day_span)))
             pxk = rk.get(px_key)
             if has_anchor_px and isinstance(pxk, (int, float)) and pxk > 0:
                 eff_pxk = float(px0) * ((float(pxk) / float(px0)) ** damp)
@@ -996,7 +1026,7 @@ def interpolate_missing_pe_monthly(
 
 
 def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: str, today_str: str) -> tuple[str, str]:
-    """Fetch live quotes, holdings, sectors, full-inception monthly prices, and multi-decade NTM P/E curves for active_etfs."""
+    """Fetch live quotes, holdings, sectors, and 3-tier multi-resolution (2Y daily / 2-5Y weekly / 5Y+ monthly) Price & NTM P/E."""
     hom_qqq, hom_qqq_hist = scrape_hom_pe_and_history("https://historyofmarket.com/nasdaq/ndx-forward-pe/")
     hom_voo, hom_voo_hist = scrape_hom_pe_and_history("https://historyofmarket.com/sp500/forward-pe/")
     hom_usd, hom_usd_hist = scrape_hom_pe_and_history("https://historyofmarket.com/semi/semi-fwdpe/")
@@ -1012,29 +1042,6 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
     existing_catalog = data.get("etf_catalog", {})
     existing_quotes = data.get("market_quotes", {})
 
-    # Seed pre-2015 multi-decade NTM P/E anchors (1999-2014) + merge any live scraped HistoryOfMarket series
-    raw_hist = list(data.get("etf_ntm_pe_history", []))
-    by_d_seed: dict[str, dict[str, Any]] = {str(r.get("d", "")): r for r in raw_hist if r.get("d")}
-    for anc in HISTORICAL_PE_ANCHORS_1999_2014:
-        d_k = anc["d"]
-        if d_k not in by_d_seed:
-            by_d_seed[d_k] = dict(anc)
-        else:
-            for k, v in anc.items():
-                if k != "d" and k not in by_d_seed[d_k]:
-                    by_d_seed[d_k][k] = v
-    for sk_hom, h_map in (("qqq", hom_qqq_hist), ("usd", hom_usd_hist), ("voo", hom_voo_hist)):
-        inc_ym = ETF_INCEPTION_YM.get(sk_hom.upper(), "1999-03")
-        for ym, val in h_map.items():
-            if ym < inc_ym or ym >= today_str[:7]:
-                continue
-            row = by_d_seed.setdefault(ym, {"d": ym})
-            row[sk_hom] = val
-
-    hist_rows = densify_pe_history_monthly(sorted(by_d_seed.values(), key=lambda x: x["d"]))
-    data["etf_ntm_pe_history"] = hist_rows
-    hist_dates = [r["d"] for r in hist_rows]
-
     # Authoritative live per-share prices from user's Google Sheet "Beta" (=GOOGLEFINANCE)
     sheet_prices: dict[str, float] = {}
     for h in (data.get("portfolio_sheet") or {}).get("holdings") or []:
@@ -1043,6 +1050,48 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
         if tk and isinstance(sp, (int, float)) and sp > 0:
             sheet_prices[tk] = round(float(sp), 2)
 
+    # 1. Fetch yfinance (2Y daily + 5Y weekly + max monthly) and StockAnalysis holdings for all active ETFs upfront
+    yf_details_map: dict[str, dict[str, Any]] = {}
+    sa_details_map: dict[str, dict[str, Any]] = {}
+    for sym in active_etfs:
+        yf_details_map[sym] = fetch_yfinance_etf_details(sym)
+        sa_details_map[sym] = scrape_stockanalysis_etf(sym)
+
+    # 2. Maintain authoritative monthly P/E anchors + real daily live P/E snapshots (idempotent across runs!)
+    pe_keys_known = {"qqq", "spmo", "usd", "qld", "voo"} | {s.lower() for s in active_etfs}
+    monthly_anchors: dict[str, dict[str, Any]] = {
+        k: dict(v) for k, v in (data.get("etf_pe_monthly_anchors") or {}).items() if isinstance(v, dict)
+    }
+    live_days: dict[str, dict[str, Any]] = {
+        k: dict(v) for k, v in (data.get("etf_pe_live_days") or {}).items() if isinstance(v, dict)
+    }
+    raw_hist = list(data.get("etf_ntm_pe_history", []))
+    if not monthly_anchors:
+        for r in raw_hist:
+            d_k = str(r.get("d", ""))
+            if len(d_k) == 7:
+                keep = {k: v for k, v in r.items() if k == "era" or (k in pe_keys_known and isinstance(v, (int, float)))}
+                if keep:
+                    monthly_anchors[d_k] = keep
+            elif len(d_k) == 10 and "每日自動追蹤" in str(r.get("era") or ""):
+                keep = {k: v for k, v in r.items() if k == "era" or (k in pe_keys_known and isinstance(v, (int, float)))}
+                if keep:
+                    live_days[d_k] = keep
+
+    for anc in HISTORICAL_PE_ANCHORS_1999_2014:
+        ym = anc["d"]
+        slot = monthly_anchors.setdefault(ym, {})
+        for k, v in anc.items():
+            if k != "d" and k not in slot:
+                slot[k] = v
+    for sk_hom, h_map in (("qqq", hom_qqq_hist), ("usd", hom_usd_hist), ("voo", hom_voo_hist)):
+        inc_ym = ETF_INCEPTION_YM.get(sk_hom.upper(), "1999-03")
+        for ym, val in h_map.items():
+            if ym < inc_ym or ym >= today_str[:7]:
+                continue
+            monthly_anchors.setdefault(ym, {})[sk_hom] = val
+
+    # 3. Resolve live quotes, live NTM P/E, holdings, sectors, and catalog metadata for each active ETF
     new_catalog: dict[str, Any] = {}
     ok_quotes = 0
     ok_pe: list[str] = []
@@ -1054,17 +1103,14 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
         core = CORE_DEFAULTS.get(sym, {})
         prev_meta = existing_catalog.get(sym, {})
         prev_q = existing_quotes.get(sym, {})
+        yf_d = yf_details_map[sym]
+        sa_d = sa_details_map[sym]
 
-        yf_d = fetch_yfinance_etf_details(sym)
-        sa_d = scrape_stockanalysis_etf(sym)
-
-        # Resolve live quote (prefer Google Sheet exact price if valid & sane; fallback to yfinance regularMarketPrice)
         q = dict(prev_q)
         yf_px = yf_d.get("price")
         sh_px = sheet_prices.get(sym)
         chosen_px = None
         if sh_px and sh_px > 0:
-            # Accept sheet_price if yfinance missing OR within sane 35% sanity guard (handles splits/stale Yahoo bars)
             if not yf_px or (0.65 * yf_px <= sh_px <= 1.55 * yf_px):
                 chosen_px = sh_px
             else:
@@ -1086,7 +1132,6 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
             ok_quotes += 1
         quote_diag.append(f"{sym}(yf={yf_px},sh={sh_px},use={q.get('price')})")
 
-        # Resolve live NTM / Forward P/E (never let trailingPE overwrite an existing Forward NTM P/E)
         live_pe = (
             hom_pe.get(sym)
             or sa_d.get("forward_pe")
@@ -1100,7 +1145,6 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
             if hom_pe.get(sym) or sa_d.get("forward_pe") or yf_d.get("forwardPE"):
                 ok_pe.append(sym)
 
-        # Resolve holdings (Daily StockAnalysis first, Yahoo Finance monthly fallback) & sectors
         if sym == "QLD":
             qqq_ref = new_catalog.get("QQQ") or existing_catalog.get("QQQ") or CORE_DEFAULTS["QQQ"]
             holdings = qqq_ref.get("holdings") or core.get("holdings") or []
@@ -1121,48 +1165,10 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
                 holdings_diag.append(f"{sym}:core({len(holdings)})")
             sectors = yf_d.get("sectors") or prev_meta.get("sectors") or core.get("sectors") or []
 
-        # Inject real historical stock prices (px_<sk>): exact daily close for YYYY-MM-DD rows, monthly close for YYYY-MM rows
-        daily_px = yf_d.get("daily_prices") or {}
-        monthly_px = yf_d.get("monthly_prices") or {}
-        if daily_px or monthly_px:
-            px_key = f"px_{sk}"
-            avail_days = sorted(daily_px.keys())
-            avail_yms = sorted(monthly_px.keys())
-            for r in hist_rows:
-                d_str = r["d"]
-                if len(d_str) == 10 and avail_days:
-                    if d_str in daily_px:
-                        r[px_key] = daily_px[d_str]
-                        continue
-                    prior_d = [k for k in avail_days if k <= d_str]
-                    if prior_d:
-                        r[px_key] = daily_px[prior_d[-1]]
-                        continue
-                ym = d_str[:7]
-                if ym in monthly_px:
-                    r[px_key] = monthly_px[ym]
-                elif avail_yms:
-                    prior = [k for k in avail_yms if k <= ym]
-                    if prior and (int(ym[:4]) * 12 + int(ym[5:7])) - (int(prior[-1][:4]) * 12 + int(prior[-1][5:7])) <= 2:
-                        r[px_key] = monthly_px[prior[-1]]
-
-        # Resolve 10Y mean & series injection
         mean_10y = core.get("mean_10y") or prev_meta.get("mean_10y")
         pe_source = core.get("pe_source") or prev_meta.get("pe_source") or "live_pe_10y_detrended"
-
-        if sym == "QLD":
-            # QLD tracks 2x Nasdaq-100 -> mirrored from QQQ after loop
-            pass
-        elif sym not in CORE_DEFAULTS and monthly_px and live_pe:
-            series_map, calc_mean = build_detrended_pe_series(monthly_px, float(live_pe), hist_dates)
-            mean_10y = calc_mean
-            pe_source = "live_pe_10y_detrended"
-            for r in hist_rows:
-                if r["d"] in series_map:
-                    r[sk] = series_map[r["d"]]
-        elif mean_10y is None and live_pe:
+        if mean_10y is None and live_pe:
             mean_10y = round(float(live_pe), 1)
-
         if mean_10y is not None:
             q["mean_10y"] = mean_10y
 
@@ -1172,10 +1178,6 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
         zh_name = core.get("zh_name") or yf_d.get("category") or prev_meta.get("zh_name") or name
         er = core.get("expense_ratio") or sa_d.get("expense_ratio") or yf_d.get("expense_ratio") or prev_meta.get("expense_ratio") or "—"
         lev = core.get("leverage") or ("2×/3× 槓桿" if any(w in name.lower() for w in ("ultra", "2x", "3x", "leveraged")) else "1×")
-
-        if sym != "QLD":
-            is_lev_etf = ("2" in str(lev)) or ("3" in str(lev)) or (sym == "USD")
-            interpolate_missing_pe_monthly(hist_rows, sk, f"px_{sk}", is_lev=is_lev_etf)
 
         top_h_str = " · ".join(f"{h['symbol']} {h['weight_pct']:.1f}%" for h in holdings[:5]) if holdings else "個股／未揭露明細"
         sec_str = "、".join(f"{s['sector']} {s['weight_pct']:.0f}%" for s in sectors[:3]) if sectors else (yf_d.get("category") or "全市場／主題")
@@ -1204,6 +1206,132 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
         }
         data["market_quotes"][sym] = q
 
+    # Record today's real live NTM P/E into live_days (and roll any >600-day-old live snapshots into monthly_anchors)
+    today_live: dict[str, Any] = dict(live_days.get(today_str) or {})
+    today_live["era"] = f"{today_str} 每日自動追蹤"
+    for sym in active_etfs:
+        sk = sym.lower()
+        q_sym = data["market_quotes"].get(sym, {})
+        if q_sym.get("ntm_pe") is not None:
+            today_live[sk] = q_sym["ntm_pe"]
+    live_days[today_str] = today_live
+    if len(live_days) > 600:
+        for old_d in sorted(live_days.keys())[:-600]:
+            old_v = live_days.pop(old_d)
+            slot = monthly_anchors.setdefault(old_d[:7], {})
+            for k, v in old_v.items():
+                if k in pe_keys_known and isinstance(v, (int, float)):
+                    slot[k] = v
+
+    # 4. Build unified 3-tier timeline grid:
+    #    - Tier 3 (5Y+ ago back to 1999-03): Monthly (YYYY-MM)
+    #    - Tier 2 (2Y..5Y ago): Weekly (YYYY-MM-DD)
+    #    - Tier 1 (last 2Y..today): Daily trading days (YYYY-MM-DD)
+    all_daily_dates: set[str] = set()
+    all_weekly_dates: set[str] = set()
+    for sym in active_etfs:
+        yf_d = yf_details_map.get(sym) or {}
+        all_daily_dates.update((yf_d.get("daily_prices") or {}).keys())
+        all_weekly_dates.update((yf_d.get("weekly_prices") or {}).keys())
+    all_daily_dates.update(d for d in live_days.keys() if len(d) == 10)
+    all_daily_dates.add(today_str)
+
+    sorted_daily = sorted(d for d in all_daily_dates if d <= today_str)
+    first_daily = sorted_daily[0] if sorted_daily else today_str
+    sorted_weekly = sorted(d for d in all_weekly_dates if d < first_daily)
+    hires_dates = sorted(set(sorted_weekly) | set(sorted_daily))
+    first_hires_ym = hires_dates[0][:7] if hires_dates else today_str[:7]
+
+    # Monthly tier strictly before first_hires_ym
+    anc_yms = sorted(monthly_anchors.keys())
+    start_m = _ym_to_int(anc_yms[0]) if anc_yms else _ym_to_int("1999-03")
+    end_m = _ym_to_int(first_hires_ym) - 1
+    hist_rows: list[dict[str, Any]] = []
+    for mi in range(start_m, max(start_m - 1, end_m) + 1):
+        ym = _int_to_ym(mi)
+        row: dict[str, Any] = {"d": ym}
+        if ym in monthly_anchors:
+            row.update(monthly_anchors[ym])
+        hist_rows.append(row)
+
+    # Weekly + Daily tier: attach monthly P/E anchors to the last trading bar of each month, then overlay live_days
+    last_hires_by_ym: dict[str, str] = {}
+    for d in hires_dates:
+        last_hires_by_ym[d[:7]] = d
+    anchor_date_to_ym: dict[str, str] = {d: ym for ym, d in last_hires_by_ym.items()}
+
+    for d in hires_dates:
+        row = {"d": d}
+        ym_anc = anchor_date_to_ym.get(d)
+        if ym_anc and ym_anc in monthly_anchors:
+            # Don't overwrite the current in-progress month's live P/E with a stale monthly anchor
+            if ym_anc < today_str[:7]:
+                row.update(monthly_anchors[ym_anc])
+        if d in live_days:
+            row.update(live_days[d])
+        hist_rows.append(row)
+
+    hist_dates = [r["d"] for r in hist_rows]
+
+    # 5. Inject real split-adjusted prices (daily -> weekly -> monthly) + run calendar-time NTM P/E interpolation
+    for sym in active_etfs:
+        sk = sym.lower()
+        px_key = f"px_{sk}"
+        yf_d = yf_details_map.get(sym) or {}
+        daily_px = yf_d.get("daily_prices") or {}
+        weekly_px = yf_d.get("weekly_prices") or {}
+        monthly_px = yf_d.get("monthly_prices") or {}
+        avail_days = sorted(daily_px.keys())
+        avail_wks = sorted(weekly_px.keys())
+        avail_yms = sorted(monthly_px.keys())
+        live_px_today = data["market_quotes"].get(sym, {}).get("price")
+
+        for r in hist_rows:
+            d_str = r["d"]
+            if d_str == today_str and live_px_today is not None:
+                r[px_key] = round(float(live_px_today), 2)
+                continue
+            if len(d_str) == 10:
+                if d_str in daily_px:
+                    r[px_key] = daily_px[d_str]
+                    continue
+                if d_str in weekly_px:
+                    r[px_key] = weekly_px[d_str]
+                    continue
+                # Nearest prior daily or weekly bar within 9 days (handles market holidays / minor cross-ETF calendar diffs)
+                if avail_days and d_str >= avail_days[0]:
+                    prior_d = [k for k in avail_days if k <= d_str]
+                    if prior_d and (_row_day_ordinal(d_str) - _row_day_ordinal(prior_d[-1])) <= 9:
+                        r[px_key] = daily_px[prior_d[-1]]
+                        continue
+                if avail_wks and d_str >= avail_wks[0]:
+                    prior_w = [k for k in avail_wks if k <= d_str]
+                    if prior_w and (_row_day_ordinal(d_str) - _row_day_ordinal(prior_w[-1])) <= 10:
+                        r[px_key] = weekly_px[prior_w[-1]]
+                        continue
+            ym = d_str[:7]
+            if ym in monthly_px:
+                r[px_key] = monthly_px[ym]
+            elif avail_yms:
+                prior = [k for k in avail_yms if k <= ym]
+                if prior and (_ym_to_int(ym) - _ym_to_int(prior[-1])) <= 2:
+                    r[px_key] = monthly_px[prior[-1]]
+
+        live_pe_val = data["market_quotes"].get(sym, {}).get("ntm_pe")
+        if sym != "QLD" and sym not in CORE_DEFAULTS and monthly_px and live_pe_val:
+            series_map, calc_mean = build_detrended_pe_series(monthly_px, float(live_pe_val), hist_dates)
+            new_catalog[sym]["mean_10y"] = calc_mean
+            new_catalog[sym]["pe_source"] = "live_pe_10y_detrended"
+            data["market_quotes"][sym]["mean_10y"] = calc_mean
+            for r in hist_rows:
+                if r["d"] in series_map and sk not in r:
+                    r[sk] = series_map[r["d"]]
+
+        if sym != "QLD":
+            lev = new_catalog[sym].get("leverage", "1×")
+            is_lev_etf = ("2" in str(lev)) or ("3" in str(lev)) or (sym == "USD")
+            interpolate_missing_pe_monthly(hist_rows, sk, px_key, is_lev=is_lev_etf)
+
     # Ensure QLD mirrors QQQ's Nasdaq-100 NTM P/E strictly from QLD's inception (2006-06) onward + daily holdings
     if "QLD" in active_etfs:
         qld_inc = ETF_INCEPTION_YM["QLD"]
@@ -1219,7 +1347,7 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
             new_catalog["QLD"]["top_holdings"] = new_catalog["QQQ"]["top_holdings"]
             new_catalog["QLD"]["sector_focus"] = new_catalog["QQQ"]["sector_focus"]
 
-    # Clean any pre-inception rows for USD / SPMO so every ETF begins strictly at its real inception
+    # Clean any pre-inception rows for USD / SPMO / QLD / VOO so every ETF begins strictly at its real inception
     for inc_sym, inc_ym in ETF_INCEPTION_YM.items():
         sk_c = inc_sym.lower()
         for r in hist_rows:
@@ -1227,34 +1355,23 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
                 r.pop(sk_c, None)
                 r.pop(f"px_{sk_c}", None)
 
+    n_mo = sum(1 for r in hist_rows if len(r["d"]) == 7)
+    n_wk = len(sorted_weekly)
+    n_dy = len(sorted_daily)
     span_pe = f"{hist_rows[0]['d']}..{hist_rows[-1]['d']}" if hist_rows else "empty"
-    print(f"[INFO] Public ETF quotes: {' | '.join(quote_diag)} | pe_hist_rows={len(hist_rows)} ({span_pe}) | holdings={', '.join(holdings_diag)}", flush=True)
+    print(
+        f"[INFO] Public ETF quotes: {' | '.join(quote_diag)} | "
+        f"pe_hist_rows={len(hist_rows)} (mo={n_mo}/wk={n_wk}/dy={n_dy}, {span_pe}) | "
+        f"holdings={', '.join(holdings_diag)}",
+        flush=True,
+    )
+    data["etf_ntm_pe_history"] = hist_rows
+    data["etf_pe_monthly_anchors"] = monthly_anchors
+    data["etf_pe_live_days"] = live_days
     data["default_etfs"] = active_etfs
     data["benchmark"] = benchmark
     data["etf_catalog"] = new_catalog
     data["historical_market_events"] = dict(HISTORICAL_MARKET_EVENTS)
-
-    # Append/update today's row in etf_ntm_pe_history (with BOTH live NTM P/E AND live stock price!)
-    today_row: dict[str, Any] = {"d": today_str, "era": f"{today_str} 每日自動追蹤"}
-    for sym in active_etfs:
-        sk = sym.lower()
-        q_sym = data["market_quotes"].get(sym, {})
-        if q_sym.get("ntm_pe") is not None:
-            today_row[sk] = q_sym["ntm_pe"]
-        if q_sym.get("price") is not None:
-            today_row[f"px_{sk}"] = round(float(q_sym["price"]), 2)
-    for core_sym in ("QQQ", "SPMO", "USD", "QLD", "VOO"):
-        sk = core_sym.lower()
-        if sk not in today_row and hist_rows and sk in hist_rows[-1]:
-            today_row[sk] = hist_rows[-1][sk]
-        px_k = f"px_{sk}"
-        if px_k not in today_row and hist_rows and px_k in hist_rows[-1]:
-            today_row[px_k] = hist_rows[-1][px_k]
-
-    if hist_rows and hist_rows[-1]["d"] == today_str:
-        hist_rows[-1].update(today_row)
-    else:
-        hist_rows.append(today_row)
 
     # Enrich portfolio_sheet with live yfinance prices before recomputing portfolio-weighted analytics
     enrich_portfolio_sheet_live(data)
@@ -1262,7 +1379,7 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
     # Recompute dynamic portfolio overlap, aggregate sectors, and executive summary
     recompute_portfolio_analysis(data, active_etfs, benchmark, today_str)
 
-    # Fetch 3-month price sparklines & latest NTM P/E (vs 10Y average) for Top 10 underlying portfolio stocks
+    # Fetch multi-period price sparklines & latest NTM P/E (vs 10Y average) for Top 10 underlying portfolio stocks
     fetch_top10_stock_metrics(data, today_str)
 
     q_st = f"ok ({ok_quotes}/{len(active_etfs)} ETFs, {today_str})"
