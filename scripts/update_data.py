@@ -366,6 +366,52 @@ def vix_status_zh(vix_val: float) -> str:
     return "低波平靜"
 
 
+def _record_deepseek_usage(
+    data: dict[str, Any],
+    task: str,
+    model_name: str,
+    usage: dict[str, Any] | None,
+    ts_utc: dt.datetime | None = None,
+) -> None:
+    """Record exact DeepSeek token usage & USD cost (official peak/off-peak + cache-hit/miss rates) for this run."""
+    if not isinstance(usage, dict) or not usage:
+        return
+    in_tok = int(usage.get("prompt_tokens") or 0)
+    out_tok = int(usage.get("completion_tokens") or 0)
+    if in_tok <= 0 and out_tok <= 0:
+        return
+    hit_tok = int(
+        usage.get("prompt_cache_hit_tokens")
+        or (usage.get("prompt_tokens_details") or {}).get("cached_tokens")
+        or 0
+    )
+    miss_tok = int(usage.get("prompt_cache_miss_tokens") or max(0, in_tok - hit_tok))
+    now_u = ts_utc or dt.datetime.now(dt.timezone.utc)
+    # DeepSeek official peak windows: 01:00-04:00 & 06:00-10:00 UTC, Mon-Fri (2x off-peak rates)
+    is_peak = (now_u.weekday() < 5) and ((1 <= now_u.hour < 4) or (6 <= now_u.hour < 10))
+    mult = 2.0 if is_peak else 1.0
+    m_low = str(model_name or "deepseek-flash").lower()
+    if "pro" in m_low or "reasoner" in m_low:
+        r_hit, r_miss, r_out = 0.022 * mult, 0.66 * mult, 1.98 * mult
+    else:
+        # deepseek-flash (DeepSeek-V4.1-Flash, also served behind deepseek-chat)
+        r_hit, r_miss, r_out = 0.003 * mult, 0.15 * mult, 0.60 * mult
+    cost_usd = (hit_tok * r_hit + miss_tok * r_miss + out_tok * r_out) / 1_000_000.0
+    acc = data.setdefault("meta", {}).setdefault("_run_ai_acc", [])
+    acc.append({
+        "task": task,
+        "provider": "DeepSeek",
+        "model": str(model_name or "deepseek-flash"),
+        "input_tokens": in_tok,
+        "cache_hit_tokens": hit_tok,
+        "cache_miss_tokens": miss_tok,
+        "output_tokens": out_tok,
+        "total_tokens": in_tok + out_tok,
+        "cost_usd": round(cost_usd, 6),
+        "is_peak": is_peak,
+    })
+
+
 def load_active_etfs(cli_tickers: str | None) -> tuple[list[str], str]:
     if cli_tickers:
         raw = [re.sub(r"[^A-Z0-9.\-]", "", s.strip().upper()) for s in cli_tickers.split(",")]
@@ -2526,6 +2572,7 @@ def update_quarterly_region_exposure(data: dict[str, Any], active_etfs: list[str
                         usage = rj.get("usage") or {}
                         ai_in_tok += int(usage.get("prompt_tokens") or 0)
                         ai_out_tok += int(usage.get("completion_tokens") or 0)
+                        _record_deepseek_usage(data, "sec_geo", str(rj.get("model") or "deepseek-chat"), usage)
                         parsed = json.loads(rj["choices"][0]["message"]["content"])
                         for tk in chunk:
                             raw_split = parsed.get(tk)
@@ -3788,6 +3835,8 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
                 msg_obj = rj["choices"][0]["message"]
                 content = msg_obj.get("content") or ""
                 usage = rj.get("usage") or {}
+                if "api.deepseek.com" in endpoint and usage:
+                    _record_deepseek_usage(data, "daily_synthesis", last_routed_model, usage)
                 u_str = f", tok={usage.get('prompt_tokens', 0)}in/{usage.get('completion_tokens', 0)}out" if usage else ""
                 print(f"[INFO] AI {model_id} -> {last_routed_model} succeeded in {elapsed}s (len={len(content)}{u_str})", flush=True)
                 return content
@@ -4387,6 +4436,7 @@ def main() -> None:
     dash_pwd = os.environ.get("DASHBOARD_PASSWORD", "").strip()
 
     data = load_existing_dashboard_data(dash_pwd)
+    data["meta"]["_run_ai_acc"] = []
     status = data["meta"].setdefault("feed_status", {})
 
     # 1. Sync user's private Google Sheet "Beta" first — non-zero holdings become the authoritative ETF list!
@@ -4417,8 +4467,42 @@ def main() -> None:
     refresh_executive_summary_live(data, active_etfs, today_str)
     status["ai_synthesis"] = optional_gemini_daily_synthesis(data, active_etfs, today_str)
 
-    data["meta"]["last_updated_utc"] = now_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
+    done_utc = dt.datetime.now(dt.timezone.utc)
+    run_dur = round(max(1.0, (done_utc - now_utc).total_seconds()), 1)
+    run_calls = data["meta"].pop("_run_ai_acc", [])
+    if run_calls:
+        tot_in = sum(int(c["input_tokens"]) for c in run_calls)
+        tot_hit = sum(int(c["cache_hit_tokens"]) for c in run_calls)
+        tot_miss = sum(int(c["cache_miss_tokens"]) for c in run_calls)
+        tot_out = sum(int(c["output_tokens"]) for c in run_calls)
+        tot_cost = round(sum(float(c["cost_usd"]) for c in run_calls), 5)
+        models_used = list(dict.fromkeys(str(c["model"]) for c in run_calls if c.get("model")))
+        tasks_used = list(dict.fromkeys(str(c["task"]) for c in run_calls if c.get("task")))
+        any_peak = any(bool(c.get("is_peak")) for c in run_calls)
+        data["meta"]["last_run_ai"] = {
+            "provider": "DeepSeek",
+            "model": models_used[0] if models_used else "deepseek-flash",
+            "calls": len(run_calls),
+            "input_tokens": tot_in,
+            "cache_hit_tokens": tot_hit,
+            "cache_miss_tokens": tot_miss,
+            "output_tokens": tot_out,
+            "total_tokens": tot_in + tot_out,
+            "cost_usd": tot_cost,
+            "rate_tier": "peak" if any_peak else "off-peak",
+            "tasks": tasks_used,
+            "run_at_utc": done_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        }
+        print(
+            f"[INFO] Last run AI cost: DeepSeek ({models_used[0] if models_used else 'deepseek-flash'}, "
+            f"{'peak' if any_peak else 'off-peak'}) | {tot_in:,} in (hit {tot_hit:,}) + {tot_out:,} out = "
+            f"{tot_in + tot_out:,} tok | ${tot_cost:.4f} (~HK${tot_cost * 7.78:.2f})",
+            flush=True,
+        )
+
+    data["meta"]["last_updated_utc"] = done_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
     data["meta"]["last_updated_date"] = today_str
+    data["meta"]["run_duration_sec"] = run_dur
     data["meta"]["active_etfs"] = active_etfs
     data["meta"]["encrypted"] = bool(dash_pwd)
 

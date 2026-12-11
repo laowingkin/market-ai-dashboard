@@ -250,6 +250,7 @@
             <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold tracking-wide" style="background:var(--primary);color:var(--primary-foreground);">DAILY AUTO-UPDATE</span>
             <span id="enc-badge" class="hidden inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-semibold" style="background:color-mix(in srgb,var(--success) 16%,transparent);color:var(--success);">🔒 AES-256 加密保護</span>
             <span id="last-updated-badge" class="text-xs tabular-nums" style="color:var(--muted-foreground);">載入最新數據中…</span>
+            <span id="ai-cost-badge" class="hidden inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-semibold tabular-nums" style="background:color-mix(in srgb,var(--chart-2) 15%,transparent);color:var(--chart-2);border:1px solid color-mix(in srgb,var(--chart-2) 30%,transparent);"></span>
           </div>
           <h1 class="text-base sm:text-xl font-bold tracking-tight mt-0.5">Beta 投資駕駛艙</h1>
         </div>
@@ -1071,6 +1072,7 @@ function computeDynamicPortfolioScope() {
 function renderHeader() {
   const meta = DATA.meta || {};
   const updUtc = meta.last_updated_utc || meta.last_updated_date || "";
+  const durSec = typeof meta.run_duration_sec === "number" && meta.run_duration_sec > 0 ? Math.round(meta.run_duration_sec) : null;
   let hktStr = updUtc;
   if (updUtc && updUtc.includes("T")) {
     try {
@@ -1080,10 +1082,28 @@ function renderHeader() {
         year: "numeric", month: "2-digit", day: "2-digit",
         hour: "2-digit", minute: "2-digit", hour12: false
       }).format(d);
-      hktStr = `最後更新：${fmt} HKT`;
+      hktStr = `🕒 上次執行：${fmt} HKT${durSec ? `（耗時 ${durSec}s）` : ""}`;
     } catch (_) {}
   }
   document.getElementById("last-updated-badge").textContent = hktStr;
+
+  const aiBadge = document.getElementById("ai-cost-badge");
+  const aiRun = meta.last_run_ai;
+  if (aiBadge) {
+    if (aiRun && typeof aiRun.total_tokens === "number" && aiRun.total_tokens > 0) {
+      const totK = aiRun.total_tokens >= 1000
+        ? `${(aiRun.total_tokens / 1000).toFixed(1)}k`
+        : String(aiRun.total_tokens);
+      const usd = Number(aiRun.cost_usd || 0);
+      const hkd = usd * 7.78;
+      const tierZh = aiRun.rate_tier === "peak" ? "尖峰費率" : "離峰半價";
+      aiBadge.textContent = `🤖 ${aiRun.provider || "DeepSeek"} 本次：${totK} tok · ~$${usd.toFixed(4)}（HK$${hkd.toFixed(2)}）`;
+      aiBadge.title = `模型：${aiRun.model || "deepseek-flash"}（${tierZh}，共 ${aiRun.calls || 1} 次呼叫）\n輸入：${Number(aiRun.input_tokens || 0).toLocaleString("en-US")} tok（快取命中 ${Number(aiRun.cache_hit_tokens || 0).toLocaleString("en-US")}）\n輸出：${Number(aiRun.output_tokens || 0).toLocaleString("en-US")} tok\n合計：${Number(aiRun.total_tokens || 0).toLocaleString("en-US")} tok｜估算費用：$${usd.toFixed(5)} USD（約 HK$${hkd.toFixed(2)}）`;
+      aiBadge.classList.remove("hidden");
+    } else {
+      aiBadge.classList.add("hidden");
+    }
+  }
 
   const q = DATA.market_quotes || {};
   const chips = [
