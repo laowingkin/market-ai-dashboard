@@ -1456,12 +1456,16 @@ def update_aaii(data: dict[str, Any], today_str: str) -> str:
         soup = BeautifulSoup(resp.text, "html.parser")
         rows = soup.find_all("tr")
         parsed = []
-        current_year = dt.datetime.now(dt.timezone.utc).year
+        now_dt = dt.datetime.now(dt.timezone.utc)
+        current_year = now_dt.year
         for tr in rows:
             cols = [c.get_text(strip=True) for c in tr.find_all(["td", "th"])]
             if len(cols) >= 4 and "%" in cols[1] and "%" in cols[2] and "%" in cols[3]:
                 try:
                     d_obj = dt.datetime.strptime(f"{cols[0]} {current_year}", "%b %d %Y")
+                    # Fix Dec->Jan year rollover: if parsed date is >7 days in the future, it belongs to previous year
+                    if (d_obj.date() - now_dt.date()).days > 7:
+                        d_obj = d_obj.replace(year=current_year - 1)
                     parsed.append({
                         "date": d_obj.strftime("%Y-%m-%d"),
                         "bull": float(cols[1].replace("%", "")),
@@ -1484,28 +1488,67 @@ def update_aaii(data: dict[str, Any], today_str: str) -> str:
 
 
 def parse_silicondata_table(url: str) -> dict[str, float]:
-    resp = safe_get(url)
+    resp = safe_get(url, timeout=12)
     if not resp:
         return {}
     out: dict[str, float] = {}
+    txt = resp.text.replace('\\"', '"')
     patterns = [
         r"([A-Z][a-z]{2}\s+\d{1,2},\s+20\d{2})\s*</td>\s*<td[^>]*>\s*\$?(\d+\.\d{2})",
         r"([A-Z][a-z]{2}\s+\d{1,2},\s+20\d{2})[^0-9]{1,80}\$(\d+\.\d{2})",
-        r'"date"\s*:\s*"(20\d{2}-\d{2}-\d{2})"[^}]{0,120}"(?:price|value|index)"\s*:\s*(\d+\.\d{2})',
+        r'"(?:date|timestamp|day)"\s*:\s*"(20\d{2}-\d{2}-\d{2})[^"]*"[^}]{0,160}"(?:price|value|index|avg|median|rate|cost)"\s*:\s*(\d+\.\d{1,3})',
+        r'"(?:price|value|index|avg|median|rate|cost)"\s*:\s*(\d+\.\d{1,3})[^}]{0,160}"(?:date|timestamp|day)"\s*:\s*"(20\d{2}-\d{2}-\d{2})',
     ]
-    for pat in patterns:
-        for m in re.finditer(pat, resp.text):
-            raw_d, raw_p = m.group(1), m.group(2)
+    for p_idx, pat in enumerate(patterns):
+        for m in re.finditer(pat, txt):
+            raw_d, raw_p = (m.group(2), m.group(1)) if p_idx == 3 else (m.group(1), m.group(2))
             try:
                 d_iso = raw_d if "-" in raw_d else dt.datetime.strptime(raw_d, "%b %d, %Y").strftime("%Y-%m-%d")
                 val = float(raw_p)
                 if 1.0 < val < 25.0:
-                    out[d_iso] = val
+                    out[d_iso] = round(val, 2)
             except ValueError:
                 continue
         if out:
             break
     return out
+
+
+def _fetch_vastai_gpu_medians() -> tuple[float | None, float | None]:
+    """Fallback live daily cloud GPU on-demand median hourly price via Vast.ai public marketplace API (free, no key)."""
+    def _med_for(gpu_names: list[str], lo: float, hi: float) -> float | None:
+        try:
+            q_obj = {
+                "verified": {"eq": True},
+                "rentable": {"eq": True},
+                "num_gpus": {"eq": 1},
+                "gpu_name": {"in": gpu_names},
+                "type": "on-demand",
+                "limit": 40,
+            }
+            r = requests.get(
+                "https://console.vast.ai/api/v0/bundles/",
+                params={"q": json.dumps(q_obj)},
+                headers={"User-Agent": HEADERS["User-Agent"], "Accept": "application/json"},
+                timeout=10,
+            )
+            if r.status_code != 200:
+                return None
+            offers = (r.json() or {}).get("offers") or []
+            prices = sorted(
+                float(o["dph_total"])
+                for o in offers
+                if isinstance(o.get("dph_total"), (int, float)) and lo <= float(o["dph_total"]) <= hi
+            )
+            if len(prices) >= 3:
+                return round(prices[len(prices) // 2], 2)
+        except Exception:
+            return None
+        return None
+
+    h100_p = _med_for(["H100 SXM", "H100 PCIE", "H100 NVL", "H100_SXM5"], 1.0, 8.0)
+    b200_p = _med_for(["B200", "B200 SXM", "NVIDIA B200"], 2.5, 16.0)
+    return b200_p, h100_p
 
 
 def update_social_sentiment(data: dict[str, Any], active_etfs: list[str], today_str: str) -> str:
@@ -2413,6 +2456,15 @@ def update_quarterly_region_exposure(data: dict[str, Any], active_etfs: list[str
 def update_silicon_data(data: dict[str, Any], today_str: str) -> str:
     b200_map = parse_silicondata_table("https://www.silicondata.com/products/silicon-index/b200")
     h100_map = parse_silicondata_table("https://www.silicondata.com/products/silicon-index/h100")
+    src_used = "Silicon Data"
+    if not b200_map and not h100_map:
+        vb, vh = _fetch_vastai_gpu_medians()
+        if vb:
+            b200_map[today_str] = vb
+        if vh:
+            h100_map[today_str] = vh
+        if b200_map or h100_map:
+            src_used = "Vast.ai 即時雲端市價"
     if not b200_map and not h100_map:
         return f"carried ({today_str})"
 
@@ -2433,9 +2485,15 @@ def update_silicon_data(data: dict[str, Any], today_str: str) -> str:
 
     data["ai_compute"]["gpu_daily"] = merged[-90:]
     if merged:
-        data["ai_compute"]["gpu_long_cycle"][-1]["b200"] = merged[-1]["b200"]
-        data["ai_compute"]["gpu_long_cycle"][-1]["h100"] = merged[-1]["h100"]
-    return f"ok ({len(merged)} days, latest {merged[-1]['d']})"
+        lc = data["ai_compute"].setdefault("gpu_long_cycle", [])
+        ym = today_str[:7]
+        if lc and str(lc[-1].get("d", "")).startswith(ym):
+            lc[-1]["b200"] = merged[-1]["b200"]
+            lc[-1]["h100"] = merged[-1]["h100"]
+        elif lc:
+            lc.append({"d": ym, "b200": merged[-1]["b200"], "h100": merged[-1]["h100"]})
+            data["ai_compute"]["gpu_long_cycle"] = lc[-36:]
+    return f"ok ({src_used}, B200=${merged[-1]['b200']}/H100=${merged[-1]['h100']}, {merged[-1]['d']})"
 
 
 def update_tokens_per_day(data: dict[str, Any], today_str: str) -> str:
@@ -2445,15 +2503,23 @@ def update_tokens_per_day(data: dict[str, Any], today_str: str) -> str:
     m = re.search(r"~?(\d{3,4}\.\d)\s*trillion", resp.text, re.I)
     if m:
         val = round(float(m.group(1)), 1)
-        data["ai_compute"]["tokens_verified_baseline_t"] = val
-        if val > data["ai_compute"].get("tokens_per_day_t", 0):
-            data["ai_compute"]["tokens_per_day_t"] = val
-            data["ai_compute"]["tokens_trajectory"][-1]["total"] = val
+        ai = data["ai_compute"]
+        ai["tokens_verified_baseline_t"] = val
+        if val > ai.get("tokens_per_day_t", 0):
+            ai["tokens_per_day_t"] = val
+        traj = ai.get("tokens_trajectory") or []
+        ym = today_str[:7]
+        if traj:
+            if str(traj[-1].get("d", "")) == ym:
+                traj[-1]["total"] = max(float(traj[-1].get("total") or 0), val)
+            elif str(traj[-1].get("d", "")) < ym:
+                traj.append({"d": ym, "total": max(val, float(ai.get("tokens_per_day_t") or val))})
+                ai["tokens_trajectory"] = traj[-24:]
         return f"ok ({val}T baseline, {today_str})"
     return f"carried ({today_str})"
 
 
-# Rolling official 2026–2027 US Macro & FOMC Calendar (auto-retires past dates)
+# Rolling official 2026–2027 US Macro, FOMC & Rebalance Calendar (auto-retires past dates; full 2027 covered)
 MACRO_CALENDAR_2026_2027 = [
     {"iso": "2026-12-10", "tag": "重磅通膨", "tone": "warning", "title": "美國 11 月 CPI 與核心 CPI（08:30 ET）＋ 初請失業金", "desc": "市場預估整體 CPI 年增 3.7%、核心年增 2.9%，左右 2027 利率定價與 VIX。"},
     {"iso": "2026-12-15", "tag": "通膨前瞻", "tone": "warning", "title": "美國 11 月 PPI 生產者物價指數（08:30 ET）", "desc": "追蹤企業端批發物價走勢，為 12/23 PCE 提供關鍵領先線索。"},
@@ -2470,7 +2536,34 @@ MACRO_CALENDAR_2026_2027 = [
     {"iso": "2027-01-27", "tag": "聯準會利率", "tone": "warning", "title": "2027 首次 FOMC 利率決議（14:00 ET）", "desc": "檢視聯準會利率立場與對 2027 貨幣政策路徑的最新表態。"},
     {"iso": "2027-02-05", "tag": "就業數據", "tone": "warning", "title": "美國 1 月非農就業報告（NFP，08:30 ET）", "desc": "含年度基準修訂，影響美債殖利率與科技股估值。"},
     {"iso": "2027-02-11", "tag": "重磅通膨", "tone": "warning", "title": "美國 1 月 CPI 消費者物價指數（08:30 ET）", "desc": "年初企業調價效應測試。"},
+    {"iso": "2027-03-05", "tag": "就業數據", "tone": "warning", "title": "美國 2 月非農就業報告（NFP，08:30 ET）", "desc": "3 月 FOMC 前關鍵就業與薪資通膨數據。"},
+    {"iso": "2027-03-10", "tag": "重磅通膨", "tone": "warning", "title": "美國 2 月 CPI 消費者物價指數（08:30 ET）", "desc": "3 月 FOMC 與點陣圖更新前最後一份 CPI。"},
     {"iso": "2027-03-17", "tag": "聯準會利率", "tone": "warning", "title": "FOMC 利率決議與最新點陣圖（SEP，14:00 ET）", "desc": "季度經濟預測更新，同時逢 SPMO 3 月半年大換倉窗口。"},
+    {"iso": "2027-03-19", "tag": "四巫日／調倉", "tone": "warning", "title": "Q1 美股四巫日 ＆ SPMO 半年動能再平衡生效", "desc": "衍生品結算疊加 SPMO 半年成分股大換倉，留意動能與科技板塊換手波動。"},
+    {"iso": "2027-04-02", "tag": "就業數據", "tone": "warning", "title": "美國 3 月非農就業報告（NFP，08:30 ET）", "desc": "Q1 勞動市場收官檢驗。"},
+    {"iso": "2027-04-13", "tag": "重磅通膨", "tone": "warning", "title": "美國 3 月 CPI 消費者物價指數（08:30 ET）", "desc": "檢視春季服務業與核心通膨動能。"},
+    {"iso": "2027-04-28", "tag": "聯準會利率", "tone": "warning", "title": "聯準會 4 月 FOMC 利率決議（14:00 ET）", "desc": "春季議息會議，關注聯準會對利率路徑與通膨進展的措辭。"},
+    {"iso": "2027-05-07", "tag": "就業數據", "tone": "warning", "title": "美國 4 月非農就業報告（NFP，08:30 ET）", "desc": "追蹤就業增速與失業率變化。"},
+    {"iso": "2027-05-12", "tag": "重磅通膨", "tone": "warning", "title": "美國 4 月 CPI 消費者物價指數（08:30 ET）", "desc": "評估上半年通膨是否重回降溫軌道。"},
+    {"iso": "2027-06-04", "tag": "就業數據", "tone": "warning", "title": "美國 5 月非農就業報告（NFP，08:30 ET）", "desc": "6 月 FOMC 前關鍵就業檢驗。"},
+    {"iso": "2027-06-10", "tag": "重磅通膨", "tone": "warning", "title": "美國 5 月 CPI 消費者物價指數（08:30 ET）", "desc": "年中議息前核心通膨測試。"},
+    {"iso": "2027-06-16", "tag": "聯準會利率", "tone": "warning", "title": "FOMC 利率決議與年中點陣圖（SEP，14:00 ET）", "desc": "更新 2027 下半年與 2028 利率中位數預測。"},
+    {"iso": "2027-07-02", "tag": "就業數據", "tone": "warning", "title": "美國 6 月非農就業報告（NFP，08:30 ET）", "desc": "上半年就業市場總結。"},
+    {"iso": "2027-07-14", "tag": "重磅通膨", "tone": "warning", "title": "美國 6 月 CPI 消費者物價指數（08:30 ET）", "desc": "Q2 財報季開跑前的關鍵通膨指標。"},
+    {"iso": "2027-07-28", "tag": "聯準會利率", "tone": "warning", "title": "聯準會 7 月 FOMC 利率決議（14:00 ET）", "desc": "夏季議息會議與傑克森霍爾年會前瞻。"},
+    {"iso": "2027-08-06", "tag": "就業數據", "tone": "warning", "title": "美國 7 月非農就業報告（NFP，08:30 ET）", "desc": "夏季勞動市場與薪資動能追蹤。"},
+    {"iso": "2027-08-11", "tag": "重磅通膨", "tone": "warning", "title": "美國 7 月 CPI 消費者物價指數（08:30 ET）", "desc": "9 月 FOMC 前的重要通膨基準。"},
+    {"iso": "2027-09-03", "tag": "就業數據", "tone": "warning", "title": "美國 8 月非農就業報告（NFP，08:30 ET）", "desc": "9 月議息前就業市場驗證。"},
+    {"iso": "2027-09-14", "tag": "重磅通膨", "tone": "warning", "title": "美國 8 月 CPI 消費者物價指數（08:30 ET）", "desc": "9 月 FOMC 前夕最後一份通膨數據。"},
+    {"iso": "2027-09-15", "tag": "聯準會利率", "tone": "warning", "title": "FOMC 利率決議與秋季點陣圖（SEP，14:00 ET）", "desc": "季度經濟預測更新，同時逢 SPMO 9 月半年動能換倉窗口。"},
+    {"iso": "2027-10-01", "tag": "就業數據", "tone": "warning", "title": "美國 9 月非農就業報告（NFP，08:30 ET）", "desc": "Q4 開局就業數據檢驗。"},
+    {"iso": "2027-10-13", "tag": "重磅通膨", "tone": "warning", "title": "美國 9 月 CPI 消費者物價指數（08:30 ET）", "desc": "影響 Q4 科技股估值與債息定價。"},
+    {"iso": "2027-10-27", "tag": "聯準會利率", "tone": "warning", "title": "聯準會 10 月 FOMC 利率決議（14:00 ET）", "desc": "Q4 關鍵利率決議與年底政策前瞻。"},
+    {"iso": "2027-11-05", "tag": "就業數據", "tone": "warning", "title": "美國 10 月非農就業報告（NFP，08:30 ET）", "desc": "年底假期消費前就業市場檢視。"},
+    {"iso": "2027-11-10", "tag": "重磅通膨", "tone": "warning", "title": "美國 10 月 CPI 消費者物價指數（08:30 ET）", "desc": "追蹤年底通膨黏性。"},
+    {"iso": "2027-12-03", "tag": "就業數據", "tone": "warning", "title": "美國 11 月非農就業報告（NFP，08:30 ET）", "desc": "年底 FOMC 前就業市場檢視。"},
+    {"iso": "2027-12-10", "tag": "重磅通膨", "tone": "warning", "title": "美國 11 月 CPI 消費者物價指數（08:30 ET）", "desc": "年底最後一份重磅 CPI 報告。"},
+    {"iso": "2027-12-15", "tag": "聯準會利率", "tone": "warning", "title": "2027 年終 FOMC 利率決議與點陣圖（14:00 ET）", "desc": "年度壓軸利率決議與 2028 經濟展望。"},
 ]
 
 WEEKDAY_ZH = ["週一", "週二", "週三", "週四", "週五", "週六", "週日"]
@@ -2526,10 +2619,17 @@ def parse_rss_items(xml_text: str, limit: int = 8) -> list[dict[str, str]]:
 
 
 def update_factset_live(data: dict[str, Any], today_str: str) -> str:
-    """Fetch latest weekly FactSet Earnings Insight RSS articles & parse key numbers if updated."""
+    """
+    Fully autonomous weekly FactSet Earnings Insight updater (0 AI tokens!):
+    1) Fetches live FactSet Earnings Insight RSS articles daily.
+    2) Auto-parses the official weekly FactSet EarningsInsight.pdf (pages 1-3 via pypdf) whenever a newer
+       report is published (>=5 days or ETag change) to keep report_date, forward_pe, target_price,
+       target_upside_pct, and guidance_pos/neg counts continuously up to date forever!
+    """
     fs = data.setdefault("factset", {})
     rss_resp = safe_get("https://insight.factset.com/topic/earnings/rss.xml")
     articles = parse_rss_items(rss_resp.text, limit=6) if rss_resp else []
+    newest_date = ""
     if articles:
         fs["latest_articles"] = [
             {
@@ -2540,19 +2640,89 @@ def update_factset_live(data: dict[str, Any], today_str: str) -> str:
             }
             for a in articles[:5]
         ]
-        # Update report_date if a newer Earnings Insight article is published
         newest_date = max((a["date_iso"] for a in articles if a["date_iso"]), default="")
         if newest_date and newest_date > fs.get("report_date", ""):
             fs["latest_rss_date"] = newest_date
 
-        # Check latest summaries for fresh forward P/E or EPS numbers
         combined = " ".join(a["summary"] for a in articles[:3])
         m_pe = re.search(r"forward\s+12-month\s+P/E\s+ratio[^0-9]{0,25}(\d{1,2}\.\d)", combined, re.I)
         if m_pe:
             v = float(m_pe.group(1))
             if 10 < v < 35:
                 fs["forward_pe"] = round(v, 1)
-        return f"ok ({len(fs['latest_articles'])} articles, latest {newest_date or today_str})"
+
+    # Weekly official FactSet EarningsInsight.pdf auto-parse (zero AI tokens; skips when unchanged)
+    pdf_note = ""
+    try:
+        from pypdf import PdfReader  # type: ignore
+
+        pdf_url = "https://advantage.factset.com/hubfs/Website/Resources%20Section/Research%20Desk/Earnings%20Insight/EarningsInsight.pdf"
+        last_pdf_check = str(fs.get("pdf_last_checked") or "")
+        pdf_days = 999
+        if last_pdf_check:
+            try:
+                pdf_days = (dt.datetime.strptime(today_str, "%Y-%m-%d") - dt.datetime.strptime(last_pdf_check, "%Y-%m-%d")).days
+            except Exception:
+                pdf_days = 999
+        if pdf_days >= 5 or not fs.get("pdf_etag"):
+            hd = requests.head(pdf_url, headers=HEADERS, timeout=10, allow_redirects=True)
+            etag = hd.headers.get("ETag") or hd.headers.get("Last-Modified") or ""
+            if not etag or etag != fs.get("pdf_etag") or pdf_days >= 7:
+                pr = requests.get(pdf_url, headers=HEADERS, timeout=20)
+                if pr.status_code == 200 and pr.content[:4] == b"%PDF":
+                    reader = PdfReader(io.BytesIO(pr.content))
+                    txt = "\n".join((reader.pages[i].extract_text() or "") for i in range(min(3, len(reader.pages))))
+                    txt_flat = re.sub(r"\s+", " ", txt)
+                    parsed_fields = 0
+
+                    # Report date (e.g. "December 11, 2026")
+                    m_dt = re.search(r"(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2}),\s+(20\d{2})", txt_flat[:800])
+                    if m_dt:
+                        try:
+                            d_iso = dt.datetime.strptime(f"{m_dt.group(1)} {m_dt.group(2)} {m_dt.group(3)}", "%B %d %Y").strftime("%Y-%m-%d")
+                            fs["report_date"] = d_iso
+                            parsed_fields += 1
+                        except Exception:
+                            pass
+
+                    # Forward 12-month P/E ratio
+                    m_fpe = re.search(r"forward\s+12-month\s+P/E\s+ratio[^0-9]{0,30}(\d{1,2}\.\d)", txt_flat, re.I)
+                    if m_fpe:
+                        v = float(m_fpe.group(1))
+                        if 10 < v < 35:
+                            fs["forward_pe"] = round(v, 1)
+                            parsed_fields += 1
+
+                    # Positive / Negative EPS guidance counts
+                    m_neg = re.search(r"(\d{1,3})\s+S&P\s+500\s+companies\s+have\s+issued\s+negative\s+EPS\s+guidance", txt_flat, re.I)
+                    m_pos = re.search(r"(\d{1,3})\s+S&P\s+500\s+companies\s+have\s+issued\s+positive\s+EPS\s+guidance", txt_flat, re.I)
+                    if m_neg and m_pos:
+                        nc, pc = int(m_neg.group(1)), int(m_pos.group(1))
+                        if (nc + pc) >= 20:
+                            fs["guidance_neg_count"] = nc
+                            fs["guidance_pos_count"] = pc
+                            fs["guidance_pos_pct"] = round((pc / (nc + pc)) * 100.0, 1)
+                            parsed_fields += 1
+
+                    # Bottom-up target price (if present in summary)
+                    m_tp = re.search(r"bottom-up\s+target\s+price[^0-9]{0,35}(\d{1,2},\d{3}(?:\.\d+)?)", txt_flat, re.I)
+                    if m_tp:
+                        tp_v = float(m_tp.group(1).replace(",", ""))
+                        if 4000 < tp_v < 15000:
+                            fs["target_price"] = round(tp_v, 0)
+                            spx_px = (data.get("market_quotes", {}).get("^GSPC") or {}).get("price")
+                            if isinstance(spx_px, (int, float)) and spx_px > 1000:
+                                fs["target_upside_pct"] = round(((tp_v - float(spx_px)) / float(spx_px)) * 100.0, 1)
+                            parsed_fields += 1
+
+                    fs["pdf_etag"] = etag or today_str
+                    fs["pdf_last_checked"] = today_str
+                    pdf_note = f", PDF +{parsed_fields} KPIs ({fs.get('report_date', '')})"
+    except Exception as exc:
+        print(f"[INFO] FactSet PDF auto-parse skipped: {exc}", flush=True)
+
+    if articles or pdf_note:
+        return f"ok ({len(fs.get('latest_articles') or [])} articles{pdf_note}, latest {newest_date or fs.get('report_date') or today_str})"
     return f"carried ({today_str})"
 
 
@@ -2750,15 +2920,19 @@ def update_openrouter_live(data: dict[str, Any], today_str: str) -> str:
         "perf_ranking": ranked_models,
     }
 
-    # Cost deflation trend: Frontier Tier median vs OpenRouter All-Model median
-    trend = list(OPENROUTER_COST_TREND_HIST)
-    trend.append({
+    # Cost deflation trend: persist monthly snapshots permanently so new months accumulate automatically
+    hist_by_d: dict[str, dict[str, Any]] = {x["d"]: dict(x) for x in OPENROUTER_COST_TREND_HIST}
+    for prev_pt in (ai.get("openrouter_cost_trend") or []):
+        d_k = str(prev_pt.get("d") or "")
+        if d_k and d_k not in hist_by_d:
+            hist_by_d[d_k] = dict(prev_pt)
+    hist_by_d[today_str[:7]] = {
         "d": today_str[:7],
         "frontier_pm": med_frontier,
         "median_pm": med_all,
         "note": f"{today_str} OpenRouter 實測（旗艦中位 ${med_frontier} / 全市場中位 ${med_all}/M）",
-    })
-    ai["openrouter_cost_trend"] = trend
+    }
+    ai["openrouter_cost_trend"] = [hist_by_d[k] for k in sorted(hist_by_d.keys())][-24:]
 
     matched_cnt = sum(1 for r in ranked_models if r.get("blended_per_m") is not None)
     top1 = ranked_models[0]["name"] if ranked_models else "—"
@@ -3456,22 +3630,26 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
 
     parsed: dict[str, Any] | None = None
 
-    # 1. DeepSeek (HK-direct, best Traditional Chinese financial prose, ~HK$0.03/run)
+    # 1. DeepSeek (Primary autonomous AI engine via DEEPSEEK_API_KEY, 1 automatic retry on transient timeout)
     if ds_key and not parsed:
-        try:
-            cand_txt = call_openai_compat(
-                "https://api.deepseek.com/chat/completions",
-                ds_key,
-                "deepseek-chat",
-                use_json_mode=True,
-                wall_sec=75,
-            )
-            cand_obj = parse_ai_json(cand_txt)
-            if cand_obj:
-                parsed = cand_obj
-                used_provider = "DeepSeek (deepseek-chat)"
-        except Exception as exc:
-            print(f"[WARN] DeepSeek: {exc}", flush=True)
+        for attempt in range(2):
+            try:
+                cand_txt = call_openai_compat(
+                    "https://api.deepseek.com/chat/completions",
+                    ds_key,
+                    "deepseek-chat",
+                    use_json_mode=True,
+                    wall_sec=75,
+                )
+                cand_obj = parse_ai_json(cand_txt)
+                if cand_obj:
+                    parsed = cand_obj
+                    used_provider = "DeepSeek (deepseek-chat)"
+                    break
+            except Exception as exc:
+                print(f"[WARN] DeepSeek attempt {attempt + 1}: {exc}", flush=True)
+            if attempt == 0 and not parsed:
+                time.sleep(3)
 
     # 2. Groq (HK-direct, $0 free tier, 1,000 req/day, 300+ tok/s -> finishes in ~3s!)
     if groq_key and not parsed:
