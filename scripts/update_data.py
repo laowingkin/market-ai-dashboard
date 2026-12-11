@@ -352,24 +352,30 @@ def scrape_stockanalysis_etf(symbol: str) -> dict[str, Any]:
 
 
 def fetch_yfinance_etf_details(sym: str) -> dict[str, Any]:
-    """Fetch quote, 52W DD, 60D vol, expense ratio, holdings, sectors & 10Y monthly prices via yfinance."""
+    """Fetch quote, 52W DD, 60D vol, expense ratio, holdings, sectors, 1Y daily & 12Y monthly prices via yfinance."""
     res: dict[str, Any] = {}
     if yf is None:
         return res
     try:
         t = yf.Ticker(sym)
-        hist_1y = t.history(period="1y")
+        info = getattr(t, "info", {}) or {}
+        fi = getattr(t, "fast_info", None)
+        hist_1y = t.history(period="1y", auto_adjust=False)
+
+        daily_prices: dict[str, float] = {}
+        hist_close = None
+        hist_prev = None
+        high52 = None
         if hist_1y is not None and len(hist_1y) >= 1:
             closes = hist_1y["Close"].dropna()
-            close = float(closes.iloc[-1])
-            prev = float(closes.iloc[-2]) if len(closes) >= 2 else close
-            chg = round(((close - prev) / prev) * 100, 2) if prev else 0.0
-            high52 = float(closes.max())
-            dd52 = round(((close - high52) / high52) * 100, 1) if high52 > 0 else 0.0
-            res["price"] = round(close, 2)
-            res["chg_pct"] = chg
-            res["from_52w_high_pct"] = dd52
-
+            for ts, val in closes.items():
+                fval = float(val)
+                if not math.isnan(fval) and fval > 0:
+                    daily_prices[ts.strftime("%Y-%m-%d")] = round(fval, 2)
+            if len(closes) >= 1:
+                hist_close = float(closes.iloc[-1])
+                hist_prev = float(closes.iloc[-2]) if len(closes) >= 2 else hist_close
+                high52 = float(closes.max())
             # 60-trading-day annualized volatility
             if len(closes) >= 20:
                 recent = closes.tail(61)
@@ -378,7 +384,42 @@ def fetch_yfinance_etf_details(sym: str) -> dict[str, Any]:
                     vol60 = float(rets.std()) * math.sqrt(252) * 100
                     res["vol_60d"] = round(vol60, 1)
 
-        info = getattr(t, "info", {}) or {}
+        # Prefer real-time / official regularMarketPrice over potentially delayed daily history bar
+        live_px = None
+        for cand in (
+            info.get("regularMarketPrice"),
+            getattr(fi, "last_price", None) if fi is not None else None,
+            hist_close,
+        ):
+            if isinstance(cand, (int, float)) and not math.isnan(float(cand)) and float(cand) > 0:
+                live_px = float(cand)
+                break
+
+        prev_px = None
+        for cand in (
+            info.get("regularMarketPreviousClose"),
+            info.get("previousClose"),
+            getattr(fi, "previous_close", None) if fi is not None else None,
+            hist_prev,
+        ):
+            if isinstance(cand, (int, float)) and not math.isnan(float(cand)) and float(cand) > 0:
+                prev_px = float(cand)
+                break
+
+        if live_px is not None:
+            res["price"] = round(live_px, 2)
+            if prev_px and prev_px > 0:
+                res["prev_close"] = round(prev_px, 2)
+                res["chg_pct"] = round(((live_px - prev_px) / prev_px) * 100, 2)
+            else:
+                res["chg_pct"] = 0.0
+            if high52 and high52 > 0:
+                eff_high = max(high52, live_px)
+                res["from_52w_high_pct"] = round(((live_px - eff_high) / eff_high) * 100, 1)
+
+        if daily_prices:
+            res["daily_prices"] = daily_prices
+
         if info.get("longName") or info.get("shortName"):
             res["name"] = info.get("longName") or info.get("shortName")
         if info.get("category"):
@@ -431,8 +472,8 @@ def fetch_yfinance_etf_details(sym: str) -> dict[str, Any]:
         except Exception as exc:
             print(f"[INFO] funds_data {sym}: {exc}")
 
-        # 12-year monthly prices for dual-axis Price vs NTM P/E chart & 10Y detrended curves
-        hist_12y = t.history(period="12y", interval="1mo")
+        # 12-year split-adjusted (non-dividend-adjusted) monthly prices for dual-axis Price vs NTM P/E chart
+        hist_12y = t.history(period="12y", interval="1mo", auto_adjust=False)
         if hist_12y is not None and len(hist_12y) >= 6:
             monthly: dict[str, float] = {}
             for ts, row in hist_12y.iterrows():
@@ -607,9 +648,18 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
     hist_rows = data.get("etf_ntm_pe_history", [])
     hist_dates = [r["d"] for r in hist_rows]
 
+    # Authoritative live per-share prices from user's Google Sheet "Beta" (=GOOGLEFINANCE)
+    sheet_prices: dict[str, float] = {}
+    for h in (data.get("portfolio_sheet") or {}).get("holdings") or []:
+        tk = str(h.get("ticker", "")).upper()
+        sp = h.get("sheet_price")
+        if tk and isinstance(sp, (int, float)) and sp > 0:
+            sheet_prices[tk] = round(float(sp), 2)
+
     new_catalog: dict[str, Any] = {}
     ok_quotes = 0
     ok_pe: list[str] = []
+    quote_diag: list[str] = []
 
     for idx, sym in enumerate(active_etfs):
         sk = sym.lower()
@@ -620,15 +670,33 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
         yf_d = fetch_yfinance_etf_details(sym)
         sa_d = scrape_stockanalysis_etf(sym)
 
-        # Resolve live quote
+        # Resolve live quote (prefer Google Sheet exact price if valid & sane; fallback to yfinance regularMarketPrice)
         q = dict(prev_q)
-        if "price" in yf_d:
-            q["price"] = yf_d["price"]
-            q["chg_pct"] = yf_d["chg_pct"]
-            q["from_52w_high_pct"] = yf_d["from_52w_high_pct"]
+        yf_px = yf_d.get("price")
+        sh_px = sheet_prices.get(sym)
+        chosen_px = None
+        if sh_px and sh_px > 0:
+            # Accept sheet_price if yfinance missing OR within sane 35% sanity guard (handles splits/stale Yahoo bars)
+            if not yf_px or (0.65 * yf_px <= sh_px <= 1.55 * yf_px):
+                chosen_px = sh_px
+            else:
+                chosen_px = yf_px
+        elif yf_px and yf_px > 0:
+            chosen_px = yf_px
+
+        if chosen_px is not None:
+            q["price"] = round(float(chosen_px), 2)
+            prev_c = yf_d.get("prev_close")
+            if prev_c and prev_c > 0:
+                q["chg_pct"] = round(((chosen_px - prev_c) / prev_c) * 100, 2)
+            elif "chg_pct" in yf_d:
+                q["chg_pct"] = yf_d["chg_pct"]
+            if "from_52w_high_pct" in yf_d:
+                q["from_52w_high_pct"] = yf_d["from_52w_high_pct"]
             if "vol_60d" in yf_d:
                 q["vol_60d"] = yf_d["vol_60d"]
             ok_quotes += 1
+        quote_diag.append(f"{sym}(yf={yf_px},sh={sh_px},use={q.get('price')})")
 
         # Resolve live NTM / Forward P/E (never let trailingPE overwrite an existing Forward NTM P/E)
         live_pe = (
@@ -653,16 +721,27 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
             holdings = yf_d.get("holdings") or sa_d.get("holdings") or prev_meta.get("holdings") or core.get("holdings") or []
             sectors = yf_d.get("sectors") or prev_meta.get("sectors") or core.get("sectors") or []
 
-        # Inject real monthly historical stock prices (px_<sk>) for dual-axis Price vs NTM P/E chart
+        # Inject real historical stock prices (px_<sk>): exact daily close for YYYY-MM-DD rows, monthly close for YYYY-MM rows
+        daily_px = yf_d.get("daily_prices") or {}
         monthly_px = yf_d.get("monthly_prices") or {}
-        if monthly_px:
+        if daily_px or monthly_px:
             px_key = f"px_{sk}"
+            avail_days = sorted(daily_px.keys())
             avail_yms = sorted(monthly_px.keys())
             for r in hist_rows:
-                ym = r["d"][:7]
+                d_str = r["d"]
+                if len(d_str) == 10 and avail_days:
+                    if d_str in daily_px:
+                        r[px_key] = daily_px[d_str]
+                        continue
+                    prior_d = [k for k in avail_days if k <= d_str]
+                    if prior_d:
+                        r[px_key] = daily_px[prior_d[-1]]
+                        continue
+                ym = d_str[:7]
                 if ym in monthly_px:
                     r[px_key] = monthly_px[ym]
-                else:
+                elif avail_yms:
                     prior = [k for k in avail_yms if k <= ym]
                     if prior and (int(ym[:4]) * 12 + int(ym[5:7])) - (int(prior[-1][:4]) * 12 + int(prior[-1][5:7])) <= 2:
                         r[px_key] = monthly_px[prior[-1]]
@@ -718,6 +797,7 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
         }
         data["market_quotes"][sym] = q
 
+    print("[INFO] Public ETF quotes:", " | ".join(quote_diag), flush=True)
     data["default_etfs"] = active_etfs
     data["benchmark"] = benchmark
     data["etf_catalog"] = new_catalog
