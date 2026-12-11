@@ -417,6 +417,7 @@
         <span class="font-semibold">📚 原始來源：</span>
         <a href="https://historyofmarket.com/nasdaq/ndx-forward-pe/" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">HistoryOfMarket NDX/SOX Forward P/E ↗</a>
         <a href="https://stockanalysis.com/etf/" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">StockAnalysis 每日 ETF 持倉 ↗</a>
+        <a href="https://www.sec.gov/edgar/searchedgar/companysearch" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">SEC EDGAR 官方 10-K/20-F 財報 ↗</a>
         <a href="https://finance.yahoo.com/" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">Yahoo Finance ↗</a>
       </div>
     </section>
@@ -1989,10 +1990,18 @@ function renderEtfCards() {
 
 function renderDynamicOverlapAndSectors() {
   const scope = computeDynamicPortfolioScope();
-  const modeTag = scope.useRealWeights ? "（已計 2× 槓桿 · 總和 100%）" : "";
-  document.getElementById("overlap-scope-label").textContent = `計算標的：${scope.fetched.join(" + ")}${modeTag}`;
-
   const topList = (scope.top10 && scope.top10.length) ? scope.top10 : scope.overlaps;
+  const top10Rows = topList.slice(0, 10);
+  const getW = o => (scope.useRealWeights ? o.norm_weight : o.sum_weight);
+  const top10Sum = top10Rows.reduce((s, o) => s + getW(o), 0);
+  const top3Sum = top10Rows.slice(0, 3).reduce((s, o) => s + getW(o), 0);
+  const concCol = top10Sum >= 55 ? "var(--error)" : (top10Sum >= 40 ? "var(--warning)" : "var(--success)");
+
+  const modeTag = scope.useRealWeights ? "（已計 2× 槓桿 · 全倉 100%）" : "";
+  document.getElementById("overlap-scope-label").innerHTML = top10Rows.length
+    ? `<span>${scope.fetched.join(" + ")}${modeTag}</span> <span class="ml-1 px-2 py-0.5 rounded-full font-bold tabular-nums" style="background:color-mix(in srgb,${concCol} 16%,transparent);color:${concCol};">Top 10 合計 ${top10Sum.toFixed(1)}% · Top 3 ${top3Sum.toFixed(1)}%</span>`
+    : `計算標的：${scope.fetched.join(" + ")}${modeTag}`;
+
   const tblEl = document.getElementById("dynamic-overlap-table");
   const stockMetrics = DATA.stock_metrics || {};
 
@@ -2020,10 +2029,11 @@ function renderDynamicOverlapAndSectors() {
     </svg>`;
   };
 
-  if (!topList.length) {
+  if (!top10Rows.length) {
     tblEl.innerHTML = `<div class="text-xs p-3" style="color:var(--muted-foreground);">尚無可用底層持股資料。</div>`;
   } else {
     const colHdr = scope.useRealWeights ? "組合佔比" : "合計權重";
+    const restPct = Math.max(0, 100 - top10Sum);
     tblEl.innerHTML = `<table class="w-full text-xs text-left border-collapse tabular-nums" style="min-width:560px;">
       <thead>
         <tr class="border-b" style="border-color:var(--border);color:var(--muted-foreground);">
@@ -2035,7 +2045,7 @@ function renderDynamicOverlapAndSectors() {
         </tr>
       </thead>
       <tbody>
-        ${topList.slice(0, 10).map((ov, idx) => {
+        ${top10Rows.map((ov, idx) => {
           const badges = ov.etfs.map(e => {
             const m = getEtfMeta(e.etf);
             return `<span class="inline-block mr-1 px-1.5 py-0.2 rounded text-[10px]" style="background:color-mix(in srgb,${m.color} 16%,transparent);color:${m.color};">${e.etf} ${e.weight_pct.toFixed(1)}%</span>`;
@@ -2070,9 +2080,7 @@ function renderDynamicOverlapAndSectors() {
             </div>`;
           }
 
-          const valCell = scope.useRealWeights
-            ? `<strong>${ov.norm_weight.toFixed(1)}%</strong>`
-            : `<strong>${ov.sum_weight.toFixed(1)}%</strong>`;
+          const valCell = `<strong>${getW(ov).toFixed(1)}%</strong>`;
           return `<tr class="border-b" style="border-color:var(--card-border);">
             <td class="py-2 pr-1.5 font-bold align-middle" style="color:var(--muted-foreground);">${idx + 1}</td>
             <td class="py-2 pr-2 align-middle">
@@ -2085,6 +2093,16 @@ function renderDynamicOverlapAndSectors() {
           </tr>`;
         }).join("")}
       </tbody>
+      <tfoot>
+        <tr class="border-t-2" style="border-color:var(--border);background:color-mix(in srgb,${concCol} 7%,var(--card));">
+          <td class="py-2 pr-1.5 font-bold" style="color:${concCol};">Σ</td>
+          <td colspan="3" class="py-2 pr-2">
+            <span class="font-bold">前十大底層持股合計（集中度）</span>
+            <span class="ml-2 text-[11px]" style="color:var(--muted-foreground);">前三大佔 <strong style="color:var(--foreground);">${top3Sum.toFixed(1)}%</strong>${scope.useRealWeights ? ` · 其餘分散持股約 <strong>${restPct.toFixed(1)}%</strong>` : ""}</span>
+          </td>
+          <td class="py-2 pl-2 text-right font-extrabold text-[13px]" style="color:${concCol};">${top10Sum.toFixed(1)}%</td>
+        </tr>
+      </tfoot>
     </table>`;
   }
 
@@ -2142,10 +2160,16 @@ function renderDynamicOverlapAndSectors() {
     }).join("") || `<div class="text-xs" style="color:var(--muted-foreground);">尚無地區資料</div>`;
 
     if (regNote) {
-      const regUpd = DATA.meta?.regions_last_updated ? `（每季自動更新 · 基準 ${DATA.meta.regions_last_updated}）` : "（每季自動更新）";
+      const secGeo = DATA.meta?.sec_edgar_geo || {};
+      const secCnt = Number(secGeo.stocks_verified || 0);
+      const secTot = Number(secGeo.stocks_total || 0);
+      const regUpd = DATA.meta?.regions_last_updated ? `每季自動更新 · 基準 ${DATA.meta.regions_last_updated}` : "每季自動更新";
+      const secTag = secCnt > 0
+        ? `SEC EDGAR 官方 10-K/20-F 財報（已核對 ${secCnt}/${secTot || secCnt} 檔核心股 · ${regUpd}）`
+        : `最新前十大持股 10-K 估算（${regUpd}）`;
       regNote.textContent = REGION_MODE === "dom"
-        ? `依最新前十大持倉推算掛牌註冊地${regUpd} × 每日實盤權重加權（含 2× 槓桿）。`
-        : `依最新前十大持倉與 10-K 營收估算${regUpd} × 每日實盤權重加權（含 2× 槓桿）。`;
+        ? `來源：SEC EDGAR 官方註冊地（${regUpd}）× 每日實盤權重加權（含 2× 槓桿）。`
+        : `來源：${secTag} × 每日實盤權重加權（含 2× 槓桿）。`;
     }
     document.querySelectorAll(".region-mode-btn").forEach(btn => {
       btn.classList.toggle("active", btn.dataset.regionMode === REGION_MODE);
@@ -3137,8 +3161,13 @@ function renderSocialSentiment() {
   }
 
   const topPills = tickers.slice(0, 5).map(t => {
-    const sc = typeof t.bull_pct === "number" ? (t.bull_pct >= 58 ? "var(--success)" : (t.bull_pct <= 42 ? "var(--error)" : "var(--warning)")) : "var(--muted-foreground)";
-    const bStr = typeof t.bull_pct === "number" ? ` <span style="color:${sc};font-weight:700;">${Math.round(t.bull_pct)}%多</span>` : "";
+    const hasB = typeof t.bull_pct === "number";
+    const sc = hasB ? (t.bull_pct >= 58 ? "var(--success)" : (t.bull_pct <= 45 ? "var(--error)" : "var(--warning)")) : "var(--muted-foreground)";
+    const bStr = hasB
+      ? (t.bull_pct <= 45
+          ? ` <span style="color:${sc};font-weight:700;">${Math.round(100 - t.bull_pct)}%空</span>`
+          : ` <span style="color:${sc};font-weight:700;">${Math.round(t.bull_pct)}%多</span>`)
+      : ` <span style="color:var(--muted-foreground);font-size:9.5px;">無標籤</span>`;
     return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10.5px] tabular-nums" style="background:var(--card);border-color:var(--border);">
       <strong>${t.ticker}</strong><span style="color:var(--muted-foreground);">${t.mentions}</span>${bStr}
     </span>`;
