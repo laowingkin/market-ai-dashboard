@@ -255,6 +255,11 @@
         </div>
         <div class="flex items-center gap-1.5 text-xs tabular-nums flex-wrap">
           <div id="header-quotes" class="flex items-center gap-1.5 flex-wrap"></div>
+          <button id="toggle-dollar-btn" class="pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer" title="預設隱藏金額，點擊顯示／隱藏">👁️ 顯示金額</button>
+          <button id="refresh-whole-btn" class="pill-btn active px-3 py-1 rounded-md text-xs cursor-pointer flex items-center gap-1 shadow-sm" title="即時同步 Google Sheet 並全頁重算所有數據與 AI 總結">
+            <span id="refresh-icon">🔄</span>
+            <span id="refresh-btn-label">刷新整個儀表板</span>
+          </button>
           <button id="lock-dashboard-btn" class="hidden pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer" title="立即鎖定並清除本機記住的密碼">🔒 鎖定</button>
           <button id="open-sync-modal" class="pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer" title="設定一鍵雲端全量抓取">⚙️ 雲端設定</button>
           <button id="theme-toggle" class="pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer" title="切換深色／淺色模式">☀️ 淺色</button>
@@ -273,6 +278,9 @@
   </header>
 
   <main class="max-w-7xl mx-auto px-4 sm:px-6 py-4 space-y-5">
+
+    <!-- Global Live Cloud Refresh Progress Banner (Visible Across All Tabs) -->
+    <div id="cloud-progress-box" class="hidden p-3 rounded-lg border text-xs space-y-1.5" style="border-color:var(--primary);background:color-mix(in srgb,var(--primary) 10%,var(--content));"></div>
 
     <!-- TOP EXECUTIVE SUMMARY (VERY TOP OF DASHBOARD, INCLUDES BETA SECTION!) -->
     <section id="sec-exec-summary" class="card p-4 sm:p-5 border-2" style="border-color: color-mix(in srgb, var(--primary) 65%, var(--border));">
@@ -303,12 +311,7 @@
           <span id="scope-sync-pill" class="text-[11px] px-2 py-0.5 rounded-full tabular-nums" style="background:color-mix(in srgb,var(--success) 16%,transparent);color:var(--success);">自動同步中</span>
         </div>
         <div class="flex items-center gap-1.5 flex-wrap">
-          <button id="toggle-dollar-btn" class="pill-btn px-2.5 py-1.5 rounded-lg text-xs cursor-pointer" title="預設隱藏金額，點擊顯示／隱藏">👁️ 顯示金額</button>
           <a href="https://docs.google.com/spreadsheets/d/1_b0ZvlANuwgXjpwy4Nu5Gm_TVPl6VaLQl9KCJzihWZ4/edit?gid=678015991#gid=678015991" target="_blank" rel="noopener noreferrer" class="pill-btn px-2.5 py-1.5 rounded-lg text-xs no-underline">📄 Beta 試算表 ↗</a>
-          <button id="refresh-whole-btn" class="pill-btn active px-3.5 py-1.5 rounded-lg text-xs cursor-pointer flex items-center gap-1.5 shadow-sm">
-            <span id="refresh-icon">🔄</span>
-            <span id="refresh-btn-label">刷新整個儀表板</span>
-          </button>
         </div>
       </div>
 
@@ -317,9 +320,6 @@
 
       <!-- Synced Non-Zero Active ETF Chips (Read-Only, Driven by Beta Sheet) -->
       <div id="active-etf-chips" class="flex flex-wrap items-center gap-1.5"></div>
-
-      <!-- Pending / Live Cloud Refresh Progress Banner -->
-      <div id="cloud-progress-box" class="hidden p-3 rounded-lg border text-xs space-y-1.5" style="border-color:var(--primary);background:color-mix(in srgb,var(--primary) 10%,var(--content));"></div>
 
       <!-- Beta Sheet Portfolio KPIs + Target vs Current Beta Control + Simplified Beta Curve -->
       <div id="beta-portfolio-body" class="space-y-4"></div>
@@ -3547,6 +3547,7 @@ async function testGitHubToken(rawToken) {
  * Full-Dashboard Live Refresh (v3.2 — clock-independent, instant raw-GitHub reload, clear diagnostics)
  */
 async function refreshWholeDashboard() {
+  if (window.scrollY > 120) window.scrollTo({ top: 0, behavior: "smooth" });
   LAST_CLOUD_ERROR = "";
   const token = getSavedToken();
 
