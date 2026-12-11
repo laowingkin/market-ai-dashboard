@@ -2367,13 +2367,19 @@ def main() -> None:
     data["meta"]["active_etfs"] = active_etfs
     data["meta"]["encrypted"] = bool(dash_pwd)
 
+    trig_tok = os.environ.get("DASHBOARD_TRIGGER_TOKEN", "").strip()
     if dash_pwd:
+        if trig_tok:
+            data["_trigger_token"] = trig_tok
+        else:
+            data.pop("_trigger_token", None)
         envelope = encrypt_dashboard_payload(data, dash_pwd)
         ENC_DATA_PATH.write_text(json.dumps(envelope, separators=(",", ":")) + "\n", encoding="utf-8")
         if DATA_PATH.exists():
             DATA_PATH.unlink()
         print("[INFO] Encrypted dashboard payload (AES-256-GCM / PBKDF2-600k) -> data/dashboard_data.enc (plaintext removed)", flush=True)
     else:
+        data.pop("_trigger_token", None)
         DATA_PATH.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         print("[WARN] DASHBOARD_PASSWORD not set; wrote plaintext data/dashboard_data.json", flush=True)
 

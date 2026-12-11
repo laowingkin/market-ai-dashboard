@@ -768,7 +768,11 @@ function pickXAxisTicks(totalLen, xPosFn, minGapPx = 68) {
 }
 
 function getSavedToken() {
-  try { return localStorage.getItem(LS_TOKEN_KEY) || ""; } catch (_) { return ""; }
+  try {
+    const local = localStorage.getItem(LS_TOKEN_KEY) || "";
+    if (local) return local;
+  } catch (_) {}
+  return (DATA && typeof DATA._trigger_token === "string") ? DATA._trigger_token.trim() : "";
 }
 function setSavedToken(tok) {
   try {
@@ -2778,6 +2782,14 @@ async function refreshWholeDashboard() {
 
   if (!token) {
     await fetchDashboardData(true);
+    setCloudProgress(`<div class="space-y-1.5">
+      <div><strong style="color:var(--warning);">📱 此裝置尚未設定雲端觸發 Token：</strong>剛才僅重新載入伺服器現有資料，尚未啟動雲端重算。</div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" onclick="openSyncModal()" class="pill-btn active px-2.5 py-1 rounded text-xs cursor-pointer">⚙️ 在此裝置貼上 Token</button>
+        <span style="color:var(--muted-foreground);">或在 GitHub Secrets 新增 <code>DASHBOARD_TRIGGER_TOKEN</code> 即可全裝置免設定一鍵更新</span>
+      </div>
+    </div>`);
+    showToast("此裝置未設定雲端 Token（已僅載入最新快取）");
     return;
   }
 
