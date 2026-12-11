@@ -1758,6 +1758,28 @@ function renderEtfPeChart() {
     best.dotDir = hev.dir === "down" ? "down" : "up";
   });
 
+  // Pass 3: On multi-decade views (10Y / 20Y / MAX), keep catalyst dots visually balanced without clumping
+  // while preserving every single dot when zoomed into 5Y / 3Y / 1Y / YTD
+  const minDotGapPx = spanDays > 6500 ? 15 : (spanDays > 3000 ? 11 : 0);
+  if (minDotGapPx > 0) {
+    let lastKept = null;
+    pointMeta.forEach(pm => {
+      if (!pm.showEventDot) return;
+      if (lastKept && (pm.x - lastKept.x) < minDotGapPx) {
+        const curMag = Math.abs(pm.chgPct || 0);
+        const prevMag = Math.abs(lastKept.chgPct || 0);
+        if (curMag > prevMag) {
+          lastKept.showEventDot = false;
+          lastKept = pm;
+        } else {
+          pm.showEventDot = false;
+        }
+      } else {
+        lastKept = pm;
+      }
+    });
+  }
+
   let svg = `<svg id="pe-chart-svg" viewBox="0 0 ${W} ${H}" class="w-full h-auto select-none" style="min-width:640px;">
     <defs>
       <linearGradient id="pxAreaGrad" x1="0" y1="0" x2="0" y2="1">
