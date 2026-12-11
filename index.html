@@ -1097,7 +1097,7 @@ function renderHeader() {
       const usd = Number(aiRun.cost_usd || 0);
       const hkd = usd * 7.78;
       const tierZh = aiRun.rate_tier === "peak" ? "尖峰費率" : "離峰半價";
-      aiBadge.textContent = `🤖 ${aiRun.provider || "DeepSeek"} 本次：${totK} tok · ~$${usd.toFixed(4)}（HK$${hkd.toFixed(2)}）`;
+      aiBadge.textContent = `🤖 ${aiRun.provider || "DeepSeek"} 本次：${totK} tok · ~HK$${hkd.toFixed(2)}`;
       aiBadge.title = `模型：${aiRun.model || "deepseek-flash"}（${tierZh}，共 ${aiRun.calls || 1} 次呼叫）\n輸入：${Number(aiRun.input_tokens || 0).toLocaleString("en-US")} tok（快取命中 ${Number(aiRun.cache_hit_tokens || 0).toLocaleString("en-US")}）\n輸出：${Number(aiRun.output_tokens || 0).toLocaleString("en-US")} tok\n合計：${Number(aiRun.total_tokens || 0).toLocaleString("en-US")} tok｜估算費用：$${usd.toFixed(5)} USD（約 HK$${hkd.toFixed(2)}）`;
       aiBadge.classList.remove("hidden");
     } else {
