@@ -112,6 +112,19 @@ CORE_DEFAULTS: dict[str, dict[str, Any]] = {
             {"sector": "醫療保健", "weight_pct": 6.1},
             {"sector": "必需消費", "weight_pct": 5.8},
         ],
+        "regions_rev": [
+            {"region": "美國", "weight_pct": 51.0},
+            {"region": "歐洲", "weight_pct": 18.0},
+            {"region": "中國（含港澳）", "weight_pct": 13.0},
+            {"region": "亞太其他（台日韓等）", "weight_pct": 11.0},
+            {"region": "其他地區", "weight_pct": 7.0},
+        ],
+        "regions_dom": [
+            {"region": "美國", "weight_pct": 97.2},
+            {"region": "歐洲", "weight_pct": 1.5},
+            {"region": "中國（含港澳）", "weight_pct": 0.8},
+            {"region": "亞太其他（台日韓等）", "weight_pct": 0.5},
+        ],
     },
     "SPMO": {
         "name": "Invesco S&P 500 Momentum",
@@ -141,6 +154,18 @@ CORE_DEFAULTS: dict[str, dict[str, Any]] = {
             {"sector": "工業", "weight_pct": 10.1},
             {"sector": "通訊服務", "weight_pct": 9.8},
         ],
+        "regions_rev": [
+            {"region": "美國", "weight_pct": 60.0},
+            {"region": "歐洲", "weight_pct": 15.0},
+            {"region": "中國（含港澳）", "weight_pct": 9.5},
+            {"region": "亞太其他（台日韓等）", "weight_pct": 9.5},
+            {"region": "其他地區", "weight_pct": 6.0},
+        ],
+        "regions_dom": [
+            {"region": "美國", "weight_pct": 99.0},
+            {"region": "歐洲", "weight_pct": 0.5},
+            {"region": "其他地區", "weight_pct": 0.5},
+        ],
     },
     "USD": {
         "name": "ProShares Ultra Semiconductors",
@@ -165,6 +190,18 @@ CORE_DEFAULTS: dict[str, dict[str, Any]] = {
         ],
         "sectors": [
             {"sector": "資訊科技", "weight_pct": 100.0},
+        ],
+        "regions_rev": [
+            {"region": "美國", "weight_pct": 34.0},
+            {"region": "中國（含港澳）", "weight_pct": 25.0},
+            {"region": "亞太其他（台日韓等）", "weight_pct": 24.0},
+            {"region": "歐洲", "weight_pct": 11.0},
+            {"region": "其他地區", "weight_pct": 6.0},
+        ],
+        "regions_dom": [
+            {"region": "美國", "weight_pct": 96.5},
+            {"region": "歐洲", "weight_pct": 2.0},
+            {"region": "亞太其他（台日韓等）", "weight_pct": 1.5},
         ],
     },
     "QLD": {
@@ -195,6 +232,19 @@ CORE_DEFAULTS: dict[str, dict[str, Any]] = {
             {"sector": "醫療保健", "weight_pct": 6.1},
             {"sector": "必需消費", "weight_pct": 5.8},
         ],
+        "regions_rev": [
+            {"region": "美國", "weight_pct": 51.0},
+            {"region": "歐洲", "weight_pct": 18.0},
+            {"region": "中國（含港澳）", "weight_pct": 13.0},
+            {"region": "亞太其他（台日韓等）", "weight_pct": 11.0},
+            {"region": "其他地區", "weight_pct": 7.0},
+        ],
+        "regions_dom": [
+            {"region": "美國", "weight_pct": 97.2},
+            {"region": "歐洲", "weight_pct": 1.5},
+            {"region": "中國（含港澳）", "weight_pct": 0.8},
+            {"region": "亞太其他（台日韓等）", "weight_pct": 0.5},
+        ],
     },
     "VOO": {
         "name": "Vanguard S&P 500 ETF",
@@ -224,8 +274,64 @@ CORE_DEFAULTS: dict[str, dict[str, Any]] = {
             {"sector": "非必需消費", "weight_pct": 10.6},
             {"sector": "通訊服務", "weight_pct": 9.3},
         ],
+        "regions_rev": [
+            {"region": "美國", "weight_pct": 59.0},
+            {"region": "歐洲", "weight_pct": 14.5},
+            {"region": "亞太其他（台日韓等）", "weight_pct": 10.5},
+            {"region": "中國（含港澳）", "weight_pct": 7.5},
+            {"region": "其他地區", "weight_pct": 8.5},
+        ],
+        "regions_dom": [
+            {"region": "美國", "weight_pct": 99.0},
+            {"region": "歐洲", "weight_pct": 0.5},
+            {"region": "其他地區", "weight_pct": 0.5},
+        ],
     },
 }
+
+
+def infer_etf_regions(sym: str, name: str, category: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Return (regions_rev, regions_dom) for any ETF based on CORE_DEFAULTS or name/category heuristics."""
+    core = CORE_DEFAULTS.get(sym)
+    if core and core.get("regions_rev") and core.get("regions_dom"):
+        return core["regions_rev"], core["regions_dom"]
+    txt = f"{sym} {name} {category}".lower()
+    if any(k in txt for k in ("china", "csi", "hang seng", "kweb", "fxi", "mchi", "yinn")):
+        return (
+            [{"region": "中國（含港澳）", "weight_pct": 86.0}, {"region": "亞太其他（台日韓等）", "weight_pct": 6.0}, {"region": "美國", "weight_pct": 4.0}, {"region": "其他地區", "weight_pct": 4.0}],
+            [{"region": "中國（含港澳）", "weight_pct": 98.0}, {"region": "其他地區", "weight_pct": 2.0}],
+        )
+    if any(k in txt for k in ("taiwan", "ewt")):
+        return (
+            [{"region": "美國", "weight_pct": 45.0}, {"region": "亞太其他（台日韓等）", "weight_pct": 28.0}, {"region": "中國（含港澳）", "weight_pct": 16.0}, {"region": "歐洲", "weight_pct": 11.0}],
+            [{"region": "亞太其他（台日韓等）", "weight_pct": 99.0}, {"region": "其他地區", "weight_pct": 1.0}],
+        )
+    if any(k in txt for k in ("japan", "ewj", "nikkei")):
+        return (
+            [{"region": "亞太其他（台日韓等）", "weight_pct": 58.0}, {"region": "美國", "weight_pct": 22.0}, {"region": "中國（含港澳）", "weight_pct": 10.0}, {"region": "歐洲", "weight_pct": 10.0}],
+            [{"region": "亞太其他（台日韓等）", "weight_pct": 99.0}, {"region": "其他地區", "weight_pct": 1.0}],
+        )
+    if any(k in txt for k in ("europe", "euro", "vgk", "ezu", "fez")):
+        return (
+            [{"region": "歐洲", "weight_pct": 52.0}, {"region": "美國", "weight_pct": 24.0}, {"region": "中國（含港澳）", "weight_pct": 10.0}, {"region": "其他地區", "weight_pct": 14.0}],
+            [{"region": "歐洲", "weight_pct": 98.0}, {"region": "其他地區", "weight_pct": 2.0}],
+        )
+    if any(k in txt for k in ("emerging", "vwo", "eem", "iemg")):
+        return (
+            [{"region": "中國（含港澳）", "weight_pct": 28.0}, {"region": "亞太其他（台日韓等）", "weight_pct": 42.0}, {"region": "其他地區", "weight_pct": 18.0}, {"region": "美國", "weight_pct": 12.0}],
+            [{"region": "亞太其他（台日韓等）", "weight_pct": 52.0}, {"region": "中國（含港澳）", "weight_pct": 28.0}, {"region": "其他地區", "weight_pct": 20.0}],
+        )
+    if any(k in txt for k in ("international", "ex-us", "vxus", "vea", "efa", "ixus")):
+        return (
+            [{"region": "歐洲", "weight_pct": 38.0}, {"region": "亞太其他（台日韓等）", "weight_pct": 30.0}, {"region": "美國", "weight_pct": 14.0}, {"region": "中國（含港澳）", "weight_pct": 8.0}, {"region": "其他地區", "weight_pct": 10.0}],
+            [{"region": "歐洲", "weight_pct": 42.0}, {"region": "亞太其他（台日韓等）", "weight_pct": 36.0}, {"region": "中國（含港澳）", "weight_pct": 8.0}, {"region": "其他地區", "weight_pct": 14.0}],
+        )
+    if any(k in txt for k in ("semiconductor", "soxx", "smh", "soxl")):
+        return CORE_DEFAULTS["USD"]["regions_rev"], CORE_DEFAULTS["USD"]["regions_dom"]
+    if any(k in txt for k in ("nasdaq", "qqqm", "tqqq", "xlk", "vgt")):
+        return CORE_DEFAULTS["QQQ"]["regions_rev"], CORE_DEFAULTS["QQQ"]["regions_dom"]
+    # Default US equity ETF
+    return CORE_DEFAULTS["VOO"]["regions_rev"], CORE_DEFAULTS["VOO"]["regions_dom"]
 
 
 def safe_get(url: str, timeout: int = 20) -> requests.Response | None:
@@ -912,6 +1018,7 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
 
         top_h_str = " · ".join(f"{h['symbol']} {h['weight_pct']:.1f}%" for h in holdings[:5]) if holdings else "個股／未揭露明細"
         sec_str = "、".join(f"{s['sector']} {s['weight_pct']:.0f}%" for s in sectors[:3]) if sectors else (yf_d.get("category") or "全市場／主題")
+        regions_rev, regions_dom = infer_etf_regions(sym, name, str(yf_d.get("category") or ""))
 
         new_catalog[sym] = {
             "symbol": sym,
@@ -927,6 +1034,8 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
             "pe_source": pe_source,
             "holdings": holdings[:10],
             "sectors": sectors[:6],
+            "regions_rev": regions_rev,
+            "regions_dom": regions_dom,
             "top_holdings": top_h_str,
             "sector_focus": sec_str,
         }

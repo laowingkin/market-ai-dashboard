@@ -397,6 +397,18 @@
             <span class="text-[11px]" style="color:var(--muted-foreground);">已計 2× 槓桿 · 總和 100%</span>
           </div>
           <div id="dynamic-sector-bars" class="space-y-2.5 text-xs"></div>
+
+          <div id="region-breakdown-wrap" class="pt-3.5 border-t space-y-2.5" style="border-color:var(--card-border);">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <h4 class="text-sm font-bold m-0">🌍 實盤組合地區分佈</h4>
+              <div class="flex items-center gap-1" id="region-mode-btns">
+                <button type="button" data-region-mode="rev" class="region-mode-btn pill-btn active px-2 py-0.5 rounded text-[10.5px] cursor-pointer">營收來源</button>
+                <button type="button" data-region-mode="dom" class="region-mode-btn pill-btn px-2 py-0.5 rounded text-[10.5px] cursor-pointer">掛牌地</button>
+              </div>
+            </div>
+            <div id="dynamic-region-bars" class="space-y-2 text-xs"></div>
+            <div id="region-mode-note" class="text-[10.5px] leading-snug" style="color:var(--muted-foreground);"></div>
+          </div>
         </div>
       </div>
 
@@ -734,6 +746,7 @@ let SELECTED_PE_ETF = "";
 let ETF_RANGE = "10Y+";
 let VIX_RANGE = "1Y";
 let CNN_RANGE = "6M";
+let REGION_MODE = "rev";
 let SHOW_DOLLARS = false;
 let SHOW_MEANS = true;
 let FACTSET_MODE = "revtrend";
@@ -943,7 +956,46 @@ function computeDynamicPortfolioScope() {
     .map(([sector, sum]) => ({ sector, avg_weight_pct: +(sum / Math.max(1e-9, secWeightSum)).toFixed(1) }))
     .sort((a, b) => b.avg_weight_pct - a.avg_weight_pct);
 
-  return { bench, fetched, top10: allStocks.slice(0, 10), overlaps, aggSectors, useRealWeights, realWeights, totalEffLev };
+  // Aggregate Geographic Exposure (leveraged-normalized to 100%, both Revenue Geography & Listing Domicile)
+  const defaultRegionFallback = (sym, key) => {
+    const revMap = {
+      QQQ: [{ region: "美國", weight_pct: 51.0 }, { region: "歐洲", weight_pct: 18.0 }, { region: "中國（含港澳）", weight_pct: 13.0 }, { region: "亞太其他（台日韓等）", weight_pct: 11.0 }, { region: "其他地區", weight_pct: 7.0 }],
+      QLD: [{ region: "美國", weight_pct: 51.0 }, { region: "歐洲", weight_pct: 18.0 }, { region: "中國（含港澳）", weight_pct: 13.0 }, { region: "亞太其他（台日韓等）", weight_pct: 11.0 }, { region: "其他地區", weight_pct: 7.0 }],
+      SPMO: [{ region: "美國", weight_pct: 60.0 }, { region: "歐洲", weight_pct: 15.0 }, { region: "中國（含港澳）", weight_pct: 9.5 }, { region: "亞太其他（台日韓等）", weight_pct: 9.5 }, { region: "其他地區", weight_pct: 6.0 }],
+      USD: [{ region: "美國", weight_pct: 34.0 }, { region: "中國（含港澳）", weight_pct: 25.0 }, { region: "亞太其他（台日韓等）", weight_pct: 24.0 }, { region: "歐洲", weight_pct: 11.0 }, { region: "其他地區", weight_pct: 6.0 }],
+      VOO: [{ region: "美國", weight_pct: 59.0 }, { region: "歐洲", weight_pct: 14.5 }, { region: "亞太其他（台日韓等）", weight_pct: 10.5 }, { region: "中國（含港澳）", weight_pct: 7.5 }, { region: "其他地區", weight_pct: 8.5 }]
+    };
+    const domMap = {
+      QQQ: [{ region: "美國", weight_pct: 97.2 }, { region: "歐洲", weight_pct: 1.5 }, { region: "中國（含港澳）", weight_pct: 0.8 }, { region: "亞太其他（台日韓等）", weight_pct: 0.5 }],
+      QLD: [{ region: "美國", weight_pct: 97.2 }, { region: "歐洲", weight_pct: 1.5 }, { region: "中國（含港澳）", weight_pct: 0.8 }, { region: "亞太其他（台日韓等）", weight_pct: 0.5 }],
+      SPMO: [{ region: "美國", weight_pct: 99.0 }, { region: "歐洲", weight_pct: 0.5 }, { region: "其他地區", weight_pct: 0.5 }],
+      USD: [{ region: "美國", weight_pct: 96.5 }, { region: "歐洲", weight_pct: 2.0 }, { region: "亞太其他（台日韓等）", weight_pct: 1.5 }],
+      VOO: [{ region: "美國", weight_pct: 99.0 }, { region: "歐洲", weight_pct: 0.5 }, { region: "其他地區", weight_pct: 0.5 }]
+    };
+    return (key === "regions_dom" ? domMap[sym] || domMap.VOO : revMap[sym] || revMap.VOO);
+  };
+
+  const aggRegionsBy = key => {
+    const acc = {};
+    let wSum = 0;
+    secTarget.forEach(sym => {
+      const m = DATA.etf_catalog[sym] || {};
+      const regs = (Array.isArray(m[key]) && m[key].length) ? m[key] : defaultRegionFallback(sym, key);
+      const w = useRealWeights ? ((realWeights[sym] || 0) * levMult(sym, m)) : 1;
+      if (w <= 0) return;
+      wSum += w;
+      regs.forEach(r => { acc[r.region] = (acc[r.region] || 0) + w * Number(r.weight_pct || 0); });
+    });
+    return Object.entries(acc)
+      .map(([region, sum]) => ({ region, avg_weight_pct: +(sum / Math.max(1e-9, wSum)).toFixed(1) }))
+      .filter(r => r.avg_weight_pct >= 0.3)
+      .sort((a, b) => b.avg_weight_pct - a.avg_weight_pct);
+  };
+
+  const aggRegionsRev = aggRegionsBy("regions_rev");
+  const aggRegionsDom = aggRegionsBy("regions_dom");
+
+  return { bench, fetched, top10: allStocks.slice(0, 10), overlaps, aggSectors, aggRegionsRev, aggRegionsDom, useRealWeights, realWeights, totalEffLev };
 }
 
 function renderHeader() {
@@ -2031,10 +2083,10 @@ function renderDynamicOverlapAndSectors() {
     callout.innerHTML = `<strong style="color:var(--success);">✅ 低重疊結構：</strong>目前實盤持倉前十大成分股分散度良好。`;
   }
 
-  // Aggregate Sector Bars (show up to 7 sectors cleanly)
+  // Aggregate Sector Bars (show top 5 sectors to keep balanced height with Region Breakdown below)
   const secEl = document.getElementById("dynamic-sector-bars");
   const maxS = Math.max(...scope.aggSectors.map(s => s.avg_weight_pct), 50);
-  secEl.innerHTML = scope.aggSectors.slice(0, 7).map(s => {
+  secEl.innerHTML = scope.aggSectors.slice(0, 5).map(s => {
     const w = Math.min(100, (s.avg_weight_pct / maxS) * 100);
     return `<div class="space-y-1">
       <div class="flex justify-between tabular-nums"><span>${s.sector}</span><strong>${s.avg_weight_pct.toFixed(1)}%</strong></div>
@@ -2043,6 +2095,47 @@ function renderDynamicOverlapAndSectors() {
       </div>
     </div>`;
   }).join("") || `<div class="text-xs" style="color:var(--muted-foreground);">尚無板塊資料</div>`;
+
+  // Aggregate Region Breakdown (Revenue Geography vs Listing Domicile, leveraged-normalized to 100%)
+  const regEl = document.getElementById("dynamic-region-bars");
+  const regNote = document.getElementById("region-mode-note");
+  if (regEl) {
+    const regList = REGION_MODE === "dom" ? (scope.aggRegionsDom || []) : (scope.aggRegionsRev || []);
+    const regionMeta = {
+      "美國": { flag: "🇺🇸", col: "var(--chart-1)" },
+      "歐洲": { flag: "🇪🇺", col: "var(--chart-4)" },
+      "中國（含港澳）": { flag: "🇨🇳", col: "var(--error)" },
+      "亞太其他（台日韓等）": { flag: "🌏", col: "var(--chart-2)" },
+      "其他地區": { flag: "🌐", col: "var(--chart-3)" }
+    };
+    const maxR = Math.max(...regList.map(r => r.avg_weight_pct), 50);
+    regEl.innerHTML = regList.map(r => {
+      const rm = regionMeta[r.region] || { flag: "🌐", col: "var(--primary)" };
+      const w = Math.min(100, (r.avg_weight_pct / maxR) * 100);
+      return `<div class="space-y-1">
+        <div class="flex justify-between tabular-nums"><span>${rm.flag} ${r.region}</span><strong>${r.avg_weight_pct.toFixed(1)}%</strong></div>
+        <div class="w-full h-2 rounded-full overflow-hidden" style="background:var(--card);">
+          <div class="h-full rounded-full" style="width:${w.toFixed(1)}%;background:${rm.col};"></div>
+        </div>
+      </div>`;
+    }).join("") || `<div class="text-xs" style="color:var(--muted-foreground);">尚無地區資料</div>`;
+
+    if (regNote) {
+      regNote.textContent = REGION_MODE === "dom"
+        ? "依成分股主要掛牌註冊地加權（計入 2× 槓桿，總和 100%）。"
+        : "依成分股實際全球營收來源估算（計入 2× 槓桿），更能反映關稅與地緣曝險。";
+    }
+    document.querySelectorAll(".region-mode-btn").forEach(btn => {
+      btn.classList.toggle("active", btn.dataset.regionMode === REGION_MODE);
+      if (!btn.dataset.boundRegion) {
+        btn.dataset.boundRegion = "1";
+        btn.addEventListener("click", () => {
+          REGION_MODE = btn.dataset.regionMode;
+          renderDynamicOverlapAndSectors();
+        });
+      }
+    });
+  }
 }
 
 function renderFactSetChart() {
