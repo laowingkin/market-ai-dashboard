@@ -1397,6 +1397,272 @@ def parse_silicondata_table(url: str) -> dict[str, float]:
     return out
 
 
+def update_social_sentiment(data: dict[str, Any], active_etfs: list[str], today_str: str) -> str:
+    """
+    Fetch social media discussion buzz & bullish/bearish sentiment STRICTLY for held ETFs + Top 10 underlying holdings:
+    - Primary: ApeWisdom Public API (aggregates r/wallstreetbets, r/stocks, r/investing, r/options mentions, upvotes & 24h delta)
+    - Bonus 1: Tradestie Reddit WSB Sentiment API (bullish/bearish sentiment score)
+    - Bonus 2: StockTwits Public Symbol Stream (tagged Bullish vs Bearish ratio, circuit-broken cleanly on 403/429)
+    Maintains a rolling 90-day daily snapshot history for trend charting.
+    """
+    pa = data.get("portfolio_analysis") or {}
+    top10 = pa.get("top10_holdings") or pa.get("overlap_stocks") or []
+    ps_map = {
+        str(h.get("ticker", "")).upper(): float(h.get("live_weight_pct") or h.get("weight_pct") or 0.0)
+        for h in ((data.get("portfolio_sheet") or {}).get("holdings") or [])
+    }
+
+    target_meta: dict[str, dict[str, Any]] = {}
+    for sym in active_etfs:
+        s = sym.upper().strip()
+        if s:
+            target_meta[s] = {"ticker": s, "role": "持倉 ETF", "share_pct": round(ps_map.get(s, 0.0), 1), "order": len(target_meta)}
+    for item in top10[:10]:
+        tk = str(item.get("ticker") or "").upper().strip()
+        if tk and tk not in target_meta:
+            target_meta[tk] = {
+                "ticker": tk,
+                "role": "前十大持股",
+                "share_pct": round(float(item.get("norm_weight") or item.get("sum_weight") or 0.0), 1),
+                "order": len(target_meta),
+            }
+
+    if not target_meta:
+        return f"skipped (no tickers, {today_str})"
+
+    active_sources: list[str] = []
+
+    # 1. ApeWisdom Reddit All-Stocks API (pages 1..3 -> top ~300 stocks/ETFs)
+    ape_map: dict[str, dict[str, Any]] = {}
+    for page in (1, 2, 3):
+        try:
+            r = requests.get(
+                f"https://apewisdom.io/api/v1.0/filter/all-stocks/page/{page}",
+                headers={"User-Agent": HEADERS["User-Agent"], "Accept": "application/json"},
+                timeout=10,
+            )
+            if r.status_code != 200:
+                break
+            rows = (r.json() or {}).get("results") or []
+            if not rows:
+                break
+            for row in rows:
+                tk = str(row.get("ticker") or "").upper().strip()
+                if tk not in target_meta:
+                    continue
+                # Guard against generic currency mentions for ticker "USD"
+                nm_l = str(row.get("name") or "").lower()
+                if tk == "USD" and not any(k in nm_l for k in ("proshares", "ultra", "semi")):
+                    continue
+                m_now = int(row.get("mentions") or 0)
+                m_24h = int(row.get("mentions_24h_ago") or 0)
+                upv = int(row.get("upvotes") or 0)
+                rnk = int(row.get("rank") or 0)
+                rnk_24h = int(row.get("rank_24h_ago") or 0)
+                ape_map[tk] = {
+                    "mentions": m_now,
+                    "mentions_24h_ago": m_24h,
+                    "upvotes": upv,
+                    "rank": rnk,
+                    "rank_24h_ago": rnk_24h,
+                    "rank_delta": (rnk_24h - rnk) if (rnk > 0 and rnk_24h > 0) else 0,
+                }
+        except Exception as exc:
+            print(f"[INFO] ApeWisdom page {page}: {exc}", flush=True)
+            break
+    if ape_map:
+        active_sources.append("Reddit (ApeWisdom)")
+
+    # 2. Tradestie Reddit WSB Sentiment API (optional bullish/bearish score)
+    trad_map: dict[str, dict[str, Any]] = {}
+    try:
+        rt = requests.get(
+            "https://tradestie.com/api/v1/apps/reddit",
+            headers={"User-Agent": HEADERS["User-Agent"], "Accept": "application/json"},
+            timeout=8,
+        )
+        if rt.status_code == 200:
+            payload = rt.json()
+            if isinstance(payload, list):
+                for row in payload:
+                    tk = str(row.get("ticker") or "").upper().strip()
+                    if tk in target_meta and tk != "USD":
+                        sc = row.get("sentiment_score")
+                        trad_map[tk] = {
+                            "sentiment": str(row.get("sentiment") or ""),
+                            "score": float(sc) if isinstance(sc, (int, float)) else None,
+                            "comments": int(row.get("no_of_comments") or 0),
+                        }
+                if trad_map:
+                    active_sources.append("Reddit 情緒 (Tradestie)")
+    except Exception as exc:
+        print(f"[INFO] Tradestie sentiment skipped: {exc}", flush=True)
+
+    # 3. StockTwits Public Symbol Stream (top 8 portfolio tickers, circuit-breaker on 403/429)
+    st_map: dict[str, dict[str, Any]] = {}
+    st_candidates = [tk for tk in target_meta.keys() if tk != "USD"][:8]
+    st_blocked_streak = 0
+    for tk in st_candidates:
+        if st_blocked_streak >= 2:
+            break
+        try:
+            rs = requests.get(
+                f"https://api.stocktwits.com/api/2/streams/symbol/{tk}.json",
+                headers={
+                    "User-Agent": HEADERS["User-Agent"],
+                    "Accept": "application/json",
+                },
+                timeout=6,
+            )
+            if rs.status_code in (403, 429):
+                st_blocked_streak += 1
+                continue
+            if rs.status_code != 200:
+                continue
+            msgs = (rs.json() or {}).get("messages") or []
+            bull = 0
+            bear = 0
+            for m in msgs:
+                basic = (((m.get("entities") or {}).get("sentiment") or {}).get("basic") or "").lower()
+                if basic == "bullish":
+                    bull += 1
+                elif basic == "bearish":
+                    bear += 1
+            tagged = bull + bear
+            if tagged >= 2:
+                st_map[tk] = {
+                    "bull": bull,
+                    "bear": bear,
+                    "tagged": tagged,
+                    "bull_pct": round((bull / tagged) * 100.0, 1),
+                }
+        except Exception:
+            st_blocked_streak += 1
+            continue
+    if st_map:
+        active_sources.append("StockTwits")
+
+    prev_social = (data.get("sentiment") or {}).get("social") or {}
+    if not ape_map and not trad_map and not st_map:
+        return f"carried ({today_str})"
+
+    # Combine strictly portfolio tickers that have any social signal
+    ticker_rows: list[dict[str, Any]] = []
+    total_mentions = 0
+    prev_total_mentions = 0
+    bull_pcts: list[float] = []
+
+    for tk, meta in target_meta.items():
+        ap = ape_map.get(tk)
+        tr = trad_map.get(tk)
+        st = st_map.get(tk)
+        if not ap and not tr and not st:
+            continue
+
+        m_now = ap["mentions"] if ap else (tr["comments"] if tr else 0)
+        m_prev = ap["mentions_24h_ago"] if ap else 0
+        m_chg = round(((m_now - m_prev) / m_prev) * 100.0, 1) if m_prev > 0 else None
+        total_mentions += m_now
+        prev_total_mentions += m_prev
+
+        # Derive unified bull_pct (0..100) if StockTwits or Tradestie available
+        bull_pct = None
+        if st:
+            bull_pct = st["bull_pct"]
+        elif tr and tr.get("score") is not None:
+            # Tradestie score is roughly [-1, +1] -> map to [0, 100]
+            bull_pct = round(max(0.0, min(100.0, (tr["score"] + 1.0) * 50.0)), 1)
+        elif tr and tr.get("sentiment"):
+            bull_pct = 68.0 if tr["sentiment"].lower() == "bullish" else 32.0
+
+        if bull_pct is not None:
+            bull_pcts.append(bull_pct)
+
+        sent_lbl = None
+        if bull_pct is not None:
+            sent_lbl = "偏多" if bull_pct >= 58 else ("偏空" if bull_pct <= 42 else "中性")
+
+        srcs = []
+        if ap or tr:
+            srcs.append("Reddit")
+        if st:
+            srcs.append("StockTwits")
+
+        ticker_rows.append({
+            "ticker": tk,
+            "role": meta["role"],
+            "share_pct": meta["share_pct"],
+            "mentions": m_now,
+            "mentions_24h_ago": m_prev,
+            "mentions_chg_pct": m_chg,
+            "upvotes": ap["upvotes"] if ap else 0,
+            "rank": ap["rank"] if ap else None,
+            "rank_delta": ap["rank_delta"] if ap else 0,
+            "bull_pct": bull_pct,
+            "sentiment_label": sent_lbl,
+            "sources": srcs,
+        })
+
+    ticker_rows.sort(key=lambda x: (x["mentions"], x["share_pct"]), reverse=True)
+    tot_chg_pct = (
+        round(((total_mentions - prev_total_mentions) / prev_total_mentions) * 100.0, 1)
+        if prev_total_mentions > 0
+        else None
+    )
+    avg_bull_pct = round(sum(bull_pcts) / len(bull_pcts), 1) if bull_pcts else None
+
+    # Rolling 90-day history (seed yesterday from ApeWisdom's exact 24h-ago total on Day 1!)
+    history = list(prev_social.get("history") or [])
+    if not history and prev_total_mentions > 0:
+        try:
+            yest_str = (dt.datetime.strptime(today_str, "%Y-%m-%d") - dt.timedelta(days=1)).strftime("%Y-%m-%d")
+            history.append({
+                "d": yest_str,
+                "mentions": prev_total_mentions,
+                "bull_pct": avg_bull_pct,
+                "top_ticker": ticker_rows[0]["ticker"] if ticker_rows else "",
+            })
+        except Exception:
+            pass
+
+    today_pt = {
+        "d": today_str,
+        "mentions": total_mentions,
+        "chg_pct": tot_chg_pct,
+        "bull_pct": avg_bull_pct,
+        "top_ticker": ticker_rows[0]["ticker"] if ticker_rows else "",
+    }
+    if history and history[-1].get("d") == today_str:
+        history[-1] = today_pt
+    else:
+        history.append(today_pt)
+    history = history[-90:]
+
+    data.setdefault("sentiment", {})["social"] = {
+        "as_of": today_str,
+        "sources": active_sources,
+        "summary": {
+            "total_mentions": total_mentions,
+            "prev_total_mentions": prev_total_mentions,
+            "mentions_chg_pct": tot_chg_pct,
+            "tracked_count": len(ticker_rows),
+            "target_count": len(target_meta),
+            "avg_bull_pct": avg_bull_pct,
+            "top_buzzed": [r["ticker"] for r in ticker_rows[:3]],
+        },
+        "tickers": ticker_rows,
+        "history": history,
+    }
+
+    top_diag = ", ".join(f"{r['ticker']}({r['mentions']})" for r in ticker_rows[:5])
+    print(
+        f"[INFO] Portfolio social sentiment: {len(ticker_rows)}/{len(target_meta)} tickers, "
+        f"mentions={total_mentions} ({tot_chg_pct}%), sources={'+'.join(active_sources)}, top=[{top_diag}]",
+        flush=True,
+    )
+    return f"ok ({len(ticker_rows)} tickers, {total_mentions} mentions, {'+'.join(active_sources)}, {today_str})"
+
+
 def update_silicon_data(data: dict[str, Any], today_str: str) -> str:
     b200_map = parse_silicondata_table("https://www.silicondata.com/products/silicon-index/b200")
     h100_map = parse_silicondata_table("https://www.silicondata.com/products/silicon-index/h100")
@@ -2117,6 +2383,7 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
             "1w_ago": data["sentiment"].get("cnn", {}).get("one_week_ago"),
         },
         "aaii": data["sentiment"].get("aaii_weekly", [{}])[-1],
+        "social": (data["sentiment"].get("social") or {}).get("summary"),
     }
 
     system_msg = (
@@ -2128,7 +2395,7 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
         "- bullet_etf：只可用 etfs、top10_stocks、factset（ETF 與前十大個股 P/E 對比 10 年均值、集中度、FactSet 盈利修正與目標價）；嚴禁提本週單一公司財報新聞、AI GPU 租金或 VIX/CNN/AAII。\n"
         "- bullet_ai：只可用 ai_gpu（B200/H100 租金、長短約折價、Tokens/Day 與稼動率、Epoch ECI 模型效能榜首、OpenRouter 推理成本）；嚴禁提任何公司業績／月營收／新聞事件（如 TSMC、AVGO、NVDA 財報或醜聞一律只可放 bullet_news！）、嚴禁提個別 ETF 單日漲跌幅或聯儲局利率。\n"
         "- bullet_news：只可用 rich_news、zh_news、upcoming（過去一週宏觀／聯儲局／科技與晶片業績數字如 TSMC、AVGO、NVDA 等，及未來一週 CPI/FOMC/財報催化）；嚴禁重複 GPU 租金、Beta 達成率或 VIX/AAII/CNN 讀數。\n"
-        "- bullet_sentiment：只可用 vix、cnn、aaii（最新讀數、歷史均值對比與週變化，勿解釋指標定義）；嚴禁提個股新聞、FactSet、AI 算力或 Beta 達成率。\n"
+        "- bullet_sentiment：只可用 vix、cnn、aaii、social（最新讀數、歷史均值對比、週變化與持倉社群討論熱度，勿解釋指標定義）；嚴禁提個股新聞、FactSet、AI 算力或 Beta 達成率。\n"
         "【利好／利空標記規則】在 headline 與 5 個 bullet_* 欄位中，站在長線持有 active_etfs 的立場："
         "凡屬「利好／正面」（如較低 P/E 或低於 10 年均值、盈利預估上修、AI 算力需求強勁或推理成本大降、Beta 落於 95–105% 安全帶、市場恐懼浮現長線買點）用 [+文字+] 包起來（綠色粗體）；"
         "凡屬「利空／風險」（如高 P/E 溢價、盈利下修、鷹派加息、VIX 偏高放大 2× 槓桿風險、Beta 偏離、極度貪婪過熱）用 [-文字-] 包起來（紅色粗體）。"
@@ -2842,6 +3109,7 @@ def main() -> None:
     status["openrouter_api"] = update_openrouter_live(data, today_str)
     status["cnn_fear_greed"] = update_cnn_fear_greed(data, today_str)
     status["aaii_sentiment"] = update_aaii(data, today_str)
+    status["social_sentiment"] = update_social_sentiment(data, active_etfs, today_str)
     status["silicon_data_gpu"] = update_silicon_data(data, today_str)
     status["tokens_per_day"] = update_tokens_per_day(data, today_str)
     status["live_news_calendar"] = update_news_and_catalysts(data, active_etfs, today_str)
