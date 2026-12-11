@@ -284,6 +284,7 @@
         <div class="flex items-center gap-2 flex-wrap">
           <span class="text-[11px] flex items-center gap-2" style="color:var(--muted-foreground);">
             <span><strong style="color:var(--success);">● 綠色</strong> 利好持倉</span>
+            <span><strong style="color:var(--warning);">● 黃色</strong> 多空交織</span>
             <span><strong style="color:var(--error);">● 紅色</strong> 利空／風險</span>
           </span>
           <button id="toggle-exec-btn" class="pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer">收合總結</button>
@@ -309,6 +310,9 @@
           </button>
         </div>
       </div>
+
+      <!-- Unified Section-Top Key Summary (Green=Good / Yellow=Mixed / Red=Bad) -->
+      <div id="sec-summary-beta"></div>
 
       <!-- Synced Non-Zero Active ETF Chips (Read-Only, Driven by Beta Sheet) -->
       <div id="active-etf-chips" class="flex flex-wrap items-center gap-1.5"></div>
@@ -336,6 +340,18 @@
             <h2 id="sec-etf-title" class="text-base sm:text-lg font-bold">1. 我持有 ETF 估值趨勢、持倉重疊與 FactSet 盈利修正</h2>
           </div>
           <p class="text-xs mt-0.5" style="color:var(--muted-foreground);">依頂部所選清單即時計算：10 年以上 NTM P/E 走勢、實盤前十大持倉與重疊度、FactSet 未來盈利預估上修／下修趨勢</p>
+        </div>
+      </div>
+
+      <!-- Unified Section-Top Key Summary + Compact <=100-char Valuation Commentary -->
+      <div class="space-y-2.5">
+        <div id="sec-summary-etf"></div>
+        <div id="etf-commentary-box" class="px-3.5 py-2.5 rounded-xl border text-xs" style="border-color:var(--border);background:var(--content);">
+          <div class="flex items-center justify-between gap-2 mb-0.5">
+            <span class="font-semibold" style="color:var(--muted-foreground);">💬 科技股 ETF 估值與風險回報極簡短評（≤ 100 字）</span>
+            <span id="etf-char-count" class="text-[11px] tabular-nums" style="color:var(--muted-foreground);"></span>
+          </div>
+          <p id="etf-commentary" class="text-xs sm:text-[13px] font-medium leading-relaxed m-0"></p>
         </div>
       </div>
 
@@ -372,15 +388,6 @@
 
       <!-- Active ETF Valuation & Holdings Cards -->
       <div id="etf-cards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs tabular-nums"></div>
-
-      <!-- Strictly <=100 char Minimalist ETF Commentary (shown when default core ETFs are active) -->
-      <div id="etf-commentary-box" class="p-4 rounded-xl border-2" style="border-color:var(--primary);background:var(--content);">
-        <div class="flex items-center justify-between mb-1">
-          <span class="text-xs font-semibold" style="color:var(--primary);">科技股 ETF 估值與風險回報極簡短評（嚴格 ≤ 100 字）</span>
-          <span id="etf-char-count" class="text-xs tabular-nums" style="color:var(--muted-foreground);"></span>
-        </div>
-        <p id="etf-commentary" class="text-sm sm:text-base font-medium leading-relaxed m-0"></p>
-      </div>
 
       <!-- TOP 10 UNDERLYING HOLDINGS & SECTOR WEIGHTS (Weighted by Actual Portfolio Mix) -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-2 border-t" style="border-color:var(--card-border);">
@@ -474,6 +481,9 @@
         </div>
       </div>
 
+      <!-- Unified Section-Top Key Summary -->
+      <div id="sec-summary-ai"></div>
+
       <div id="ai-kpi-strip" class="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs tabular-nums"></div>
 
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
@@ -531,6 +541,8 @@
           </div>
         </div>
 
+        <div id="or-ai-insight-box" class="hidden p-2.5 rounded-lg border text-xs leading-relaxed" style="border-color:color-mix(in srgb,var(--chart-4) 40%,var(--border));background:color-mix(in srgb,var(--chart-4) 7%,var(--card));"></div>
+
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
           <div class="lg:col-span-7 overflow-x-auto">
             <div class="text-xs font-semibold mb-1.5" style="color:var(--muted-foreground);">綜合效能 Top 8（Epoch Capabilities Index × OpenRouter 即時定價）</div>
@@ -542,7 +554,6 @@
               <span id="or-cost-badge" class="text-[11px] tabular-nums font-semibold" style="color:var(--chart-2);"></span>
             </div>
             <div id="chart-or-cost" class="w-full overflow-x-auto"></div>
-            <div id="or-ai-insight-box" class="hidden p-2.5 rounded-lg border text-xs leading-relaxed" style="border-color:color-mix(in srgb,var(--chart-4) 40%,var(--border));background:color-mix(in srgb,var(--chart-4) 7%,var(--card));"></div>
           </div>
         </div>
       </div>
@@ -575,6 +586,9 @@
           <button data-evfilter="tech" class="ev-filter pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer">科技／晶片財報</button>
         </div>
       </div>
+
+      <!-- Unified Section-Top Key Summary -->
+      <div id="sec-summary-events"></div>
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div class="subcard p-4 space-y-3">
@@ -615,6 +629,9 @@
           <p class="text-xs mt-0.5" style="color:var(--muted-foreground);">純粹呈現最新讀數、歷史對比與連續走勢（每日自動更新）</p>
         </div>
       </div>
+
+      <!-- Unified Section-Top Key Summary -->
+      <div id="sec-summary-sentiment"></div>
 
       <!-- Cboe VIX Volatility Card & Multi-Year History Chart -->
       <div class="subcard p-4 space-y-3">
@@ -1313,6 +1330,41 @@ function renderExecutiveSummary() {
       const el = document.getElementById(target);
       if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
     });
+  });
+
+  // Render unified Green=Good / Yellow=Mixed / Red=Bad Key Summary banner at the TOP of every section
+  const secSummaryTargets = {
+    "sec-portfolio-bar": { id: "sec-summary-beta", title: "🎯 本區重點總結（實盤組合與 Beta 控管）" },
+    "sec-etf": { id: "sec-summary-etf", title: "📌 本區重點總結（ETF 估值、持倉與 FactSet 盈利）" },
+    "sec-ai": { id: "sec-summary-ai", title: "📌 本區重點總結（AI 算力供需、模型效能與成本）" },
+    "sec-events": { id: "sec-summary-events", title: "📌 本區重點總結（過去與未來一週重點催化）" },
+    "sec-sentiment": { id: "sec-summary-sentiment", title: "📌 本區重點總結（VIX、AAII 與 CNN 市場情緒）" }
+  };
+
+  bullets.forEach(b => {
+    const tgt = secSummaryTargets[b.section];
+    if (!tgt) return;
+    const el = document.getElementById(tgt.id);
+    if (!el || !b.text) return;
+    const vm = verdictMeta[b.tone] || verdictMeta.mixed;
+    el.innerHTML = `<div class="p-3.5 rounded-xl border" style="border-color:color-mix(in srgb,${vm.col} 42%,var(--border));border-left:4px solid ${vm.col};background:color-mix(in srgb,${vm.col} 7%,var(--content));">
+      <div class="flex items-center justify-between gap-2 mb-1 flex-wrap">
+        <span class="text-xs font-bold flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full" style="background:${vm.col};"></span>
+          <span>${tgt.title}</span>
+        </span>
+        <span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold" style="background:color-mix(in srgb,${vm.col} 18%,transparent);color:${vm.col};">${vm.pill}</span>
+      </div>
+      <p class="text-xs sm:text-[13px] leading-relaxed m-0" style="color:var(--foreground);">${formatImpactText(b.text)}</p>
+    </div>`;
+
+    if (b.section === "sec-etf") {
+      const commBox = document.getElementById("etf-commentary-box");
+      if (commBox) {
+        commBox.style.borderColor = `color-mix(in srgb,${vm.col} 28%,var(--border))`;
+        commBox.style.borderLeft = `4px solid ${vm.col}`;
+      }
+    }
   });
 }
 

@@ -333,20 +333,37 @@ def scrape_stockanalysis_etf(symbol: str) -> dict[str, Any]:
         if h_resp:
             soup = BeautifulSoup(h_resp.text, "html.parser")
             holdings = []
-            for tr in soup.select("table tbody tr")[:10]:
+            skip_syms = {"CASH", "IQMM", "SGOV", "BIL", "SPAXX", "VMFXX", "NA", "N/A", "USD", "USDOLLAR"}
+            for tr in soup.select("table tbody tr")[:25]:
                 cols = [c.get_text(" ", strip=True) for c in tr.find_all("td")]
                 if len(cols) >= 4:
                     # Typical columns: No., Symbol, Name, % Weight, Shares
                     sym_c = re.sub(r"[^A-Z0-9.\-]", "", cols[1].upper())
                     name_c = cols[2]
+                    nm_l = name_c.lower()
+                    if (
+                        not sym_c
+                        or sym_c in skip_syms
+                        or "swap" in nm_l
+                        or "treasury" in nm_l
+                        or "money market" in nm_l
+                        or "cash" in nm_l
+                        or "future" in nm_l
+                        or "u.s. dollar" in nm_l
+                    ):
+                        continue
                     w_m = re.search(r"(\d{1,2}\.\d{1,2})\s*%", " ".join(cols[3:]))
-                    if sym_c and w_m:
-                        holdings.append({
-                            "symbol": sym_c,
-                            "name": name_c[:32],
-                            "weight_pct": round(float(w_m.group(1)), 2),
-                        })
-            if holdings:
+                    if w_m:
+                        w_val = round(float(w_m.group(1)), 2)
+                        if w_val > 0:
+                            holdings.append({
+                                "symbol": sym_c,
+                                "name": name_c[:32],
+                                "weight_pct": w_val,
+                            })
+                    if len(holdings) >= 10:
+                        break
+            if len(holdings) >= 3:
                 out["holdings"] = holdings
     return out
 
@@ -762,6 +779,7 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
     ok_quotes = 0
     ok_pe: list[str] = []
     quote_diag: list[str] = []
+    holdings_diag: list[str] = []
 
     for idx, sym in enumerate(active_etfs):
         sk = sym.lower()
@@ -814,13 +832,25 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
             if hom_pe.get(sym) or sa_d.get("forward_pe") or yf_d.get("forwardPE"):
                 ok_pe.append(sym)
 
-        # Resolve holdings & sectors (for leveraged swap ETF QLD, prefer QQQ's real Nasdaq-100 constituents!)
+        # Resolve holdings (Daily StockAnalysis first, Yahoo Finance monthly fallback) & sectors
         if sym == "QLD":
             qqq_ref = new_catalog.get("QQQ") or existing_catalog.get("QQQ") or CORE_DEFAULTS["QQQ"]
             holdings = qqq_ref.get("holdings") or core.get("holdings") or []
             sectors = qqq_ref.get("sectors") or core.get("sectors") or []
+            holdings_diag.append("QLD:mirror(QQQ)")
         else:
-            holdings = yf_d.get("holdings") or sa_d.get("holdings") or prev_meta.get("holdings") or core.get("holdings") or []
+            if sa_d.get("holdings"):
+                holdings = sa_d["holdings"]
+                holdings_diag.append(f"{sym}:SA({len(holdings)})")
+            elif yf_d.get("holdings"):
+                holdings = yf_d["holdings"]
+                holdings_diag.append(f"{sym}:YF({len(holdings)})")
+            elif prev_meta.get("holdings"):
+                holdings = prev_meta["holdings"]
+                holdings_diag.append(f"{sym}:cached({len(holdings)})")
+            else:
+                holdings = core.get("holdings") or []
+                holdings_diag.append(f"{sym}:core({len(holdings)})")
             sectors = yf_d.get("sectors") or prev_meta.get("sectors") or core.get("sectors") or []
 
         # Inject real historical stock prices (px_<sk>): exact daily close for YYYY-MM-DD rows, monthly close for YYYY-MM rows
@@ -901,13 +931,18 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
         }
         data["market_quotes"][sym] = q
 
-    # Ensure QLD always mirrors QQQ's complete monthly + daily Nasdaq-100 NTM P/E curve
+    # Ensure QLD always mirrors QQQ's complete monthly + daily Nasdaq-100 NTM P/E curve and fresh daily holdings
     if "QLD" in active_etfs:
         for r in hist_rows:
             if isinstance(r.get("qqq"), (int, float)):
                 r["qld"] = r["qqq"]
+        if "QQQ" in new_catalog and "QLD" in new_catalog:
+            new_catalog["QLD"]["holdings"] = new_catalog["QQQ"]["holdings"]
+            new_catalog["QLD"]["sectors"] = new_catalog["QQQ"]["sectors"]
+            new_catalog["QLD"]["top_holdings"] = new_catalog["QQQ"]["top_holdings"]
+            new_catalog["QLD"]["sector_focus"] = new_catalog["QQQ"]["sector_focus"]
 
-    print(f"[INFO] Public ETF quotes: {' | '.join(quote_diag)} | pe_hist_rows={len(hist_rows)}", flush=True)
+    print(f"[INFO] Public ETF quotes: {' | '.join(quote_diag)} | pe_hist_rows={len(hist_rows)} | holdings={', '.join(holdings_diag)}", flush=True)
     data["default_etfs"] = active_etfs
     data["benchmark"] = benchmark
     data["etf_catalog"] = new_catalog
