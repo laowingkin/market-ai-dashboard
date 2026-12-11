@@ -431,16 +431,15 @@ def fetch_yfinance_etf_details(sym: str) -> dict[str, Any]:
         except Exception as exc:
             print(f"[INFO] funds_data {sym}: {exc}")
 
-        # 11-year monthly prices for building 10Y valuation series on arbitrary newly added ETFs
-        if sym not in CORE_DEFAULTS:
-            hist_11y = t.history(period="11y", interval="1mo")
-            if hist_11y is not None and len(hist_11y) >= 6:
-                monthly: dict[str, float] = {}
-                for ts, row in hist_11y.iterrows():
-                    val = row.get("Close")
-                    if val is not None and not math.isnan(float(val)) and float(val) > 0:
-                        monthly[ts.strftime("%Y-%m")] = float(val)
-                res["monthly_prices"] = monthly
+        # 12-year monthly prices for dual-axis Price vs NTM P/E chart & 10Y detrended curves
+        hist_12y = t.history(period="12y", interval="1mo")
+        if hist_12y is not None and len(hist_12y) >= 6:
+            monthly: dict[str, float] = {}
+            for ts, row in hist_12y.iterrows():
+                val = row.get("Close")
+                if val is not None and not math.isnan(float(val)) and float(val) > 0:
+                    monthly[ts.strftime("%Y-%m")] = round(float(val), 2)
+            res["monthly_prices"] = monthly
     except Exception as exc:
         print(f"[WARN] yfinance details {sym}: {exc}")
     return res
@@ -567,8 +566,51 @@ def update_indices_and_vix(data: dict[str, Any], today_str: str) -> tuple[str, s
     return f"ok ({ok_idx}/4 indices)", vix_status
 
 
+HISTORICAL_MARKET_EVENTS: dict[str, dict[str, str]] = {
+    "2015-08": {"dir": "down", "title": "人民幣匯改閃崩衝擊全球股市", "detail": "中國央行突襲式下調人民幣中間價，引發全球風險資產與科技股急挫。"},
+    "2016-01": {"dir": "down", "title": "油價暴跌與中國熔斷恐慌", "detail": "油價跌破 $30 及中國股市開年熔斷，美股創史上最差開局之一。"},
+    "2016-06": {"dir": "down", "title": "英國脫歐公投黑天鵝", "detail": "英國意外公投脫歐引發避險情緒，但聯儲局暫緩加息助科技股快速收復失地。"},
+    "2016-11": {"dir": "up", "title": "特朗普當選與減稅預期啟動", "detail": "市場憧憬企業減稅與放鬆監管，美股展開跨年牛市行情。"},
+    "2017-12": {"dir": "up", "title": "美國稅改法案（TCJA）正式簽署", "detail": "企業所得稅率由 35% 大降至 21%，大幅推升大型科技與美股盈利預期。"},
+    "2018-02": {"dir": "down", "title": "「Volmageddon」波動率衝擊", "detail": "薪資通脹升溫推高美債息，VIX 單日暴漲引發程式化賣盤急跌。"},
+    "2018-10": {"dir": "down", "title": "聯儲局鷹派加息與中美貿易戰升級", "detail": "鮑威爾稱利率「距中性尚遠」疊加關稅升級，科技與半導體板塊領跌。"},
+    "2018-12": {"dir": "down", "title": "聖誕夜恐慌：聯儲局縮表引發重挫", "detail": "聯儲局如期加息並堅持縮表，納指一度跌入熊市（月內重挫近 10%），隨後 2019 年初急轉鴿派。"},
+    "2019-01": {"dir": "up", "title": "鮑威爾「鴿派轉向」暫停加息", "detail": "聯儲局承諾保持耐心並暗示停止加息，美股科技板塊強勢 V 型反彈。"},
+    "2019-05": {"dir": "down", "title": "中美貿易談判破裂加徵關稅", "detail": "美方上調中國商品關稅並將華為列入實體清單，半導體供應鏈承壓急跌。"},
+    "2019-12": {"dir": "up", "title": "中美達成第一階段貿易協議＋聯儲局三度減息", "detail": "貿易緊張降溫疊加寬鬆流動性，半導體與納斯達克 100 創歷史新高。"},
+    "2020-03": {"dir": "down", "title": "新冠疫情全球大流行・四次熔斷", "detail": "全球封城引發流動性危機，美股單月急瀉；聯儲局緊急降至零利率並啟動無限量 QE。"},
+    "2020-04": {"dir": "up", "title": "無限量 QE 與財政刺激引爆 V 型反彈", "detail": "聯儲局史無前例注資疊加居家辦公紅利，大型雲端科技與晶片股領漲全球。"},
+    "2020-08": {"dir": "up", "title": "科技股拆股熱潮＋雲端盈利大爆發", "detail": "Apple / Tesla 拆股效應與聯儲局平均通脹目標框架，推動納指屢創新高。"},
+    "2020-11": {"dir": "up", "title": "輝瑞／Moderna 疫苗有效率超 90%", "detail": "新冠疫苗重大突破疊加美國大選落幕，風險偏好全面回暖。"},
+    "2021-11": {"dir": "up", "title": "後疫情零利率週期見頂・科技股創高", "detail": "企業盈利創新高但通脹逼近 7%，聯儲局開始釋放加速縮減購債（Taper）訊號。"},
+    "2022-01": {"dir": "down", "title": "聯儲局轉鷹預告加息縮表・高估值科技殺估值", "detail": "美國 CPI 飆破 7%，10 年美債息急升，高久期科技與 2× 槓桿 ETF 開啟估值下修。"},
+    "2022-04": {"dir": "down", "title": "激進加息預期＋俄烏衝突推升滯脹憂慮", "detail": "市場定價單次加息 50–75bps，納指創 2008 年以來最差單月表現之一。"},
+    "2022-06": {"dir": "down", "title": "CPI 衝上 9.1%・聯儲局單次暴力加息 75bps", "detail": "聯儲局 28 年來首度加息 75bps，美股正式進入熊市區間。"},
+    "2022-09": {"dir": "down", "title": "傑克森霍爾鷹派宣言＋英國養老金危機", "detail": "鮑威爾重申不惜經濟代價抗通脹，美債息飆破 4% 重創成長股。"},
+    "2022-10": {"dir": "up", "title": "通脹見頂訊號浮現・美股熊市築底反轉", "detail": "美國核心通脹增速開始放緩、ChatGPT 翌月問世，成為科技股長牛起點。"},
+    "2023-03": {"dir": "up", "title": "矽谷銀行倒閉引發避險轉向大型科技股", "detail": "聯儲局推出 BTFP 流動性工具，資金湧入現金流充沛的科技巨頭避險。"},
+    "2023-05": {"dir": "up", "title": "NVIDIA AI 財測大超預期 50% 引爆算力牛市", "detail": "輝達單季營收指引震撼華爾街，AI 伺服器與半導體板塊開啟主升浪。"},
+    "2023-10": {"dir": "down", "title": "10 年美債息逼近 5% 壓抑科技股估值", "detail": "「Higher for Longer」利率擔憂引發回調，但月底見頂後迅速反攻。"},
+    "2023-11": {"dir": "up", "title": "通脹回落＋聯儲局暗示加息週期結束", "detail": "美債息自 5% 急挫，科技股與動能股單月大漲逾 10%。"},
+    "2024-03": {"dir": "up", "title": "Blackwell 架構發布＋聯儲局維持年內減息預期", "detail": "AI 算力需求持續超預期，半導體與大型科技股領漲創高。"},
+    "2024-07": {"dir": "down", "title": "科技股輪動與 AI 資本開支回報質疑", "detail": "資金短暫由大型科技撤往小盤股，財報季市場檢視雲端巨頭 CapEx 變現節奏。"},
+    "2024-08": {"dir": "down", "title": "日圓套息平倉（Carry Trade）＋薩姆規則閃崩", "detail": "日本央行意外加息疊加美國非農轉弱，VIX 盤中飆破 65 後急速修復。"},
+    "2024-09": {"dir": "up", "title": "聯儲局啟動減息週期・一口氣降息 50bps", "detail": "美國軟著陸預期確立，寬鬆週期重啟支撐科技股與動能板塊。"},
+    "2024-11": {"dir": "up", "title": "美國大選塵埃落定・放鬆監管行情發酵", "detail": "大選不確定性消除，美股資金大幅流入科技、金融與動能 ETF。"},
+    "2025-01": {"dir": "down", "title": "DeepSeek-R1 橫空出世震撼 AI 算力敘事", "detail": "低成本開源推理模型引發市場短線重估 GPU 需求，NVIDIA 單日重挫 17%，半導體板塊劇震。"},
+    "2025-03": {"dir": "down", "title": "關稅升級擔憂＋美國消費信心走弱", "detail": "貿易政策不確定性與估值獲利回吐，納指自高點回調逾 10%。"},
+    "2025-04": {"dir": "down", "title": "「對等關稅」衝擊引爆全球急挫後反彈", "detail": "超預期關稅引發美股兩日急瀉、VIX 飆破 50，隨後 90 天暫緩令觸發史詩級反彈。"},
+    "2025-05": {"dir": "up", "title": "中美關稅階段性降溫＋AI 雲端財報全面超預期", "detail": "四大雲端巨頭維持高資本開支、AI 晶片訂單強勁，科技與半導體強勢收復失地。"},
+    "2025-09": {"dir": "up", "title": "聯儲局恢復減息＋AI Agent 商業化放量", "detail": "利率溫和下行疊加企業 AI 推理用量爆發，支撐科技股創歷史新高。"},
+    "2026-03": {"dir": "down", "title": "通脹黏性與高估值獲利了結", "detail": "美債息反彈疊加科技股高估值敏感度上升，高 Beta 板塊出現震盪消化。"},
+    "2026-06": {"dir": "up", "title": "B200/Blackwell 放量＋FactSet 盈利連季逆勢上修", "detail": "AI 推理 Token 消耗指數級增長，半導體與科技巨頭盈利預估持續上修推升股價。"},
+    "2026-10": {"dir": "down", "title": "利率再定價與高波動輪動", "detail": "聯儲局鷹派措辭與宏觀數據拉鋸，科技股估值進入高波動整理期。"},
+    "2026-11": {"dir": "up", "title": "Q3 科技／半導體業績亮眼＋CY26/27 盈利上修", "detail": "雲端與 AI 晶片大廠財報超預期，FactSet 連三季錄得罕見盈利預估上修。"},
+}
+
+
 def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: str, today_str: str) -> tuple[str, str]:
-    """Fetch live quotes, holdings, sectors, and NTM P/E curves for the EXACT active_etfs list."""
+    """Fetch live quotes, holdings, sectors, real 12Y monthly prices, and NTM P/E curves for the EXACT active_etfs list."""
     hom_pe = {
         "QQQ": scrape_hom_html_pe("https://historyofmarket.com/nasdaq/ndx-forward-pe/"),
         "VOO": scrape_hom_html_pe("https://historyofmarket.com/sp500/forward-pe/"),
@@ -630,6 +672,20 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
             holdings = yf_d.get("holdings") or sa_d.get("holdings") or prev_meta.get("holdings") or core.get("holdings") or []
             sectors = yf_d.get("sectors") or prev_meta.get("sectors") or core.get("sectors") or []
 
+        # Inject real monthly historical stock prices (px_<sk>) for dual-axis Price vs NTM P/E chart
+        monthly_px = yf_d.get("monthly_prices") or {}
+        if monthly_px:
+            px_key = f"px_{sk}"
+            avail_yms = sorted(monthly_px.keys())
+            for r in hist_rows:
+                ym = r["d"][:7]
+                if ym in monthly_px:
+                    r[px_key] = monthly_px[ym]
+                else:
+                    prior = [k for k in avail_yms if k <= ym]
+                    if prior and (int(ym[:4]) * 12 + int(ym[5:7])) - (int(prior[-1][:4]) * 12 + int(prior[-1][5:7])) <= 2:
+                        r[px_key] = monthly_px[prior[-1]]
+
         # Resolve 10Y mean & series injection
         mean_10y = core.get("mean_10y") or prev_meta.get("mean_10y")
         pe_source = core.get("pe_source") or prev_meta.get("pe_source") or "live_pe_10y_detrended"
@@ -639,8 +695,8 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
             for r in hist_rows:
                 if "qqq" in r and "qld" not in r:
                     r["qld"] = r["qqq"]
-        elif sym not in CORE_DEFAULTS and yf_d.get("monthly_prices") and live_pe:
-            series_map, calc_mean = build_detrended_pe_series(yf_d["monthly_prices"], float(live_pe), hist_dates)
+        elif sym not in CORE_DEFAULTS and monthly_px and live_pe:
+            series_map, calc_mean = build_detrended_pe_series(monthly_px, float(live_pe), hist_dates)
             mean_10y = calc_mean
             pe_source = "live_pe_10y_detrended"
             for r in hist_rows:
@@ -684,18 +740,24 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
     data["default_etfs"] = active_etfs
     data["benchmark"] = benchmark
     data["etf_catalog"] = new_catalog
+    data["historical_market_events"] = dict(HISTORICAL_MARKET_EVENTS)
 
-    # Append/update today's row in etf_ntm_pe_history
+    # Append/update today's row in etf_ntm_pe_history (with BOTH live NTM P/E AND live stock price!)
     today_row: dict[str, Any] = {"d": today_str, "era": f"{today_str} 每日自動追蹤"}
     for sym in active_etfs:
         sk = sym.lower()
-        pe_val = data["market_quotes"].get(sym, {}).get("ntm_pe")
-        if pe_val is not None:
-            today_row[sk] = pe_val
+        q_sym = data["market_quotes"].get(sym, {})
+        if q_sym.get("ntm_pe") is not None:
+            today_row[sk] = q_sym["ntm_pe"]
+        if q_sym.get("price") is not None:
+            today_row[f"px_{sk}"] = round(float(q_sym["price"]), 2)
     for core_sym in ("QQQ", "SPMO", "USD", "QLD", "VOO"):
         sk = core_sym.lower()
         if sk not in today_row and hist_rows and sk in hist_rows[-1]:
             today_row[sk] = hist_rows[-1][sk]
+        px_k = f"px_{sk}"
+        if px_k not in today_row and hist_rows and px_k in hist_rows[-1]:
+            today_row[px_k] = hist_rows[-1][px_k]
 
     if hist_rows and hist_rows[-1]["d"] == today_str:
         hist_rows[-1].update(today_row)
@@ -2361,6 +2423,18 @@ def main() -> None:
     # Refresh all 4 Executive Summary bullets deterministically, then polish with AI
     refresh_executive_summary_live(data, active_etfs, today_str)
     status["ai_synthesis"] = optional_gemini_daily_synthesis(data, active_etfs, today_str)
+
+    # Also attach the latest live headline to the current month in historical_market_events
+    past_evs = (data.get("events") or {}).get("past") or []
+    if past_evs:
+        top_ev = past_evs[0]
+        tone = top_ev.get("tone", "")
+        ev_dir = "down" if tone == "error" else ("up" if tone == "success" else "down")
+        data.setdefault("historical_market_events", {})[today_str[:7]] = {
+            "dir": ev_dir,
+            "title": str(top_ev.get("title") or "近期市場焦點")[:42],
+            "detail": str(top_ev.get("key_figures") or top_ev.get("desc") or "")[:110],
+        }
 
     data["meta"]["last_updated_utc"] = now_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
     data["meta"]["last_updated_date"] = today_str

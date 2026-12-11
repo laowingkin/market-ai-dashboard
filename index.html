@@ -107,7 +107,7 @@
       box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
       opacity: 0;
       transition: opacity 0.1s ease;
-      max-width: 310px;
+      max-width: 340px;
     }
     .toast-box {
       position: fixed;
@@ -339,11 +339,11 @@
         </div>
       </div>
 
-      <!-- NTM P/E Trend Chart -->
+      <!-- Single-ETF Dual-Axis Stock Price vs NTM P/E Chart with Historical Catalyst Markers -->
       <div class="subcard p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 class="text-sm font-bold">所選 ETF NTM Forward P/E 歷史估值趨勢（2015 – 最新）</h3>
+            <h3 id="etf-pe-chart-title" class="text-sm font-bold">持倉 ETF 股價 vs NTM Forward P/E 雙軸走勢（2015 – 最新）</h3>
             <div id="relative-pe-banner" class="text-xs mt-0.5 tabular-nums" style="color:var(--muted-foreground);"></div>
           </div>
           <div class="flex items-center gap-1 flex-wrap">
@@ -360,13 +360,13 @@
           <div id="etf-series-toggles" class="flex flex-wrap items-center gap-1.5"></div>
           <label class="flex items-center gap-1.5 cursor-pointer select-none" style="color:var(--muted-foreground);">
             <input id="toggle-means" type="checkbox" checked class="accent-blue-500" />
-            顯示 10 年均值參考線
+            顯示 10 年 P/E 均值線
           </label>
         </div>
 
         <div id="chart-etf-ntm-pe" class="w-full overflow-x-auto"></div>
         <div class="text-[11px] pt-2 border-t leading-relaxed" style="border-color:var(--card-border);color:var(--muted-foreground);">
-          資料口徑：QQQ / VOO / USD(SOX) 採 History of Market 與 FactSet 共識 NTM P/E；SPMO 採實測與動能週期基準；任何你新加入的 ETF 將於雲端刷新時自動抓取實盤 Forward P/E、前十大持倉與 10 年去趨勢估值曲線。
+          單選一檔持倉 ETF（預設最大持倉）同圖對比<strong>實盤股價（左軸 $）</strong>與 <strong>NTM P/E（右軸 ×）</strong>；滑鼠移至線上或<strong style="color:var(--success);">綠點（大漲催化）</strong>／<strong style="color:var(--error);">紅點（急跌衝擊）</strong>，即可查看影響股價的歷史關鍵新聞事件。
         </div>
       </div>
 
@@ -688,7 +688,7 @@
   <footer class="max-w-7xl mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-2 text-xs" style="color:var(--muted-foreground);">
     <div id="feed-status-bar" class="flex flex-wrap items-center gap-1.5"></div>
     <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t" style="border-color:var(--card-border);">
-      <span>獨立自動排程：每日美股盤後 22:30 UTC（香港時間翌晨 06:30）由 <strong>GitHub Actions × DeepSeek API</strong> 自主更新與 AES-256 加密（完全不依賴 Antigravity）。</span>
+      <span>獨立自動排程：每日美股盤後 06:17 HKT（備援 07:43 HKT）由 <strong>GitHub Actions × DeepSeek API</strong> 自主更新與 AES-256 加密（完全不依賴 Antigravity）。</span>
       <span>本儀表板僅供個人市場數據追蹤與研究參考，不構成任何投資建議。</span>
     </div>
   </footer>
@@ -704,6 +704,7 @@ const CUSTOM_COLORS = ["#f97316", "#14b8a6", "#eab308", "#8b5cf6", "#ec4899", "#
 let DATA = null;
 let ACTIVE_ETFS = [];
 let HIDDEN_SERIES = new Set();
+let SELECTED_PE_ETF = "";
 let ETF_RANGE = "10Y+";
 let VIX_RANGE = "1Y";
 let CNN_RANGE = "6M";
@@ -1314,134 +1315,257 @@ function filterPeHistory(allRows, range) {
   return allRows;
 }
 
+function getPortfolioWeightMap() {
+  const map = {};
+  const ps = DATA?.portfolio_sheet;
+  if (ps && Array.isArray(ps.holdings)) {
+    ps.holdings.forEach(h => {
+      const tk = String(h.ticker || "").toUpperCase();
+      const w = (h.live_weight_pct !== undefined && h.live_weight_pct !== null) ? Number(h.live_weight_pct) : Number(h.weight_pct || 0);
+      if (tk && w > 0) map[tk] = w;
+    });
+  }
+  return map;
+}
+
+function getSortedChartableEtfs() {
+  const wMap = getPortfolioWeightMap();
+  return ACTIVE_ETFS
+    .filter(sym => getEtfMeta(sym).series_key)
+    .slice()
+    .sort((a, b) => (wMap[b] || 0) - (wMap[a] || 0));
+}
+
 function renderEtfPeChart() {
-  const chartableEtfs = ACTIVE_ETFS.filter(sym => getEtfMeta(sym).series_key);
+  const chartableEtfs = getSortedChartableEtfs();
+  const wMap = getPortfolioWeightMap();
+  if (!chartableEtfs.length) return;
+
+  // Default to the largest holding by portfolio weight
+  if (!SELECTED_PE_ETF || !chartableEtfs.includes(SELECTED_PE_ETF)) {
+    SELECTED_PE_ETF = chartableEtfs[0];
+  }
+  const sym = SELECTED_PE_ETF;
+  const meta = getEtfMeta(sym);
+  const sk = meta.series_key;
+  const pxKey = `px_${sk}`;
+
+  // Single-ETF Radio Selector Pills (largest holding first)
   const togglesEl = document.getElementById("etf-series-toggles");
-  togglesEl.innerHTML = chartableEtfs.map(sym => {
-    const m = getEtfMeta(sym);
-    const off = HIDDEN_SERIES.has(sym) ? "off" : "";
-    return `<button type="button" data-toggle-series="${sym}" class="series-toggle ${off} px-2.5 py-1 rounded-md text-xs cursor-pointer flex items-center gap-1.5">
-      <span class="w-2.5 h-0.5 inline-block rounded" style="background:${m.color};height:3px;"></span>
-      <span>${sym}</span>
+  togglesEl.innerHTML = chartableEtfs.map(s => {
+    const active = s === sym;
+    const wTxt = wMap[s] ? `<span class="text-[10.5px] opacity-80">${wMap[s].toFixed(1)}%</span>` : "";
+    return `<button type="button" data-select-etf="${s}" class="pill-btn ${active ? "active" : ""} px-2.5 py-1 rounded-md text-xs cursor-pointer flex items-center gap-1.5">
+      <span class="font-bold">${s}</span>${wTxt}
     </button>`;
   }).join("");
 
-  togglesEl.querySelectorAll("[data-toggle-series]").forEach(btn => {
+  togglesEl.querySelectorAll("[data-select-etf]").forEach(btn => {
     btn.addEventListener("click", () => {
-      const sym = btn.dataset.toggleSeries;
-      if (HIDDEN_SERIES.has(sym)) HIDDEN_SERIES.delete(sym);
-      else HIDDEN_SERIES.add(sym);
+      SELECTED_PE_ETF = btn.dataset.selectEtf;
       renderEtfPeChart();
     });
   });
 
-  // Dynamic relative PE callout against benchmark
-  const bench = getBenchmarkSymbol();
-  const benchPe = DATA.market_quotes[bench]?.ntm_pe;
-  const relHtml = ACTIVE_ETFS.filter(s => s !== bench && DATA.market_quotes[s]?.ntm_pe && benchPe).map(sym => {
-    const r = (DATA.market_quotes[sym].ntm_pe / benchPe).toFixed(2);
-    const m = getEtfMeta(sym);
-    return `<span class="mr-3"><strong style="color:${m.color};">${sym}/${bench}</strong>: <strong>${r}×</strong></span>`;
-  }).join("");
-  document.getElementById("relative-pe-banner").innerHTML = relHtml
-    ? `相對基準（${bench} ${benchPe}×）估值倍數：${relHtml}`
-    : `已選 ${ACTIVE_ETFS.join(" / ")} NTM P/E 歷史走勢`;
-
-  const rows = filterPeHistory(DATA.etf_ntm_pe_history, ETF_RANGE);
-  const visibleEtfs = chartableEtfs.filter(sym => !HIDDEN_SERIES.has(sym));
+  const allRows = filterPeHistory(DATA.etf_ntm_pe_history, ETF_RANGE);
+  // Keep rows where this ETF has at least P/E or Price data
+  const rows = allRows.filter(r => typeof r[sk] === "number" || typeof r[pxKey] === "number");
   const container = document.getElementById("chart-etf-ntm-pe");
 
-  if (!rows.length || !visibleEtfs.length) {
-    container.innerHTML = `<div class="p-8 text-center text-xs" style="color:var(--muted-foreground);">尚無已抓取的歷史曲線 — 請點擊上方「🔄 刷新整個儀表板」抓取新 ETF 數據</div>`;
+  const titleEl = document.getElementById("etf-pe-chart-title");
+  if (titleEl) {
+    titleEl.textContent = `${sym}（${meta.zh_name}）股價 vs NTM Forward P/E 雙軸走勢`;
+  }
+
+  if (!rows.length) {
+    container.innerHTML = `<div class="p-8 text-center text-xs" style="color:var(--muted-foreground);">尚無 ${sym} 歷史數據 — 請點擊上方「🔄 刷新整個儀表板」抓取最新資料</div>`;
     return;
   }
 
-  const W = 960, H = 340;
-  const pad = { top: 22, right: 78, bottom: 42, left: 46 };
+  // Compute summary banner for selected ETF
+  const pxVals = rows.map(r => r[pxKey]).filter(v => typeof v === "number" && v > 0);
+  const peVals = rows.map(r => r[sk]).filter(v => typeof v === "number" && v > 0);
+  const hasPrices = pxVals.length >= 2;
+  const liveQuote = (DATA.market_quotes || {})[sym] || {};
+  const lastPx = liveQuote.price || (pxVals.length ? pxVals[pxVals.length - 1] : null);
+  const firstPx = pxVals.length ? pxVals[0] : null;
+  const rangeRet = (firstPx && lastPx) ? (((lastPx - firstPx) / firstPx) * 100) : null;
+  const lastPe = liveQuote.ntm_pe || (peVals.length ? peVals[peVals.length - 1] : null);
+  const meanPe = meta.mean_10y;
+  const peDiffPct = (lastPe && meanPe) ? (((lastPe - meanPe) / meanPe) * 100) : null;
+  const peDiffCol = peDiffPct === null ? "var(--muted-foreground)" : (peDiffPct <= 0 ? "var(--success)" : (peDiffPct >= 8 ? "var(--error)" : "var(--warning)"));
+  const retCol = rangeRet === null ? "var(--muted-foreground)" : (rangeRet >= 0 ? "var(--success)" : "var(--error)");
+
+  document.getElementById("relative-pe-banner").innerHTML = [
+    lastPx ? `<span>現價 <strong style="color:var(--chart-1);">$${Number(lastPx).toFixed(2)}</strong></span>` : "",
+    rangeRet !== null ? `<span>區間漲跌 <strong style="color:${retCol};">${rangeRet >= 0 ? "+" : ""}${rangeRet.toFixed(1)}%</strong></span>` : "",
+    lastPe ? `<span>NTM P/E <strong style="color:var(--chart-4);">${Number(lastPe).toFixed(1)}×</strong></span>` : "",
+    peDiffPct !== null ? `<span style="color:${peDiffCol};font-weight:600;">(${peDiffPct > 0 ? "+" : ""}${peDiffPct.toFixed(1)}% vs 10Y 均值 ${meanPe}×)</span>` : ""
+  ].filter(Boolean).join(`<span class="mx-1.5 opacity-40">｜</span>`);
+
+  // Dual-axis layout
+  const W = 960, H = 355;
+  const pad = { top: 32, right: 64, bottom: 42, left: 58 };
   const plotW = W - pad.left - pad.right;
   const plotH = H - pad.top - pad.bottom;
 
-  let minV = Infinity, maxV = -Infinity;
-  rows.forEach(r => {
-    visibleEtfs.forEach(sym => {
-      const v = r[getEtfMeta(sym).series_key];
-      if (typeof v === "number") {
-        if (v < minV) minV = v;
-        if (v > maxV) maxV = v;
-      }
-    });
-  });
-  if (SHOW_MEANS) {
-    visibleEtfs.forEach(sym => {
-      const mean = getEtfMeta(sym).mean_10y;
-      if (typeof mean === "number") {
-        if (mean < minV) minV = mean;
-        if (mean > maxV) maxV = mean;
-      }
-    });
+  // Left axis: Stock Price ($)
+  let minPx = hasPrices ? Math.min(...pxVals) : 0;
+  let maxPx = hasPrices ? Math.max(...pxVals) : 100;
+  const pxSpan = Math.max(1, maxPx - minPx);
+  minPx = Math.max(0, minPx - pxSpan * 0.08);
+  maxPx = maxPx + pxSpan * 0.10;
+
+  // Right axis: NTM P/E (×)
+  let minPe = peVals.length ? Math.min(...peVals) : 10;
+  let maxPe = peVals.length ? Math.max(...peVals) : 35;
+  if (SHOW_MEANS && typeof meanPe === "number") {
+    minPe = Math.min(minPe, meanPe);
+    maxPe = Math.max(maxPe, meanPe);
   }
-  minV = Math.max(5, Math.floor(minV - 2));
-  maxV = Math.ceil(maxV + 2.5);
+  minPe = Math.max(5, Math.floor(minPe - 2));
+  maxPe = Math.ceil(maxPe + 2.5);
 
   const xPos = i => pad.left + (rows.length === 1 ? plotW / 2 : (i / (rows.length - 1)) * plotW);
-  const yPos = v => pad.top + ((maxV - v) / (maxV - minV)) * plotH;
+  const yPx = v => pad.top + ((maxPx - v) / Math.max(0.01, maxPx - minPx)) * plotH;
+  const yPe = v => pad.top + ((maxPe - v) / Math.max(0.01, maxPe - minPe)) * plotH;
 
   const gridColor = getCssVar("--border");
   const mutedColor = getCssVar("--muted-foreground");
+  const cPx = getCssVar("--chart-1");
+  const cPe = getCssVar("--chart-4");
+  const cUp = getCssVar("--success");
+  const cDown = getCssVar("--error");
 
-  let svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto select-none" style="min-width:640px;">`;
+  // Precompute period-over-period % changes & match historical market catalysts
+  const histEvs = DATA.historical_market_events || {};
+  const isLev = String(meta.leverage || "").includes("2") || sym === "QLD" || sym === "USD";
+  const bigMoveThresh = isLev ? 11.0 : 5.8;
 
-  // Horizontal grid
+  let prevValidPx = null;
+  const pointMeta = rows.map((r, i) => {
+    const px = (typeof r[pxKey] === "number" && r[pxKey] > 0) ? r[pxKey] : null;
+    const pe = (typeof r[sk] === "number" && r[sk] > 0) ? r[sk] : null;
+    let chgPct = null;
+    if (px !== null && prevValidPx !== null && prevValidPx > 0) {
+      chgPct = ((px - prevValidPx) / prevValidPx) * 100;
+    }
+    if (px !== null) prevValidPx = px;
+
+    const ym = r.d.slice(0, 7);
+    const ev = histEvs[ym] || null;
+    const isBigMove = chgPct !== null && Math.abs(chgPct) >= bigMoveThresh;
+    // Show glowing marker dot when there's a curated catalyst event OR a big price move
+    const showEventDot = px !== null && (ev !== null || isBigMove);
+    const dotDir = chgPct !== null ? (chgPct >= 0 ? "up" : "down") : (ev ? ev.dir : "up");
+    return { r, i, px, pe, chgPct, ev, isBigMove, showEventDot, dotDir };
+  });
+
+  // De-crowd adjacent event dots so labels/dots stay clean & readable on dense 10Y charts
+  let lastDotX = -999;
+  pointMeta.forEach(pm => {
+    if (!pm.showEventDot) return;
+    const cx = xPos(pm.i);
+    if (cx - lastDotX < 18 && !pm.ev) {
+      pm.showEventDot = false;
+    } else {
+      lastDotX = cx;
+    }
+  });
+
+  let svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto select-none" style="min-width:640px;">
+    <defs>
+      <linearGradient id="pxAreaGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${cPx}" stop-opacity="0.22" />
+        <stop offset="100%" stop-color="${cPx}" stop-opacity="0.01" />
+      </linearGradient>
+    </defs>`;
+
+  // Top Legend inside SVG
+  svg += `<g transform="translate(${pad.left}, 14)" font-size="10.5" fill="${mutedColor}">
+    <rect x="0" y="-7" width="12" height="3" fill="${cPx}" rx="1" />
+    <text x="16" y="-2.5" font-weight="600" fill="${cPx}">${sym} 股價 (左軸 $)</text>
+    <rect x="136" y="-7" width="12" height="3" fill="${cPe}" rx="1" />
+    <text x="152" y="-2.5" font-weight="600" fill="${cPe}">NTM P/E (右軸 ×)</text>
+    ${SHOW_MEANS && meanPe ? `<line x1="274" y1="-5.5" x2="290" y2="-5.5" stroke="${cPe}" stroke-dasharray="4,3" stroke-width="1.5" /><text x="295" y="-2.5">10Y P/E 均值 (${meanPe}×)</text>` : ""}
+    <circle cx="438" cy="-5.5" r="3.8" fill="${cUp}" /><text x="446" y="-2.5">重大利好／急漲</text>
+    <circle cx="546" cy="-5.5" r="3.8" fill="${cDown}" /><text x="554" y="-2.5">重大利空／急跌</text>
+  </g>`;
+
+  // Horizontal grid + Left Price Axis + Right P/E Axis
   for (let s = 0; s <= 5; s++) {
-    const val = minV + ((maxV - minV) * s) / 5;
-    const y = yPos(val);
-    svg += `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="${gridColor}" stroke-opacity="0.45" stroke-dasharray="3,4" />`;
-    svg += `<text x="${pad.left - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="${mutedColor}" font-size="11">${val.toFixed(0)}×</text>`;
+    const frac = s / 5;
+    const y = pad.top + (1 - frac) * plotH;
+    svg += `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="${gridColor}" stroke-opacity="0.4" stroke-dasharray="3,4" />`;
+    if (hasPrices) {
+      const pv = minPx + (maxPx - minPx) * frac;
+      const pvTxt = pv >= 100 ? `$${pv.toFixed(0)}` : `$${pv.toFixed(1)}`;
+      svg += `<text x="${pad.left - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="${cPx}" font-size="10.5" font-weight="600">${pvTxt}</text>`;
+    }
+    const pev = minPe + (maxPe - minPe) * frac;
+    svg += `<text x="${W - pad.right + 8}" y="${(y + 4).toFixed(1)}" text-anchor="start" fill="${cPe}" font-size="10.5" font-weight="600">${pev.toFixed(0)}×</text>`;
   }
 
-  // Non-overlapping X-axis ticks (FIXED!)
+  // Non-overlapping X-axis ticks
   const tickIdxs = pickXAxisTicks(rows.length, xPos, 78);
   tickIdxs.forEach(i => {
     const r = rows[i];
     const x = xPos(i);
     const lbl = r.d.length === 10 ? r.d.slice(2) : r.d;
     const anchor = i === 0 ? "start" : (i === rows.length - 1 ? "end" : "middle");
-    svg += `<line x1="${x.toFixed(1)}" y1="${pad.top}" x2="${x.toFixed(1)}" y2="${H - pad.bottom}" stroke="${gridColor}" stroke-opacity="0.2" />`;
+    svg += `<line x1="${x.toFixed(1)}" y1="${pad.top}" x2="${x.toFixed(1)}" y2="${H - pad.bottom}" stroke="${gridColor}" stroke-opacity="0.18" />`;
     svg += `<text x="${x.toFixed(1)}" y="${H - pad.bottom + 18}" text-anchor="${anchor}" fill="${mutedColor}" font-size="10.5">${lbl}</text>`;
   });
 
-  // 10Y mean lines
-  if (SHOW_MEANS) {
-    visibleEtfs.forEach(sym => {
-      const m = getEtfMeta(sym);
-      if (typeof m.mean_10y === "number") {
-        const y = yPos(m.mean_10y);
-        svg += `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="${m.color}" stroke-opacity="0.48" stroke-width="1.2" stroke-dasharray="5,5" />`;
-        svg += `<text x="${W - pad.right + 5}" y="${(y + 3.5).toFixed(1)}" fill="${m.color}" fill-opacity="0.9" font-size="10">${sym} ${m.mean_10y}×</text>`;
-      }
-    });
+  // 10Y P/E Mean dashed reference line (aligned to Right P/E axis)
+  if (SHOW_MEANS && typeof meanPe === "number") {
+    const ym = yPe(meanPe);
+    svg += `<line x1="${pad.left}" y1="${ym.toFixed(1)}" x2="${W - pad.right}" y2="${ym.toFixed(1)}" stroke="${cPe}" stroke-opacity="0.55" stroke-width="1.3" stroke-dasharray="5,5" />`;
   }
 
-  // Lines & end dots
-  visibleEtfs.forEach(sym => {
-    const m = getEtfMeta(sym);
-    const sk = m.series_key;
-    const pts = [];
-    rows.forEach((r, i) => {
-      if (typeof r[sk] === "number") pts.push(`${xPos(i).toFixed(1)},${yPos(r[sk]).toFixed(1)}`);
-    });
-    if (pts.length >= 2) {
-      const dash = m.is_benchmark ? `stroke-dasharray="6,3"` : "";
-      const width = m.is_benchmark ? 2 : 2.6;
-      svg += `<polyline fill="none" stroke="${m.color}" stroke-width="${width}" ${dash} stroke-linejoin="round" stroke-linecap="round" points="${pts.join(" ")}" />`;
-    }
-    const lastRow = rows[rows.length - 1];
-    if (typeof lastRow[sk] === "number") {
-      svg += `<circle cx="${xPos(rows.length - 1).toFixed(1)}" cy="${yPos(lastRow[sk]).toFixed(1)}" r="4.2" fill="${m.color}" stroke="var(--card)" stroke-width="1.5" />`;
+  // 1. Stock Price Area + Line (Left Axis)
+  const pxPts = [];
+  let firstPxX = null, lastPxX = null;
+  pointMeta.forEach(pm => {
+    if (pm.px !== null) {
+      const x = xPos(pm.i), y = yPx(pm.px);
+      if (firstPxX === null) firstPxX = x;
+      lastPxX = x;
+      pxPts.push(`${x.toFixed(1)},${y.toFixed(1)}`);
     }
   });
+  if (pxPts.length >= 2) {
+    const baseY = (H - pad.bottom).toFixed(1);
+    svg += `<polygon points="${firstPxX.toFixed(1)},${baseY} ${pxPts.join(" ")} ${lastPxX.toFixed(1)},${baseY}" fill="url(#pxAreaGrad)" />`;
+    svg += `<polyline fill="none" stroke="${cPx}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="${pxPts.join(" ")}" />`;
+  }
 
+  // 2. NTM P/E Line (Right Axis)
+  const pePts = [];
+  pointMeta.forEach(pm => {
+    if (pm.pe !== null) {
+      pePts.push(`${xPos(pm.i).toFixed(1)},${yPe(pm.pe).toFixed(1)}`);
+    }
+  });
+  if (pePts.length >= 2) {
+    svg += `<polyline fill="none" stroke="${cPe}" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" stroke-opacity="0.92" points="${pePts.join(" ")}" />`;
+  }
+
+  // 3. Glowing Event Dots on Big Stock Price Moves / Historical News Catalysts
+  pointMeta.forEach(pm => {
+    if (!pm.showEventDot || pm.px === null) return;
+    const cx = xPos(pm.i).toFixed(1);
+    const cy = yPx(pm.px).toFixed(1);
+    const dc = pm.dotDir === "up" ? cUp : cDown;
+    const radius = pm.ev ? 4.5 : 3.6;
+    svg += `<circle cx="${cx}" cy="${cy}" r="${radius + 2.2}" fill="${dc}" fill-opacity="0.22" />`;
+    svg += `<circle cx="${cx}" cy="${cy}" r="${radius}" fill="${dc}" stroke="var(--card)" stroke-width="1.5" />`;
+  });
+
+  // Dynamic crosshair + hover dots
   svg += `<line id="pe-crosshair" x1="0" y1="${pad.top}" x2="0" y2="${H - pad.bottom}" stroke="var(--foreground)" stroke-opacity="0.45" stroke-dasharray="3,3" style="display:none;" />`;
+  svg += `<circle id="pe-hover-px-dot" cx="0" cy="0" r="5.5" fill="${cPx}" stroke="var(--card)" stroke-width="2" style="display:none;" />`;
+  svg += `<circle id="pe-hover-pe-dot" cx="0" cy="0" r="5" fill="${cPe}" stroke="var(--card)" stroke-width="2" style="display:none;" />`;
 
   const colW = plotW / Math.max(1, rows.length - 1);
   rows.forEach((r, i) => {
@@ -1455,30 +1579,84 @@ function renderEtfPeChart() {
   container.innerHTML = svg;
 
   const crosshair = container.querySelector("#pe-crosshair");
+  const hoverPxDot = container.querySelector("#pe-hover-px-dot");
+  const hoverPeDot = container.querySelector("#pe-hover-pe-dot");
+
+  const handleHover = (evt, idx) => {
+    const pm = pointMeta[idx];
+    if (!pm) return;
+    const cx = xPos(idx);
+    if (crosshair) {
+      crosshair.setAttribute("x1", cx.toFixed(1));
+      crosshair.setAttribute("x2", cx.toFixed(1));
+      crosshair.style.display = "block";
+    }
+    if (hoverPxDot) {
+      if (pm.px !== null) {
+        hoverPxDot.setAttribute("cx", cx.toFixed(1));
+        hoverPxDot.setAttribute("cy", yPx(pm.px).toFixed(1));
+        hoverPxDot.style.display = "block";
+      } else hoverPxDot.style.display = "none";
+    }
+    if (hoverPeDot) {
+      if (pm.pe !== null) {
+        hoverPeDot.setAttribute("cx", cx.toFixed(1));
+        hoverPeDot.setAttribute("cy", yPe(pm.pe).toFixed(1));
+        hoverPeDot.style.display = "block";
+      } else hoverPeDot.style.display = "none";
+    }
+
+    let pxRow = "";
+    if (pm.px !== null) {
+      const chgCol = pm.chgPct === null ? "var(--muted-foreground)" : (pm.chgPct >= 0 ? "var(--success)" : "var(--error)");
+      const chgStr = pm.chgPct !== null
+        ? ` <span style="color:${chgCol};font-weight:700;">(${pm.chgPct >= 0 ? "+" : ""}${pm.chgPct.toFixed(1)}%${pm.isBigMove ? " ⚡" : ""})</span>`
+        : "";
+      pxRow = `<div class="flex items-center justify-between gap-3">
+        <span style="color:${cPx};font-weight:700;">● ${sym} 股價</span>
+        <span class="tabular-nums"><strong>$${pm.px.toFixed(2)}</strong>${chgStr}</span>
+      </div>`;
+    }
+
+    let peRow = "";
+    if (pm.pe !== null) {
+      const diff = meanPe ? (((pm.pe - meanPe) / meanPe) * 100) : null;
+      const diffCol = diff === null ? "var(--muted-foreground)" : (diff <= 0 ? "var(--success)" : (diff >= 8 ? "var(--error)" : "var(--warning)"));
+      const diffStr = diff !== null
+        ? ` <span style="color:${diffCol};font-weight:600;">(${diff > 0 ? "+" : ""}${diff.toFixed(0)}% vs均值)</span>`
+        : "";
+      peRow = `<div class="flex items-center justify-between gap-3">
+        <span style="color:${cPe};font-weight:700;">● NTM P/E</span>
+        <span class="tabular-nums"><strong>${pm.pe.toFixed(1)}×</strong>${diffStr}</span>
+      </div>`;
+    }
+
+    let newsHtml = "";
+    if (pm.ev) {
+      const evCol = pm.dotDir === "up" ? "var(--success)" : "var(--error)";
+      const evIcon = pm.dotDir === "up" ? "📈" : "📉";
+      newsHtml = `<div class="mt-1.5 pt-1.5 border-t space-y-0.5" style="border-color:var(--border);">
+        <div class="text-[11px] font-bold" style="color:${evCol};">${evIcon} 關鍵歷史事件：${pm.ev.title}</div>
+        <div class="text-[11px] leading-snug" style="color:var(--muted-foreground);">${pm.ev.detail}</div>
+      </div>`;
+    } else if (pm.r.era) {
+      newsHtml = `<div class="text-[11px] mt-1.5 pt-1.5 border-t" style="border-color:var(--border);color:var(--muted-foreground);">📌 ${pm.r.era}</div>`;
+    }
+
+    showTip(evt, `<div class="font-bold mb-1 tabular-nums flex items-center justify-between gap-2">
+      <span>${pm.r.d}</span>
+      ${pm.isBigMove ? `<span class="text-[10px] px-1.5 py-0.5 rounded font-bold" style="background:color-mix(in srgb,${pm.dotDir === "up" ? "var(--success)" : "var(--error)"} 18%,transparent);color:${pm.dotDir === "up" ? "var(--success)" : "var(--error)"};">${pm.dotDir === "up" ? "顯著大漲" : "顯著回調"}</span>` : ""}
+    </div><div class="space-y-0.5">${pxRow}${peRow}</div>${newsHtml}`);
+  };
+
   container.querySelectorAll(".pe-hit").forEach(rect => {
-    rect.addEventListener("mousemove", evt => {
-      const idx = Number(rect.dataset.idx);
-      const r = rows[idx];
-      const cx = xPos(idx);
-      if (crosshair) {
-        crosshair.setAttribute("x1", cx.toFixed(1));
-        crosshair.setAttribute("x2", cx.toFixed(1));
-        crosshair.style.display = "block";
-      }
-      const lines = visibleEtfs.map(sym => {
-        const m = getEtfMeta(sym);
-        const v = r[m.series_key];
-        if (typeof v !== "number") return "";
-        const diff = m.mean_10y ? (((v - m.mean_10y) / m.mean_10y) * 100).toFixed(0) : null;
-        const diffCol = diff === null ? "var(--muted-foreground)" : (Number(diff) <= 0 ? "var(--success)" : (Number(diff) >= 8 ? "var(--error)" : "var(--warning)"));
-        const diffTxt = diff !== null ? ` <span style="color:${diffCol};font-weight:600;">(${Number(diff) > 0 ? "+" : ""}${diff}% vs均值)</span>` : "";
-        return `<div class="flex items-center justify-between gap-3"><span style="color:${m.color};font-weight:700;">● ${sym}</span><span class="tabular-nums"><strong>${v.toFixed(1)}×</strong>${diffTxt}</span></div>`;
-      }).join("");
-      const eraHtml = r.era ? `<div class="text-[11px] mt-1 pt-1 border-t" style="border-color:var(--border);color:var(--muted-foreground);">${r.era}</div>` : "";
-      showTip(evt, `<div class="font-bold mb-1 tabular-nums">${r.d}</div><div class="space-y-0.5">${lines}</div>${eraHtml}`);
-    });
+    const idx = Number(rect.dataset.idx);
+    rect.addEventListener("mousemove", evt => handleHover(evt, idx));
+    rect.addEventListener("click", evt => handleHover(evt, idx));
     rect.addEventListener("mouseleave", () => {
       if (crosshair) crosshair.style.display = "none";
+      if (hoverPxDot) hoverPxDot.style.display = "none";
+      if (hoverPeDot) hoverPeDot.style.display = "none";
       hideTip();
     });
   });
