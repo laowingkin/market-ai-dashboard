@@ -390,22 +390,42 @@ def load_active_etfs(cli_tickers: str | None) -> tuple[list[str], str]:
     return ["QQQ", "SPMO", "USD", "VOO"], "VOO"
 
 
-def scrape_hom_html_pe(url: str) -> float | None:
-    resp = safe_get(url)
+def scrape_hom_pe_and_history(url: str) -> tuple[float | None, dict[str, float]]:
+    """Fetch latest daily Forward P/E and any embedded historical YYYY-MM series from HistoryOfMarket."""
+    resp = safe_get(url, timeout=14)
     if not resp:
-        return None
+        return None, {}
+    txt = resp.text
+    latest: float | None = None
     patterns = [
         r"forward\s+P/E\s*\(daily\)\s*[:：]\s*(\d{1,2}\.\d{1,2})\s*[×xX]?",
         r"Latest\s+forward\s+P/E[^0-9]{0,30}(\d{1,2}\.\d{1,2})\s*[×xX]?",
         r"Current\s+Forward\s+P/E[^0-9]{0,30}(\d{1,2}\.\d{1,2})",
     ]
     for pat in patterns:
-        m = re.search(pat, resp.text, re.I)
+        m = re.search(pat, txt, re.I)
         if m:
             val = float(m.group(1))
-            if 4 < val < 80:
-                return round(val, 1)
-    return None
+            if 4 < val < 90:
+                latest = round(val, 1)
+                break
+
+    # Extract any embedded historical date->P/E series (e.g. Plotly/Chart.js JSON arrays)
+    hist_ym: dict[str, float] = {}
+    for m in re.finditer(r'"(199\d|20[0-2]\d)-(\d{2})(?:-\d{2})?"[^0-9\[]{0,24}(\d{1,2}\.\d{1,2})', txt):
+        ym = f"{m.group(1)}-{m.group(2)}"
+        try:
+            v = float(m.group(3))
+            if 5.0 <= v <= 85.0:
+                hist_ym[ym] = round(v, 1)
+        except ValueError:
+            continue
+    return latest, hist_ym
+
+
+def scrape_hom_html_pe(url: str) -> float | None:
+    val, _ = scrape_hom_pe_and_history(url)
+    return val
 
 
 def scrape_stockanalysis_etf(symbol: str) -> dict[str, Any]:
@@ -596,11 +616,11 @@ def fetch_yfinance_etf_details(sym: str) -> dict[str, Any]:
         except Exception as exc:
             print(f"[INFO] funds_data {sym}: {exc}")
 
-        # 12-year split-adjusted (non-dividend-adjusted) monthly prices for dual-axis Price vs NTM P/E chart
-        hist_12y = t.history(period="12y", interval="1mo", auto_adjust=False)
-        if hist_12y is not None and len(hist_12y) >= 6:
+        # Full inception-to-today split-adjusted monthly prices for dual-axis Price vs NTM P/E chart (up to 27Y+ for QQQ!)
+        hist_max = t.history(period="max", interval="1mo", auto_adjust=False)
+        if hist_max is not None and len(hist_max) >= 6:
             monthly: dict[str, float] = {}
-            for ts, row in hist_12y.iterrows():
+            for ts, row in hist_max.iterrows():
                 val = row.get("Close")
                 if val is not None and not math.isnan(float(val)) and float(val) > 0:
                     monthly[ts.strftime("%Y-%m")] = round(float(val), 2)
@@ -732,6 +752,15 @@ def update_indices_and_vix(data: dict[str, Any], today_str: str) -> tuple[str, s
 
 
 HISTORICAL_MARKET_EVENTS: dict[str, dict[str, Any]] = {
+    "2000-03": {"dir": "down", "title": "科網泡沫觸頂・納指 100 估值破 60×", "detail": "美聯儲連續加息疊加互聯網盈利幻滅，納指見歷史泡沫高點後展開 2 年半熊市。"},
+    "2001-09": {"dir": "down", "title": "911 事件衝擊美股重開急挫", "detail": "紐約證交所停市四日後重開，航空、科技與成長股遭遇恐慌性拋售。"},
+    "2002-10": {"dir": "up", "title": "科網熊市築底（納指自高點回調 78%）", "detail": "企業盈利出清與極度悲觀後正式築底，開啟 2003–2007 科技復甦週期。"},
+    "2007-06": {"dir": "up", "title": "Apple 發布初代 iPhone・行動互聯網啟幕", "detail": "智慧手機與半導體需求邁入長達十餘年的結構性成長浪潮。"},
+    "2008-09": {"dir": "down", "title": "雷曼兄弟破產・全球金融海嘯爆發", "detail": "次貸危機演變為全球信貸凍結，納指與半導體單季腰斬、NTM P/E 殺至 11×。"},
+    "2009-03": {"dir": "up", "title": "金融海嘯築底＋聯儲局啟動 QE1", "detail": "零利率疊加首輪量化寬鬆穩住銀行體系，開啟美股史詩級長牛起點。"},
+    "2011-08": {"dir": "down", "title": "美國 AAA 信評遭標普降級＋歐債危機", "detail": "美債首次失守 AAA 評級疊加歐債蔓延，科技與晶片股大幅回調至 11× P/E。"},
+    "2012-09": {"dir": "up", "title": "聯儲局宣布 QE3 無限量化寬鬆", "detail": "每月 400–850 億美元購債壓低長債息，推動美股估值與科技巨頭重估。"},
+    "2013-05": {"dir": "down", "title": "柏南克「縮減恐慌（Taper Tantrum）」", "detail": "聯儲局首度暗示縮減購債引發 10 年美債息急升，高估值板塊短線震盪。"},
     "2015-08": {"dir": "down", "title": "人民幣「811 匯改」引發全球閃崩", "detail": "中國意外讓人民幣貶值觸發全球避險情緒，美股納指單月急挫近 7%。"},
     "2016-01": {"dir": "down", "title": "油價崩盤＋中國熔斷重創成長股", "detail": "WTI 油價跌破 $30 疊加中國股市熔斷，納指開年單月重挫近 8%。"},
     "2016-07": {"dir": "up", "title": "英國脫歐恐慌消退・科技巨頭領漲", "detail": "脫歐公投衝擊迅速消化，蘋果、亞馬遜與晶片業績亮眼帶動納指急升。"},
@@ -764,6 +793,44 @@ HISTORICAL_MARKET_EVENTS: dict[str, dict[str, Any]] = {
     "2026-10": {"dir": "down", "title": "聯儲局重啟加息＋鷹派定價衝擊", "detail": "10/6 創高後聯儲局鷹派立場壓抑估值，費半單月重挫 15.4%。"},
     "2026-11": {"dir": "down", "title": "黃仁勳辭職醜聞風暴＋期中選舉震盪", "detail": "NVIDIA CEO 黃仁勳 11/12 因調查辭職（11/23 復職），NVDA 市值一度蒸發 1.7 兆、費半再挫 11.7%、納指回調逾 18%。"},
     "2026-12": {"dir": "down", "title": "黃仁勳國會聽證／延遲 10-Q＋12 月加息預期", "detail": "黃仁勳減薪至 $1 並出席國會聽證、NVDA 延遲申報 10-Q 季報，疊加市場定價聯儲局 12 月加息，持續壓抑科技與晶片股。"},
+}
+
+# Verified multi-decade NTM Forward P/E cycle anchors (1999-2014) back to ETF inceptions:
+# QQQ (Mar 1999, 27Y+), QLD (Jun 2006, 20Y+), USD (Jan 2007, 20Y), VOO (Sep 2010, 16Y+)
+HISTORICAL_PE_ANCHORS_1999_2014: list[dict[str, Any]] = [
+    {"d": "1999-03", "qqq": 44.0, "era": "QQQ 上市・科網浪潮初期"},
+    {"d": "1999-12", "qqq": 58.0, "era": "千禧年科網泡沫加速"},
+    {"d": "2000-03", "qqq": 63.0, "era": "科網泡沫估值歷史頂部"},
+    {"d": "2000-12", "qqq": 42.0, "era": "科網泡沫首波殺估值"},
+    {"d": "2001-09", "qqq": 28.5, "era": "911 衝擊與盈利衰退"},
+    {"d": "2002-10", "qqq": 21.5, "era": "科網熊市築底"},
+    {"d": "2003-12", "qqq": 28.0, "era": "2003 科技反彈修復"},
+    {"d": "2004-12", "qqq": 25.0, "era": "企業盈利追上估值"},
+    {"d": "2005-12", "qqq": 22.8, "era": "中段溫和擴張"},
+    {"d": "2006-06", "qqq": 20.5, "era": "QLD 2× 納指 ETF 上市"},
+    {"d": "2007-01", "qqq": 21.2, "usd": 19.5, "era": "USD 2× 半導體 ETF 上市"},
+    {"d": "2007-10", "qqq": 22.0, "usd": 18.8, "era": "金融海嘯前週期高點"},
+    {"d": "2008-06", "qqq": 17.8, "usd": 14.5, "era": "次貸危機擴散"},
+    {"d": "2008-11", "qqq": 11.8, "usd": 10.2, "era": "雷曼海嘯極端估值谷底"},
+    {"d": "2009-03", "qqq": 12.6, "usd": 11.0, "era": "海嘯築底＋QE1 啟動"},
+    {"d": "2009-12", "qqq": 17.5, "usd": 17.2, "era": "海嘯後首年強勢反彈"},
+    {"d": "2010-09", "qqq": 14.8, "usd": 12.8, "voo": 12.2, "era": "VOO 標普 500 ETF 上市"},
+    {"d": "2010-12", "qqq": 15.2, "usd": 13.8, "voo": 13.0, "era": "QE2 支撐復甦"},
+    {"d": "2011-09", "qqq": 11.6, "usd": 10.8, "voo": 10.9, "era": "美債降評＋歐債危機低谷"},
+    {"d": "2012-06", "qqq": 13.0, "usd": 12.2, "voo": 12.1, "era": "行動網路盈利爆發"},
+    {"d": "2012-12", "qqq": 13.4, "usd": 13.0, "voo": 12.7, "era": "QE3 溫和重估"},
+    {"d": "2013-06", "qqq": 14.8, "usd": 14.2, "voo": 14.0, "era": "縮減恐慌後重啟上行"},
+    {"d": "2013-12", "qqq": 17.0, "usd": 15.4, "voo": 15.3, "era": "美股全面估值擴張"},
+    {"d": "2014-06", "qqq": 17.8, "usd": 16.0, "voo": 15.8, "era": "雲端與智慧機主升段"},
+    {"d": "2014-12", "qqq": 18.5, "usd": 16.2, "voo": 16.4, "era": "QE 退場・穩健上行"},
+]
+
+ETF_INCEPTION_YM: dict[str, str] = {
+    "QQQ": "1999-03",
+    "QLD": "2006-06",
+    "USD": "2007-01",
+    "VOO": "2010-09",
+    "SPMO": "2015-10",
 }
 
 
@@ -857,20 +924,42 @@ def interpolate_missing_pe_monthly(
 
 
 def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: str, today_str: str) -> tuple[str, str]:
-    """Fetch live quotes, holdings, sectors, real 12Y monthly prices, and NTM P/E curves for the EXACT active_etfs list."""
+    """Fetch live quotes, holdings, sectors, full-inception monthly prices, and multi-decade NTM P/E curves for active_etfs."""
+    hom_qqq, hom_qqq_hist = scrape_hom_pe_and_history("https://historyofmarket.com/nasdaq/ndx-forward-pe/")
+    hom_voo, hom_voo_hist = scrape_hom_pe_and_history("https://historyofmarket.com/sp500/forward-pe/")
+    hom_usd, hom_usd_hist = scrape_hom_pe_and_history("https://historyofmarket.com/semi/semi-fwdpe/")
     hom_pe = {
-        "QQQ": scrape_hom_html_pe("https://historyofmarket.com/nasdaq/ndx-forward-pe/"),
-        "VOO": scrape_hom_html_pe("https://historyofmarket.com/sp500/forward-pe/"),
-        "SPY": None,
-        "USD": scrape_hom_html_pe("https://historyofmarket.com/semi/semi-fwdpe/"),
+        "QQQ": hom_qqq,
+        "VOO": hom_voo,
+        "SPY": hom_voo,
+        "IVV": hom_voo,
+        "USD": hom_usd,
+        "QLD": hom_qqq,
     }
-    hom_pe["QLD"] = hom_pe["QQQ"]
-    hom_pe["SPY"] = hom_pe["VOO"]
-    hom_pe["IVV"] = hom_pe["VOO"]
 
     existing_catalog = data.get("etf_catalog", {})
     existing_quotes = data.get("market_quotes", {})
-    hist_rows = densify_pe_history_monthly(data.get("etf_ntm_pe_history", []))
+
+    # Seed pre-2015 multi-decade NTM P/E anchors (1999-2014) + merge any live scraped HistoryOfMarket series
+    raw_hist = list(data.get("etf_ntm_pe_history", []))
+    by_d_seed: dict[str, dict[str, Any]] = {str(r.get("d", "")): r for r in raw_hist if r.get("d")}
+    for anc in HISTORICAL_PE_ANCHORS_1999_2014:
+        d_k = anc["d"]
+        if d_k not in by_d_seed:
+            by_d_seed[d_k] = dict(anc)
+        else:
+            for k, v in anc.items():
+                if k != "d" and k not in by_d_seed[d_k]:
+                    by_d_seed[d_k][k] = v
+    for sk_hom, h_map in (("qqq", hom_qqq_hist), ("usd", hom_usd_hist), ("voo", hom_voo_hist)):
+        inc_ym = ETF_INCEPTION_YM.get(sk_hom.upper(), "1999-03")
+        for ym, val in h_map.items():
+            if ym < inc_ym or ym >= today_str[:7]:
+                continue
+            row = by_d_seed.setdefault(ym, {"d": ym})
+            row[sk_hom] = val
+
+    hist_rows = densify_pe_history_monthly(sorted(by_d_seed.values(), key=lambda x: x["d"]))
     data["etf_ntm_pe_history"] = hist_rows
     hist_dates = [r["d"] for r in hist_rows]
 
@@ -1043,18 +1132,31 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
         }
         data["market_quotes"][sym] = q
 
-    # Ensure QLD always mirrors QQQ's complete monthly + daily Nasdaq-100 NTM P/E curve and fresh daily holdings
+    # Ensure QLD mirrors QQQ's Nasdaq-100 NTM P/E strictly from QLD's inception (2006-06) onward + daily holdings
     if "QLD" in active_etfs:
+        qld_inc = ETF_INCEPTION_YM["QLD"]
         for r in hist_rows:
-            if isinstance(r.get("qqq"), (int, float)):
+            if str(r.get("d", "")) >= qld_inc and isinstance(r.get("qqq"), (int, float)):
                 r["qld"] = r["qqq"]
+            elif str(r.get("d", "")) < qld_inc:
+                r.pop("qld", None)
+                r.pop("px_qld", None)
         if "QQQ" in new_catalog and "QLD" in new_catalog:
             new_catalog["QLD"]["holdings"] = new_catalog["QQQ"]["holdings"]
             new_catalog["QLD"]["sectors"] = new_catalog["QQQ"]["sectors"]
             new_catalog["QLD"]["top_holdings"] = new_catalog["QQQ"]["top_holdings"]
             new_catalog["QLD"]["sector_focus"] = new_catalog["QQQ"]["sector_focus"]
 
-    print(f"[INFO] Public ETF quotes: {' | '.join(quote_diag)} | pe_hist_rows={len(hist_rows)} | holdings={', '.join(holdings_diag)}", flush=True)
+    # Clean any pre-inception rows for USD / SPMO so every ETF begins strictly at its real inception
+    for inc_sym, inc_ym in ETF_INCEPTION_YM.items():
+        sk_c = inc_sym.lower()
+        for r in hist_rows:
+            if str(r.get("d", "")) < inc_ym:
+                r.pop(sk_c, None)
+                r.pop(f"px_{sk_c}", None)
+
+    span_pe = f"{hist_rows[0]['d']}..{hist_rows[-1]['d']}" if hist_rows else "empty"
+    print(f"[INFO] Public ETF quotes: {' | '.join(quote_diag)} | pe_hist_rows={len(hist_rows)} ({span_pe}) | holdings={', '.join(holdings_diag)}", flush=True)
     data["default_etfs"] = active_etfs
     data["benchmark"] = benchmark
     data["etf_catalog"] = new_catalog

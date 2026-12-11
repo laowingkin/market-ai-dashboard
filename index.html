@@ -355,26 +355,33 @@
             <div id="relative-pe-banner" class="text-xs mt-0.5 tabular-nums" style="color:var(--muted-foreground);"></div>
           </div>
           <div class="flex items-center gap-1 flex-wrap">
-            <button data-etf-range="10Y+" class="etf-range-btn pill-btn active px-2.5 py-1 rounded-md text-xs cursor-pointer">10Y+</button>
+            <button data-etf-range="MAX" class="etf-range-btn pill-btn active px-2.5 py-1 rounded-md text-xs cursor-pointer">MAX</button>
+            <button data-etf-range="20Y" class="etf-range-btn pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer">20Y</button>
+            <button data-etf-range="10Y" class="etf-range-btn pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer">10Y</button>
             <button data-etf-range="5Y" class="etf-range-btn pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer">5Y</button>
             <button data-etf-range="3Y" class="etf-range-btn pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer">3Y</button>
             <button data-etf-range="1Y" class="etf-range-btn pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer">1Y</button>
             <button data-etf-range="YTD" class="etf-range-btn pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer">YTD</button>
-            <button data-etf-range="6M" class="etf-range-btn pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer">6M</button>
           </div>
         </div>
 
         <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
           <div id="etf-series-toggles" class="flex flex-wrap items-center gap-1.5"></div>
-          <label class="flex items-center gap-1.5 cursor-pointer select-none" style="color:var(--muted-foreground);">
-            <input id="toggle-means" type="checkbox" checked class="accent-blue-500" />
-            顯示 10 年 P/E 均值線
-          </label>
+          <div class="flex items-center gap-3 flex-wrap">
+            <label class="flex items-center gap-1.5 cursor-pointer select-none" style="color:var(--muted-foreground);" title="超過 10–27 年長週期時勾選對數坐標，可清楚對比早期股價升跌幅">
+              <input id="toggle-log-price" type="checkbox" class="accent-blue-500" />
+              對數股價 (Log)
+            </label>
+            <label class="flex items-center gap-1.5 cursor-pointer select-none" style="color:var(--muted-foreground);">
+              <input id="toggle-means" type="checkbox" checked class="accent-blue-500" />
+              顯示 10 年 P/E 均值線
+            </label>
+          </div>
         </div>
 
         <div id="chart-etf-ntm-pe" class="w-full overflow-x-auto"></div>
         <div class="text-[11px] pt-2 border-t leading-relaxed" style="border-color:var(--card-border);color:var(--muted-foreground);">
-          單選一檔持倉 ETF（預設最大持倉）同圖對比<strong>實盤股價（左軸 $）</strong>與 <strong>NTM P/E（右軸 ×）</strong>；滑鼠移至線上或<strong style="color:var(--success);">綠點（大漲催化）</strong>／<strong style="color:var(--error);">紅點（急跌衝擊）</strong>，即可查看影響股價的歷史關鍵新聞事件。
+          單選一檔持倉 ETF（預設最大持倉）同圖對比<strong>實盤股價（左軸 $，支援對數切換）</strong>與 <strong>NTM P/E（右軸 ×）</strong>，最長追溯至各 ETF 上市起點（QQQ 1999 / QLD 2006 / USD 2007 / SPMO 2015）；滑鼠移至線上或<strong style="color:var(--success);">綠點（大漲催化）</strong>／<strong style="color:var(--error);">紅點（急跌衝擊）</strong>即可查看歷史關鍵事件。
         </div>
       </div>
 
@@ -767,7 +774,8 @@ let DATA = null;
 let ACTIVE_ETFS = [];
 let HIDDEN_SERIES = new Set();
 let SELECTED_PE_ETF = "";
-let ETF_RANGE = "10Y+";
+let ETF_RANGE = "MAX";
+let LOG_PRICE = false;
 let VIX_RANGE = "1Y";
 let CNN_RANGE = "6M";
 let SOCIAL_RANGE = "1M";
@@ -1452,7 +1460,9 @@ function filterPeHistory(allRows, range) {
   const lastYear = parseInt(lastDate.slice(0, 4), 10);
   const lastMonth = parseInt(lastDate.slice(5, 7), 10);
 
-  if (range === "10Y+") return allRows;
+  if (range === "MAX" || range === "10Y+") return allRows;
+  if (range === "20Y") return allRows.filter(r => r.d >= `${lastYear - 20}-${String(lastMonth).padStart(2, "0")}`);
+  if (range === "10Y") return allRows.filter(r => r.d >= `${lastYear - 10}-${String(lastMonth).padStart(2, "0")}`);
   if (range === "5Y") return allRows.filter(r => r.d >= `${lastYear - 5}-${String(lastMonth).padStart(2, "0")}`);
   if (range === "3Y") return allRows.filter(r => r.d >= `${lastYear - 3}-${String(lastMonth).padStart(2, "0")}`);
   if (range === "1Y") return allRows.filter(r => r.d >= `${lastYear - 1}-${String(lastMonth).padStart(2, "0")}`);
@@ -1523,7 +1533,8 @@ function renderEtfPeChart() {
 
   const titleEl = document.getElementById("etf-pe-chart-title");
   if (titleEl) {
-    titleEl.textContent = `${sym}（${meta.zh_name}）股價 vs NTM Forward P/E 雙軸走勢`;
+    const spanLbl = rows.length >= 2 ? `（${rows[0].d.slice(0, 4)} – ${rows[rows.length - 1].d.slice(0, 4)}）` : "";
+    titleEl.textContent = `${sym}（${meta.zh_name}）股價 vs NTM Forward P/E 雙軸走勢${spanLbl}`;
   }
 
   if (!rows.length) {
@@ -1571,12 +1582,22 @@ function renderEtfPeChart() {
   const tsSpan = Math.max(86400000, maxTs - minTs);
   const spanDays = tsSpan / 86400000;
 
-  // Left axis: Stock Price ($)
-  let minPx = hasPrices ? Math.min(...pxVals) : 0;
+  // Left axis: Stock Price ($) — supports linear or logarithmic scale for 20-27Y spans
+  const useLogPx = LOG_PRICE && hasPrices;
+  let minPx = hasPrices ? Math.min(...pxVals) : 1;
   let maxPx = hasPrices ? Math.max(...pxVals) : 100;
-  const pxSpan = Math.max(1, maxPx - minPx);
-  minPx = Math.max(0, minPx - pxSpan * 0.08);
-  maxPx = maxPx + pxSpan * 0.10;
+  let logMinPx = 0, logMaxPx = 1;
+  if (useLogPx) {
+    const safeMin = Math.max(0.05, minPx);
+    const safeMax = Math.max(safeMin * 1.2, maxPx);
+    const lSpan = Math.max(0.1, Math.log(safeMax) - Math.log(safeMin));
+    logMinPx = Math.log(safeMin) - lSpan * 0.06;
+    logMaxPx = Math.log(safeMax) + lSpan * 0.08;
+  } else {
+    const pxSpan = Math.max(1, maxPx - minPx);
+    minPx = Math.max(0, minPx - pxSpan * 0.08);
+    maxPx = maxPx + pxSpan * 0.10;
+  }
 
   // Right axis: NTM P/E (×)
   let minPe = peVals.length ? Math.min(...peVals) : 10;
@@ -1590,7 +1611,13 @@ function renderEtfPeChart() {
 
   const xByTs = ts => pad.left + (maxTs === minTs ? plotW / 2 : ((ts - minTs) / tsSpan) * plotW);
   const xPos = i => xByTs(rowTs[i]);
-  const yPx = v => pad.top + ((maxPx - v) / Math.max(0.01, maxPx - minPx)) * plotH;
+  const yPx = v => {
+    if (useLogPx) {
+      const lv = Math.log(Math.max(0.05, v));
+      return pad.top + ((logMaxPx - lv) / Math.max(0.01, logMaxPx - logMinPx)) * plotH;
+    }
+    return pad.top + ((maxPx - v) / Math.max(0.01, maxPx - minPx)) * plotH;
+  };
   const yPe = v => pad.top + ((maxPe - v) / Math.max(0.01, maxPe - minPe)) * plotH;
 
   const gridColor = getCssVar("--border");
@@ -1685,12 +1712,12 @@ function renderEtfPeChart() {
   // Top Legend inside SVG
   svg += `<g transform="translate(${pad.left}, 14)" font-size="10.5" fill="${mutedColor}">
     <rect x="0" y="-7" width="12" height="3" fill="${cPx}" rx="1" />
-    <text x="16" y="-2.5" font-weight="600" fill="${cPx}">${sym} 股價 (左軸 $)</text>
-    <rect x="136" y="-7" width="12" height="3" fill="${cPe}" rx="1" />
-    <text x="152" y="-2.5" font-weight="600" fill="${cPe}">NTM P/E (右軸 ×)</text>
-    ${SHOW_MEANS && meanPe ? `<line x1="274" y1="-5.5" x2="290" y2="-5.5" stroke="${cPe}" stroke-dasharray="4,3" stroke-width="1.5" /><text x="295" y="-2.5">10Y P/E 均值 (${meanPe}×)</text>` : ""}
-    <circle cx="442" cy="-5.5" r="3.8" fill="${cUp}" /><text x="450" y="-2.5">重大利好／急漲</text>
-    <circle cx="550" cy="-5.5" r="3.8" fill="${cDown}" /><text x="558" y="-2.5">重大利空／急跌</text>
+    <text x="16" y="-2.5" font-weight="600" fill="${cPx}">${sym} 股價${useLogPx ? " (Log)" : ""} (左軸 $)</text>
+    <rect x="160" y="-7" width="12" height="3" fill="${cPe}" rx="1" />
+    <text x="176" y="-2.5" font-weight="600" fill="${cPe}">NTM P/E (右軸 ×)</text>
+    ${SHOW_MEANS && meanPe ? `<line x1="292" y1="-5.5" x2="308" y2="-5.5" stroke="${cPe}" stroke-dasharray="4,3" stroke-width="1.5" /><text x="313" y="-2.5">10Y P/E 均值 (${meanPe}×)</text>` : ""}
+    <circle cx="462" cy="-5.5" r="3.8" fill="${cUp}" /><text x="470" y="-2.5">重大利好／急漲</text>
+    <circle cx="570" cy="-5.5" r="3.8" fill="${cDown}" /><text x="578" y="-2.5">重大利空／急跌</text>
   </g>`;
 
   // Horizontal grid + Left Price Axis + Right P/E Axis
@@ -1699,8 +1726,10 @@ function renderEtfPeChart() {
     const y = pad.top + (1 - frac) * plotH;
     svg += `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="${gridColor}" stroke-opacity="0.4" stroke-dasharray="3,4" />`;
     if (hasPrices) {
-      const pv = minPx + (maxPx - minPx) * frac;
-      const pvTxt = pv >= 100 ? `$${pv.toFixed(0)}` : `$${pv.toFixed(1)}`;
+      const pv = useLogPx
+        ? Math.exp(logMinPx + (logMaxPx - logMinPx) * frac)
+        : (minPx + (maxPx - minPx) * frac);
+      const pvTxt = pv >= 100 ? `$${pv.toFixed(0)}` : pv >= 10 ? `$${pv.toFixed(1)}` : `$${pv.toFixed(2)}`;
       svg += `<text x="${pad.left - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="${cPx}" font-size="10.5" font-weight="600">${pvTxt}</text>`;
     }
     const pev = minPe + (maxPe - minPe) * frac;
@@ -1713,8 +1742,15 @@ function renderEtfPeChart() {
   const startYr = minDt.getUTCFullYear();
   const endYr = maxDt.getUTCFullYear();
   const rawTicks = [];
-  if (spanDays > 1500) {
-    // 5Y / 10Y+: evenly spaced yearly ticks on Jan 1
+  if (spanDays > 5500) {
+    // 15Y–27Y+ (MAX / 20Y): cleanly spaced every 2 or 3 years on Jan 1
+    const stepY = spanDays > 7500 ? 3 : 2;
+    const firstTickYr = Math.ceil(startYr / stepY) * stepY;
+    for (let y = firstTickYr; y <= endYr + 1; y += stepY) {
+      rawTicks.push({ ts: Date.UTC(y, 0, 1), lbl: String(y) });
+    }
+  } else if (spanDays > 1500) {
+    // 5Y / 10Y: evenly spaced yearly ticks on Jan 1
     for (let y = startYr; y <= endYr + 1; y++) {
       rawTicks.push({ ts: Date.UTC(y, 0, 1), lbl: String(y) });
     }
@@ -3942,6 +3978,14 @@ document.getElementById("toggle-means").addEventListener("change", e => {
   SHOW_MEANS = e.target.checked;
   renderEtfPeChart();
 });
+
+const toggleLogPxEl = document.getElementById("toggle-log-price");
+if (toggleLogPxEl) {
+  toggleLogPxEl.addEventListener("change", e => {
+    LOG_PRICE = e.target.checked;
+    renderEtfPeChart();
+  });
+}
 
 ["fs-toggle-revtrend", "fs-toggle-eps", "fs-toggle-rev", "fs-toggle-it"].forEach((id, idx) => {
   const mode = ["revtrend", "eps", "rev", "it"][idx];
