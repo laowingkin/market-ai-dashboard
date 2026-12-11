@@ -2540,36 +2540,56 @@ def update_news_and_catalysts(data: dict[str, Any], active_etfs: list[str], toda
 
 
 def refresh_executive_summary_live(data: dict[str, Any], active_etfs: list[str], today_str: str) -> None:
-    """Deterministically refresh ALL 4 executive summary bullets daily from live data."""
+    """Deterministically refresh ALL 5 section executive summary bullets daily from live data."""
     ex = data.setdefault("executive_summary", {})
-    bullets = ex.get("bullets") or [
-        {"section": "sec-etf", "label": "持倉 ETF 估值", "tone": "primary", "text": ""},
-        {"section": "sec-ai", "label": "AI 算力需求", "tone": "success", "text": ""},
-        {"section": "sec-events", "label": "重點新聞催化", "tone": "warning", "text": ""},
-        {"section": "sec-sentiment", "label": "市場情緒＋VIX", "tone": "error", "text": ""},
+    prev_by_sec = {b.get("section"): b for b in (ex.get("bullets") or []) if isinstance(b, dict)}
+    canonical = [
+        ("sec-etf", "1. 持倉 ETF 估值與持股", "primary"),
+        ("sec-factset", "2. FactSet 盈利修正", "success"),
+        ("sec-ai", "3. AI 算力與模型趨勢", "success"),
+        ("sec-events", "4. 市場重點新聞催化", "warning"),
+        ("sec-sentiment", "5. 市場情緒＋VIX ＆ 社群", "error"),
     ]
+    bullets = []
+    for sec_id, lbl, def_tone in canonical:
+        old = prev_by_sec.get(sec_id) or {}
+        bullets.append({
+            "section": sec_id,
+            "label": lbl,
+            "tone": old.get("tone") or def_tone,
+            "text": old.get("text") or "",
+        })
+    ex["bullets"] = bullets
 
-    # Bullet 2: Live AI Compute
+    # Bullet 2 (index 1): FactSet Earnings Revisions
+    fs = data.get("factset", {})
+    rev_hl = (fs.get("revisions") or {}).get("headline") or "盈利預估維持逆勢上修"
+    bullets[1]["text"] = (
+        f"S&P 500 預期 P/E {fs.get('forward_pe', '—')}×、目標價 {fs.get('target_price', '—')}（+{fs.get('target_upside_pct', '—')}%），"
+        f"正面指引 {fs.get('guidance_pos_pct', '—')}%（高於 5Y 均值 {fs.get('guidance_5y_pos_pct', '—')}%）；{rev_hl}。"
+    )
+
+    # Bullet 3 (index 2): Live AI Compute
     ai = data.get("ai_compute", {})
     gpu_d = ai.get("gpu_daily", [])
     if gpu_d:
         last_g = gpu_d[-1]
         prev7 = gpu_d[max(0, len(gpu_d) - 8)]
         b_chg = round(((last_g["b200"] - prev7["b200"]) / prev7["b200"]) * 100, 1) if prev7["b200"] else 0.0
-        bullets[1]["text"] = (
+        bullets[2]["text"] = (
             f"B200 現貨租金 ${last_g['b200']:.2f}/hr（7D {b_chg:+.1f}%）、H100 ${last_g['h100']:.2f}/hr；"
             f"全球日耗 ~{ai.get('tokens_per_day_t', 494.7)}T Tokens（實測基準 {ai.get('tokens_verified_baseline_t', 360.4)}T），"
             f"OpenRouter 年化 {ai.get('openrouter_annual_q', 3.13)}Q、Agent 佔 {ai.get('openrouter_agent_share_pct', 79)}%。"
         )
 
-    # Bullet 3: Live Latest News & Next Catalyst
+    # Bullet 4 (index 3): Live Latest News & Next Catalyst
     past_ev = data.get("events", {}).get("past", [])
     next_ev = data.get("events", {}).get("next", [])
     top_past = past_ev[0]["title"] if past_ev else "追蹤最新宏觀與財報動向"
     top_next = f"{next_ev[0]['date']} {next_ev[0]['title']}" if next_ev else "持續追蹤下週宏觀與財報"
-    bullets[2]["text"] = f"最新焦點：{top_past}。下一關鍵催化：{top_next}。"
+    bullets[3]["text"] = f"最新焦點：{top_past}。下一關鍵催化：{top_next}。"
 
-    # Bullet 4: Live Sentiment + VIX
+    # Bullet 5 (index 4): Live Sentiment + VIX + Social
     cnn = data.get("sentiment", {}).get("cnn", {})
     vix = data.get("sentiment", {}).get("vix", {})
     aaii = data.get("sentiment", {}).get("aaii_weekly", [])
@@ -2580,7 +2600,7 @@ def refresh_executive_summary_live(data: dict[str, Any], active_etfs: list[str],
         aaii_txt = f"AAII 散戶牛熊差 {sp:+.1f}%（看多 {last_a['bull']}% / 看空 {last_a['bear']}%）"
     vix_val = vix.get("latest", 20.0)
     vix_warn = "VIX > 20 偏高警戒，槓桿 ETF 須防震盪耗損。" if vix_val >= 20 else "VIX < 20 波動溫和，利於趨勢延續。"
-    bullets[3]["text"] = (
+    bullets[4]["text"] = (
         f"CNN 恐懼貪婪 {cnn.get('score', '—')}（{cnn.get('rating_zh', '')}）、{aaii_txt}、"
         f"VIX 收 {vix_val:.2f}（{vix.get('chg_pct', 0):+.2f}%）。{vix_warn}"
     )
@@ -2779,13 +2799,14 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
         "你是頂尖買方機構的繁體中文美股、ETF 投資組合與 AI 算力研究員。"
         "請嚴格輸出合法純 JSON（不可有 markdown 標記或額外說明），所有文字必須使用精煉、具數據支撐的繁體中文。"
         "JSON 字串內容內切勿使用英文雙引號 \"（改用繁體引號「」），不可有尾隨逗號。"
-        "【嚴格分區隔離鐵律（極重要！）】本儀表板每個區塊的頂部都會獨立顯示對應的 bullet_* 總結，因此 5 個 bullet_* 必須『嚴格只引用所屬區塊的數據，絕對不可跨區混用或重複』：\n"
-        "- bullet_beta：只可用 portfolio_beta（Beta、目標達成率、% vs ATH、勝率、ETF 比例）；嚴禁提個股新聞、P/E、AI 算力或市場情緒。\n"
-        "- bullet_etf：只可用 etfs、top10_stocks、factset（ETF 與前十大個股 P/E 對比 10 年均值、集中度、FactSet 盈利修正與目標價）；嚴禁提本週單一公司財報新聞、AI GPU 租金或 VIX/CNN/AAII。\n"
+        "【嚴格分區隔離鐵律（極重要！）】本儀表板每個區塊的頂部都會獨立顯示對應的 bullet_* 總結，因此 6 個 bullet_* 必須『嚴格只引用所屬區塊的數據，絕對不可跨區混用或重複』：\n"
+        "- bullet_beta：只可用 portfolio_beta（Beta、目標達成率、% vs ATH、勝率、ETF 比例）；嚴禁提個股新聞、P/E、FactSet、AI 算力或市場情緒。\n"
+        "- bullet_etf：只可用 etfs、top10_stocks（ETF 與前十大個股 P/E 對比 10 年均值、近 3 月走勢與持股集中度）；嚴禁提 FactSet（留給 bullet_factset）、單週財報新聞、AI GPU 租金或 VIX/CNN/AAII。\n"
+        "- bullet_factset：只可用 factset（S&P 500 盈利預估上修／下修趨勢、正面指引比例、Forward P/E 與華爾街目標價、最新週報重點）；嚴禁提單一公司本週新聞、ETF 單日漲跌、GPU 租金或情緒指數。\n"
         "- bullet_ai：只可用 ai_gpu（B200/H100 租金、長短約折價、Tokens/Day 與稼動率、Epoch ECI 模型效能榜首、OpenRouter 推理成本）；嚴禁提任何公司業績／月營收／新聞事件（如 TSMC、AVGO、NVDA 財報或醜聞一律只可放 bullet_news！）、嚴禁提個別 ETF 單日漲跌幅或聯儲局利率。\n"
-        "- bullet_news：只可用 rich_news、zh_news、upcoming（過去一週宏觀／聯儲局／科技與晶片業績數字如 TSMC、AVGO、NVDA 等，及未來一週 CPI/FOMC/財報催化）；嚴禁重複 GPU 租金、Beta 達成率或 VIX/AAII/CNN 讀數。\n"
+        "- bullet_news：只可用 rich_news、zh_news、upcoming（過去一週宏觀／聯儲局／科技與晶片業績數字如 TSMC、AVGO、NVDA 等，及未來一週 CPI/FOMC/財報催化）；嚴禁重複 GPU 租金、FactSet、Beta 達成率或 VIX/AAII/CNN 讀數。\n"
         "- bullet_sentiment：只可用 vix、cnn、aaii、social（最新讀數、歷史均值對比、週變化與持倉社群討論熱度，勿解釋指標定義）；嚴禁提個股新聞、FactSet、AI 算力或 Beta 達成率。\n"
-        "【利好／利空標記規則】在 headline 與 5 個 bullet_* 欄位中，站在長線持有 active_etfs 的立場："
+        "【利好／利空標記規則】在 headline 與 6 個 bullet_* 欄位中，站在長線持有 active_etfs 的立場："
         "凡屬「利好／正面」（如較低 P/E 或低於 10 年均值、盈利預估上修、AI 算力需求強勁或推理成本大降、Beta 落於 95–105% 安全帶、市場恐懼浮現長線買點）用 [+文字+] 包起來（綠色粗體）；"
         "凡屬「利空／風險」（如高 P/E 溢價、盈利下修、鷹派加息、VIX 偏高放大 2× 槓桿風險、Beta 偏離、極度貪婪過熱）用 [-文字-] 包起來（紅色粗體）。"
         "每個 bullet_* 結尾必須用一句明確「結論：」收尾！"
@@ -2798,15 +2819,16 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
         '  "headline": "60字內全站一句話大總結（綜合各區，用 [+利好+] 與 [-利空-] 標出核心正負面）",\n'
         '  "beta_tone": "good 或 bad 或 mixed（僅依 portfolio_beta 判斷）",\n'
         '  "bullet_beta": "95字內【僅依 portfolio_beta】總結實盤對大盤 Beta（P3Y vs Target Beta）、95-105% 安全帶達成率、% vs ATH 與持倉比例（切勿提美金金額、名目槓桿倍數或其他區塊資料），用 [+利好+] / [-風險-] 標記並以「結論：」收尾",\n'
-        '  "etf_tone": "good 或 bad 或 mixed（僅依 etfs + top10_stocks + factset 判斷，較低 P/E 屬利好）",\n'
-        '  "bullet_etf": "100字內【僅依 etfs、top10_stocks、factset】總結 ETF 與前十大持股 P/E 對比 10 年均值、集中度與 FactSet 盈利修正（切勿提本週新聞、GPU 租金或 VIX），用 [+利好+] / [-利空-] 標記並以「結論：」收尾",\n'
+        '  "etf_tone": "good 或 bad 或 mixed（僅依 etfs + top10_stocks 判斷，較低 P/E 屬利好）",\n'
+        '  "bullet_etf": "95字內【僅依 etfs、top10_stocks】總結持倉 ETF 與前十大持股 P/E 對比 10 年均值、近期強弱與集中度（切勿提 FactSet、本週新聞、GPU 租金或 VIX），用 [+利好+] / [-利空-] 標記並以「結論：」收尾",\n'
+        '  "factset_tone": "good 或 bad 或 mixed（僅依 factset 判斷，盈利上修與正面指引屬利好）",\n'
+        '  "bullet_factset": "100字內【僅依 factset】總結 FactSet 盈利預估上修／下修趨勢、正面指引比例、S&P 500 目標價與最新週報重點（切勿提單一公司本週新聞或 ETF 漲跌），用 [+利好+] / [-利空-] 標記並以「結論：」收尾",\n'
         '  "ai_tone": "good 或 bad 或 mixed（僅依 ai_gpu 判斷）",\n'
         '  "bullet_ai": "95字內【僅依 ai_gpu】總結 Silicon Data B200/H100 租金與折價、Tokens/Day 用量、Epoch ECI 榜首模型與 OpenRouter 推理成本走勢（絕對不可提及 TSMC/AVGO/NVDA 財報新聞或 ETF 單日漲跌幅！），用 [+利好+] / [-利空-] 標記並以「結論：」收尾",\n'
         '  "news_tone": "good 或 bad 或 mixed（僅依 rich_news + zh_news + upcoming 判斷）",\n'
-        '  "bullet_news": "100字內【僅依 rich_news、zh_news、upcoming】總結近一週關鍵宏觀／聯儲局／科技與半導體業績新聞（含具體數字）及未來一週催化對持倉的影響（勿重複 GPU 租金或情緒指數），用 [+利好+] / [-利空-] 標記並以「結論：」收尾",\n'
-        '  "sentiment_tone": "good 或 bad 或 mixed（僅依 vix + cnn + aaii 判斷：極度恐懼偏逆向機會、高 VIX 放大 2× 槓桿波動、極度貪婪屬過熱）",\n'
-        '  "bullet_sentiment": "95字內【僅依 vix、cnn、aaii、social】總結 VIX、CNN 分數、AAII（對比歷史均值）與持倉社群熱度對持倉波動的意義（勿解釋定義，勿提個股新聞或 Beta），用 [+利好+] / [-風險-] 標記並以「結論：」收尾",\n'
-        '  "factset_ai_summary": "115字內繁體中文總結 FactSet 最新週報與盈利預估上修/下修趨勢",\n'
+        '  "bullet_news": "100字內【僅依 rich_news、zh_news、upcoming】總結近一週關鍵宏觀／聯儲局／科技與半導體業績新聞（含具體數字）及未來一週催化對持倉的影響（勿重複 GPU 租金、FactSet 或情緒指數），用 [+利好+] / [-利空-] 標記並以「結論：」收尾",\n'
+        '  "sentiment_tone": "good 或 bad 或 mixed（僅依 vix + cnn + aaii + social 判斷：極度恐懼偏逆向機會、高 VIX 放大 2× 槓桿波動、極度貪婪屬過熱）",\n'
+        '  "bullet_sentiment": "95字內【僅依 vix、cnn、aaii、social】總結 VIX、CNN 分數、AAII（對比歷史均值）與持倉社群多空熱度對持倉波動的意義（勿解釋定義，勿提個股新聞或 Beta），用 [+利好+] / [-風險-] 標記並以「結論：」收尾",\n'
         '  "openrouter_ai_insight": "嚴格 70 字內精煉點評：總結當前 Epoch ECI 效能榜首格局與 OpenRouter 推理成本持續下降對 AI 應用放量及算力需求的含義",\n'
         '  "chart_event": {\n'
         '    "worthy": "true 或 false（嚴格篩選：只有當今日／近 2 日發生重大市場或重磅科技事件且明顯推升或打壓 active_etfs 股價時才為 true，一般日常小波動務必設 false）",\n'
@@ -3080,8 +3102,8 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
             ex["beta_summary"] = parsed["bullet_beta"]
         if parsed.get("beta_tone") in ("good", "bad", "mixed"):
             ex["beta_tone"] = parsed["beta_tone"]
-        tone_keys = ("etf_tone", "ai_tone", "news_tone", "sentiment_tone")
-        for i, k in enumerate(("bullet_etf", "bullet_ai", "bullet_news", "bullet_sentiment")):
+        tone_keys = ("etf_tone", "factset_tone", "ai_tone", "news_tone", "sentiment_tone")
+        for i, k in enumerate(("bullet_etf", "bullet_factset", "bullet_ai", "bullet_news", "bullet_sentiment")):
             if i < len(ex["bullets"]):
                 if parsed.get(k):
                     ex["bullets"][i]["text"] = parsed[k]

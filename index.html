@@ -263,10 +263,11 @@
 
       <nav id="section-tabs" class="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap pb-0.5 scrollbar-thin">
         <button data-tab="all" class="pill-btn active px-3 py-1.5 rounded-lg text-xs cursor-pointer">全部總覽</button>
-        <button data-tab="sec-etf" class="pill-btn px-3 py-1.5 rounded-lg text-xs cursor-pointer">1. 持倉 ETF 估值、重疊與 FactSet</button>
-        <button data-tab="sec-ai" class="pill-btn px-3 py-1.5 rounded-lg text-xs cursor-pointer">2. AI 算力需求最新變化</button>
-        <button data-tab="sec-events" class="pill-btn px-3 py-1.5 rounded-lg text-xs cursor-pointer">3. 市場重點新聞</button>
-        <button data-tab="sec-sentiment" class="pill-btn px-3 py-1.5 rounded-lg text-xs cursor-pointer">4. 市場情緒（含 VIX）</button>
+        <button data-tab="sec-etf" class="pill-btn px-3 py-1.5 rounded-lg text-xs cursor-pointer">1. 持倉 ETF 估值與持股</button>
+        <button data-tab="sec-factset" class="pill-btn px-3 py-1.5 rounded-lg text-xs cursor-pointer">2. FactSet 盈利修正</button>
+        <button data-tab="sec-ai" class="pill-btn px-3 py-1.5 rounded-lg text-xs cursor-pointer">3. AI 算力需求</button>
+        <button data-tab="sec-events" class="pill-btn px-3 py-1.5 rounded-lg text-xs cursor-pointer">4. 市場重點新聞</button>
+        <button data-tab="sec-sentiment" class="pill-btn px-3 py-1.5 rounded-lg text-xs cursor-pointer">5. 市場情緒（VIX ＆ 社群）</button>
       </nav>
     </div>
   </header>
@@ -331,15 +332,15 @@
       </div>
     </section>
 
-    <!-- SECTION 1: HELD ETFs VALUATION, HOLDINGS OVERLAP & FACTSET REVISIONS -->
+    <!-- SECTION 1: HELD ETFs VALUATION, TOP 10 HOLDINGS, SECTOR & REGION BREAKDOWN -->
     <section id="sec-etf" class="dashboard-section card p-4 sm:p-5 space-y-5">
       <div class="flex flex-wrap items-start justify-between gap-3 border-b pb-3" style="border-color:var(--card-border);">
         <div>
           <div class="flex items-center gap-2">
             <span class="w-2.5 h-2.5 rounded-full" style="background: var(--chart-1);"></span>
-            <h2 id="sec-etf-title" class="text-base sm:text-lg font-bold">1. 我持有 ETF 估值趨勢、持倉重疊與 FactSet 盈利修正</h2>
+            <h2 id="sec-etf-title" class="text-base sm:text-lg font-bold">1. 持倉 ETF 估值走勢、前十大持股與板塊／地區分佈</h2>
           </div>
-          <p class="text-xs mt-0.5" style="color:var(--muted-foreground);">依頂部所選清單即時計算：10 年以上 NTM P/E 走勢、實盤前十大持倉與重疊度、FactSet 未來盈利預估上修／下修趨勢</p>
+          <p class="text-xs mt-0.5" style="color:var(--muted-foreground);">依「Beta」試算表實盤權重即時計算：10 年+ 線性股價 vs NTM P/E、前十大底層個股走勢與估值、板塊及地區分佈</p>
         </div>
       </div>
 
@@ -412,57 +413,67 @@
         </div>
       </div>
 
-      <!-- FACTSET EARNINGS INSIGHT + EARNINGS PROJECTION REVISIONS (UP vs DOWN TREND!) -->
-      <div class="subcard p-4 space-y-4">
-        <div class="flex flex-wrap items-start justify-between gap-2 border-b pb-3" style="border-color:var(--card-border);">
-          <div>
-            <div class="flex items-center gap-2 flex-wrap">
-              <span class="px-2 py-0.5 rounded text-[11px] font-bold" style="background:color-mix(in srgb,var(--success) 18%,transparent);color:var(--success);">連續第 3 季逆勢上修</span>
-              <h3 class="text-sm sm:text-base font-bold m-0">📈 FactSet《Earnings Insight》：未來盈利預估上修／下修趨勢與 2027 展望</h3>
-            </div>
-            <div id="factset-kpi-inline" class="text-xs tabular-nums mt-1" style="color:var(--muted-foreground);"></div>
-          </div>
-          <div class="flex items-center gap-1 flex-wrap">
-            <button id="fs-toggle-revtrend" class="pill-btn active px-2.5 py-1 rounded text-xs cursor-pointer">📈 預估上修趨勢</button>
-            <button id="fs-toggle-eps" class="pill-btn px-2.5 py-1 rounded text-xs cursor-pointer">季度 EPS 增速</button>
-            <button id="fs-toggle-rev" class="pill-btn px-2.5 py-1 rounded text-xs cursor-pointer">季度營收增速</button>
-            <button id="fs-toggle-it" class="pill-btn px-2.5 py-1 rounded text-xs cursor-pointer">IT 子板塊</button>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <div class="lg:col-span-7 space-y-3">
-            <div id="factset-chart-subtitle" class="text-xs font-semibold"></div>
-            <div id="chart-factset-main" class="w-full overflow-x-auto"></div>
-            <div id="factset-summary-pills" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs tabular-nums"></div>
-          </div>
-
-          <div class="lg:col-span-5 space-y-3 text-xs">
-            <!-- Revision vs Historical Norm Card -->
-            <div id="factset-rev-norm-card" class="p-3.5 rounded-lg border space-y-2" style="background:var(--card);border-color:var(--border);"></div>
-            <!-- CY 2027 Reality Check Card -->
-            <div id="factset-cy27-card" class="p-3.5 rounded-lg border space-y-2" style="background:var(--card);border-color:var(--border);"></div>
-          </div>
-        </div>
-        <div id="factset-rss-feed" class="pt-3 border-t space-y-2" style="border-color:var(--card-border);"></div>
-      </div>
-
       <div class="pt-2 border-t flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]" style="border-color:var(--card-border);color:var(--muted-foreground);">
         <span class="font-semibold">📚 原始來源：</span>
         <a href="https://historyofmarket.com/nasdaq/ndx-forward-pe/" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">HistoryOfMarket NDX/SOX Forward P/E ↗</a>
-        <a href="https://stockanalysis.com/etf/" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">StockAnalysis ETF 持倉 ↗</a>
-        <a href="https://insight.factset.com/topic/earnings" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">FactSet Earnings Insight 官方週報 ↗</a>
+        <a href="https://stockanalysis.com/etf/" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">StockAnalysis 每日 ETF 持倉 ↗</a>
         <a href="https://finance.yahoo.com/" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">Yahoo Finance ↗</a>
       </div>
     </section>
 
-    <!-- SECTION 2: AI COMPUTE DEMAND & TRENDS -->
+    <!-- SECTION 2: FACTSET EARNINGS INSIGHT & REVISIONS -->
+    <section id="sec-factset" class="dashboard-section card p-4 sm:p-5 space-y-4">
+      <div class="flex flex-wrap items-start justify-between gap-3 border-b pb-3" style="border-color:var(--card-border);">
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="w-2.5 h-2.5 rounded-full" style="background: var(--success);"></span>
+            <h2 class="text-base sm:text-lg font-bold">2. FactSet《Earnings Insight》盈利修正與 2027 展望</h2>
+            <span class="px-2 py-0.5 rounded text-[11px] font-bold" style="background:color-mix(in srgb,var(--success) 18%,transparent);color:var(--success);">連續第 3 季逆勢上修</span>
+          </div>
+          <div id="factset-kpi-inline" class="text-xs tabular-nums mt-1" style="color:var(--muted-foreground);"></div>
+        </div>
+        <div class="flex items-center gap-1 flex-wrap">
+          <button id="fs-toggle-revtrend" class="pill-btn active px-2.5 py-1 rounded text-xs cursor-pointer">📈 預估上修趨勢</button>
+          <button id="fs-toggle-eps" class="pill-btn px-2.5 py-1 rounded text-xs cursor-pointer">季度 EPS 增速</button>
+          <button id="fs-toggle-rev" class="pill-btn px-2.5 py-1 rounded text-xs cursor-pointer">季度營收增速</button>
+          <button id="fs-toggle-it" class="pill-btn px-2.5 py-1 rounded text-xs cursor-pointer">IT 子板塊</button>
+        </div>
+      </div>
+
+      <!-- Unified Section-Top Key Summary (Strictly One Summary per Section) -->
+      <div id="sec-summary-factset"></div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-7 subcard p-4 space-y-3">
+          <div id="factset-chart-subtitle" class="text-xs font-semibold"></div>
+          <div id="chart-factset-main" class="w-full overflow-x-auto"></div>
+          <div id="factset-summary-pills" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs tabular-nums"></div>
+        </div>
+
+        <div class="lg:col-span-5 space-y-3 text-xs">
+          <!-- Revision vs Historical Norm Card -->
+          <div id="factset-rev-norm-card" class="subcard p-3.5 space-y-2"></div>
+          <!-- CY 2027 Reality Check Card -->
+          <div id="factset-cy27-card" class="subcard p-3.5 space-y-2"></div>
+        </div>
+      </div>
+
+      <div id="factset-rss-feed" class="pt-3 border-t space-y-2" style="border-color:var(--card-border);"></div>
+
+      <div class="pt-2 border-t flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]" style="border-color:var(--card-border);color:var(--muted-foreground);">
+        <span class="font-semibold">📚 原始來源：</span>
+        <a href="https://insight.factset.com/topic/earnings" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--primary);">FactSet Earnings Insight 官方週報 ↗</a>
+        <a href="https://advantage.factset.com/hubfs/Website/Resources%20Section/Research%20Desk/Earnings%20Insight/EarningsInsight.pdf" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color:var(--muted-foreground);">FactSet 最新週報 PDF ↗</a>
+      </div>
+    </section>
+
+    <!-- SECTION 3: AI COMPUTE DEMAND & TRENDS -->
     <section id="sec-ai" class="dashboard-section card p-4 sm:p-5 space-y-4">
       <div class="flex flex-wrap items-start justify-between gap-3 border-b pb-3" style="border-color:var(--card-border);">
         <div>
           <div class="flex items-center gap-2">
             <span class="w-2.5 h-2.5 rounded-full" style="background: var(--chart-2);"></span>
-            <h2 class="text-base sm:text-lg font-bold">2. AI 算力需求、模型效能排行與推理成本趨勢</h2>
+            <h2 class="text-base sm:text-lg font-bold">3. AI 算力需求、模型效能排行與推理成本趨勢</h2>
           </div>
           <p class="text-xs mt-0.5" style="color:var(--muted-foreground);">整合 Epoch AI ECI 效能榜、OpenRouter 即時定價、Tokens Per Day 與 Silicon Data / Vast.ai / RunPod</p>
         </div>
@@ -562,13 +573,13 @@
       </div>
     </section>
 
-    <!-- SECTION 3: MARKET KEY NEWS & CATALYSTS -->
+    <!-- SECTION 4: MARKET KEY NEWS & CATALYSTS -->
     <section id="sec-events" class="dashboard-section card p-4 sm:p-5 space-y-4">
       <div class="flex flex-wrap items-start justify-between gap-3 border-b pb-3" style="border-color:var(--card-border);">
         <div>
           <div class="flex items-center gap-2">
             <span class="w-2.5 h-2.5 rounded-full" style="background: var(--chart-3);"></span>
-            <h2 class="text-base sm:text-lg font-bold">3. 市場重點新聞與科技股催化劑（過去一週 ＆ 未來一週）</h2>
+            <h2 class="text-base sm:text-lg font-bold">4. 市場重點新聞與科技股催化劑（過去一週 ＆ 未來一週）</h2>
           </div>
           <p class="text-xs mt-0.5" style="color:var(--muted-foreground);">追蹤關鍵宏觀數據、聯準會動向與科技／晶片財報，並動態對應你目前持倉清單</p>
         </div>
@@ -610,13 +621,13 @@
       </div>
     </section>
 
-    <!-- SECTION 4: MARKET SENTIMENT (VIX + AAII + CNN) -->
+    <!-- SECTION 5: MARKET SENTIMENT (VIX + AAII + CNN + SOCIAL) -->
     <section id="sec-sentiment" class="dashboard-section card p-4 sm:p-5 space-y-4">
       <div class="flex flex-wrap items-start justify-between gap-3 border-b pb-3" style="border-color:var(--card-border);">
         <div>
           <div class="flex items-center gap-2">
             <span class="w-2.5 h-2.5 rounded-full" style="background: var(--chart-4);"></span>
-            <h2 class="text-base sm:text-lg font-bold">4. 市場情緒追蹤（Cboe VIX ＋ AAII 散戶 ＋ CNN 恐懼與貪婪）</h2>
+            <h2 class="text-base sm:text-lg font-bold">5. 市場情緒追蹤（Cboe VIX ＋ AAII 散戶 ＋ CNN 恐懼與貪婪 ＋ 持倉社群）</h2>
           </div>
           <p class="text-xs mt-0.5" style="color:var(--muted-foreground);">純粹呈現最新讀數、歷史對比與連續走勢（每日自動更新）</p>
         </div>
@@ -1364,7 +1375,7 @@ function renderExecutiveSummary() {
   });
 
   const bullets = betaSummaryText
-    ? [{ section: "sec-portfolio-bar", label: "🎯 Beta 實盤組合與目標控管", tone: betaTone, fullWidth: true, text: betaSummaryText }, ...baseBullets]
+    ? [{ section: "sec-portfolio-bar", label: "🎯 Beta 實盤組合與目標控管", tone: betaTone, highlight: true, text: betaSummaryText }, ...baseBullets]
     : baseBullets;
 
   const verdictMeta = {
@@ -1379,9 +1390,8 @@ function renderExecutiveSummary() {
 
   document.getElementById("exec-bullets").innerHTML = bullets.map(b => {
     const vm = verdictMeta[b.tone] || verdictMeta.mixed;
-    const spanCls = b.fullWidth ? "md:col-span-2" : "";
-    const borderStyle = `border-left:3px solid ${vm.col};${b.fullWidth ? `border-color:color-mix(in srgb,${vm.col} 45%,var(--border));border-left-color:${vm.col};background:color-mix(in srgb,${vm.col} 5%,var(--card));` : ""}`;
-    return `<button type="button" data-jump="${b.section}" class="exec-jump ${spanCls} text-left subcard p-3 transition hover:border-blue-500 cursor-pointer" style="${borderStyle}">
+    const borderStyle = `border-left:3px solid ${vm.col};${b.highlight ? `border-color:color-mix(in srgb,${vm.col} 45%,var(--border));border-left-color:${vm.col};background:color-mix(in srgb,${vm.col} 5%,var(--card));` : ""}`;
+    return `<button type="button" data-jump="${b.section}" class="exec-jump text-left subcard p-3 transition hover:border-blue-500 cursor-pointer" style="${borderStyle}">
       <div class="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
         <span class="text-xs font-bold flex items-center gap-1.5">
           <span class="w-2 h-2 rounded-full" style="background:${vm.col};"></span>
@@ -1406,10 +1416,11 @@ function renderExecutiveSummary() {
   // Render unified Green=Good / Yellow=Mixed / Red=Bad Key Summary banner at the TOP of every section
   const secSummaryTargets = {
     "sec-portfolio-bar": { id: "sec-summary-beta", title: "🎯 本區重點總結（實盤組合與 Beta 控管）" },
-    "sec-etf": { id: "sec-summary-etf", title: "📌 本區重點總結（ETF 估值、持倉與 FactSet 盈利）" },
+    "sec-etf": { id: "sec-summary-etf", title: "📌 本區重點總結（持倉 ETF 估值、前十大持股與分佈）" },
+    "sec-factset": { id: "sec-summary-factset", title: "📌 本區重點總結（FactSet 盈利修正與 2027 展望）" },
     "sec-ai": { id: "sec-summary-ai", title: "📌 本區重點總結（AI 算力供需、模型效能與成本）" },
     "sec-events": { id: "sec-summary-events", title: "📌 本區重點總結（過去與未來一週重點催化）" },
-    "sec-sentiment": { id: "sec-summary-sentiment", title: "📌 本區重點總結（VIX、AAII 與 CNN 市場情緒）" }
+    "sec-sentiment": { id: "sec-summary-sentiment", title: "📌 本區重點總結（VIX、AAII、CNN 與持倉社群情緒）" }
   };
 
   bullets.forEach(b => {
@@ -1914,7 +1925,7 @@ function renderEtfPeChart() {
 function renderEtfCards() {
   const q = DATA.market_quotes || {};
   document.getElementById("sec-etf-title").textContent =
-    `1. 我持有 ETF 估值趨勢、持倉重疊與 FactSet 盈利修正（${ACTIVE_ETFS.join(" / ")}）`;
+    `1. 持倉 ETF 估值走勢、前十大持股與板塊／地區分佈（${ACTIVE_ETFS.join(" / ")}）`;
 
   document.getElementById("etf-cards").innerHTML = ACTIVE_ETFS.map(sym => {
     const m = getEtfMeta(sym);
@@ -2216,14 +2227,10 @@ function renderFactSetChart() {
 
   const rssEl = document.getElementById("factset-rss-feed");
   const arts = fs.latest_articles || [];
-  const aiFs = fs.ai_weekly_summary || "";
   if (rssEl) {
-    if (arts.length || aiFs) {
+    if (arts.length) {
       rssEl.style.display = "";
-      const aiBlock = aiFs
-        ? `<div class="p-3 rounded-lg border text-xs leading-relaxed mb-2" style="border-color:var(--primary);background:color-mix(in srgb,var(--primary) 8%,var(--card));"><strong style="color:var(--primary);">🤖 AI 每日 FactSet 重點解讀：</strong>${aiFs}</div>`
-        : "";
-      rssEl.innerHTML = `${aiBlock}<div class="flex items-center justify-between text-xs">
+      rssEl.innerHTML = `<div class="flex items-center justify-between text-xs">
         <span class="font-bold">📰 FactSet 最新週報動態（每日自動追蹤官方 RSS）</span>
         <span class="text-[11px]" style="color:var(--muted-foreground);">點擊標題可直讀原文</span>
       </div>
