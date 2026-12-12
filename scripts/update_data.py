@@ -2879,23 +2879,77 @@ def update_tokens_per_day(data: dict[str, Any], today_str: str) -> str:
     resp = safe_get("https://tokensperday.com/")
     if not resp:
         return f"carried ({today_str})"
-    m = re.search(r"~?(\d{3,4}\.\d)\s*trillion", resp.text, re.I)
-    if m:
-        val = round(float(m.group(1)), 1)
-        ai = data["ai_compute"]
-        ai["tokens_verified_baseline_t"] = val
-        if val > ai.get("tokens_per_day_t", 0):
-            ai["tokens_per_day_t"] = val
-        traj = ai.get("tokens_trajectory") or []
-        ym = today_str[:7]
-        if traj:
-            if str(traj[-1].get("d", "")) == ym:
-                traj[-1]["total"] = max(float(traj[-1].get("total") or 0), val)
-            elif str(traj[-1].get("d", "")) < ym:
-                traj.append({"d": ym, "total": max(val, float(ai.get("tokens_per_day_t") or val))})
-                ai["tokens_trajectory"] = traj[-24:]
-        return f"ok ({val}T baseline, {today_str})"
-    return f"carried ({today_str})"
+    txt = resp.text
+    ai = data["ai_compute"]
+
+    # Parse official client-side compounding model from tokensperday.com:
+    # const model = {"anchor_t":360.4,"anchor_date":"2026-07-16","annual_growth":2.2,...}
+    anchor_t = None
+    anchor_date = None
+    annual_growth = 2.2
+    m_mod = re.search(r"const\s+model\s*=\s*(\{[^;]+\})", txt)
+    if m_mod:
+        try:
+            mod_obj = json.loads(m_mod.group(1))
+            if isinstance(mod_obj.get("anchor_t"), (int, float)):
+                anchor_t = round(float(mod_obj["anchor_t"]), 1)
+            if isinstance(mod_obj.get("anchor_date"), str) and len(mod_obj["anchor_date"]) >= 10:
+                anchor_date = mod_obj["anchor_date"][:10]
+            if isinstance(mod_obj.get("annual_growth"), (int, float)) and mod_obj["annual_growth"] > 1.0:
+                annual_growth = float(mod_obj["annual_growth"])
+        except Exception:
+            pass
+
+    if anchor_t is None:
+        m_val = re.search(r"~?(\d{3,4}\.\d)\s*trillion", txt, re.I)
+        if m_val:
+            anchor_t = round(float(m_val.group(1)), 1)
+
+    if anchor_t is None:
+        return f"carried ({today_str})"
+
+    # Parse compute capacity (e.g. ~691T) if present on page
+    cap_t = float(ai.get("tokens_capacity_t") or 691.0)
+    m_cap = re.search(r"~?(\d{3,4}(?:\.\d+)?)\s*<[^>]*>T</span>\s*</div>\s*<div[^>]*>\s*<a[^>]*>Compute capacity", txt, re.I)
+    if m_cap:
+        try:
+            cap_t = round(float(m_cap.group(1)), 1)
+        except Exception:
+            pass
+
+    # Compound anchor_t forward to exact current UTC timestamp using the site's exact formula
+    live_t = anchor_t
+    if anchor_date:
+        try:
+            anc_dt = dt.datetime.fromisoformat(anchor_date + "T00:00:00+00:00")
+            now_dt = dt.datetime.now(dt.timezone.utc)
+            elapsed_days = max(0.0, (now_dt - anc_dt).total_seconds() / 86400.0)
+            live_t = round(anchor_t * (annual_growth ** (elapsed_days / 365.25)), 1)
+        except Exception:
+            live_t = anchor_t
+
+    ai["tokens_verified_baseline_t"] = anchor_t
+    ai["tokens_per_day_t"] = live_t
+    ai["tokens_capacity_t"] = round(cap_t, 1)
+    ai["tokens_utilization_pct"] = round((anchor_t / max(1.0, cap_t)) * 100)
+    if anchor_date:
+        ai["tokens_model"] = {
+            "anchor_t": anchor_t,
+            "anchor_date": anchor_date,
+            "annual_growth": annual_growth,
+        }
+
+    traj = ai.get("tokens_trajectory") or []
+    ym = today_str[:7]
+    if traj:
+        if str(traj[-1].get("d", "")) == ym:
+            traj[-1]["total"] = live_t
+            if "floor" in traj[-1]:
+                traj[-1]["floor"] = max(float(traj[-1].get("floor") or 0), anchor_t)
+        elif str(traj[-1].get("d", "")) < ym:
+            traj.append({"d": ym, "total": live_t, "floor": anchor_t})
+            ai["tokens_trajectory"] = traj[-24:]
+    return f"ok (live ~{live_t}T / base {anchor_t}T, {today_str})"
 
 
 # Rolling official 2026–2027 US Macro, FOMC & Rebalance Calendar (auto-retires past dates; full 2027 covered)
@@ -3503,7 +3557,7 @@ def refresh_executive_summary_live(data: dict[str, Any], active_etfs: list[str],
         b_chg = round(((last_g["b200"] - prev7["b200"]) / prev7["b200"]) * 100, 1) if prev7["b200"] else 0.0
         bullets[2]["text"] = (
             f"B200 現貨租金 ${last_g['b200']:.2f}/hr（7D {b_chg:+.1f}%）、H100 ${last_g['h100']:.2f}/hr；"
-            f"全球日耗 ~{ai.get('tokens_per_day_t', 494.7)}T Tokens（實測基準 {ai.get('tokens_verified_baseline_t', 360.4)}T），"
+            f"全球日耗 ~{ai.get('tokens_per_day_t')}T Tokens（實測基準 {ai.get('tokens_verified_baseline_t', 360.4)}T），"
             f"OpenRouter 年化 {ai.get('openrouter_annual_q', 3.13)}Q、Agent 佔 {ai.get('openrouter_agent_share_pct', 79)}%。"
         )
 
@@ -3804,9 +3858,9 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
             "gpu_latest": gpu_latest,
             "b200_24m_vs_12m_discount_pct": 18.1,
             "tokens_per_day_t": ai_comp.get("tokens_per_day_t"),
-            "tokens_est_realtime_t": 494.7,
-            "tokens_capacity_t": 691,
-            "utilization_pct": 52,
+            "tokens_est_realtime_t": ai_comp.get("tokens_per_day_t"),
+            "tokens_capacity_t": ai_comp.get("tokens_capacity_t"),
+            "utilization_pct": ai_comp.get("tokens_utilization_pct"),
             "openrouter_annual_tokens": "3.13 京 (25x YoY)",
             "openrouter_agent_share_pct": 79,
             "openrouter_price_yoy_pct": -84,

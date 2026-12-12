@@ -545,7 +545,7 @@
             <h3 class="text-sm font-semibold m-0">算力需求核心脈絡</h3>
             <div class="space-y-1.5 leading-relaxed" style="color:var(--muted-foreground);">
               <div>• <strong style="color:var(--foreground);">OpenRouter：</strong>年化 <strong style="color:var(--foreground);">3.13 京</strong> Tokens（25× YoY）、<strong style="color:var(--foreground);">79%</strong> 為 Agent 流量，均價年跌 <strong style="color:var(--foreground);">-84%</strong> 反激發總量。</div>
-              <div>• <strong style="color:var(--foreground);">Tokens Per Day：</strong>即時估算 <strong style="color:var(--foreground);">~494.7T/日</strong>（已核實基準 360.4T），全球算力上限 ~691T/日、稼動率約 <strong style="color:var(--foreground);">52%</strong>。</div>
+              <div id="tokens-bullet">• <strong style="color:var(--foreground);">Tokens Per Day：</strong>載入中…</div>
               <div>• <strong style="color:var(--foreground);">Epoch AI：</strong>前沿訓練算力年增 <strong style="color:var(--foreground);">4–5×</strong>，推理模型推出後 ECI 前沿每年加速推進 <strong style="color:var(--foreground);">+14 分</strong>。</div>
             </div>
           </div>
@@ -2858,7 +2858,8 @@ function renderAiMainChart() {
     unit = "$"; fmt = v => "$" + v.toFixed(2);
   } else {
     titleEl.textContent = "全球每日 AI Token 消耗兩年指數爆發曲線（Trillion / Day）";
-    badgeEl.textContent = "2024 Q1 (2T) → 2026 Q4 (~494.7T)";
+    (function(){var tb=document.getElementById("tokens-bullet");if(tb)tb.innerHTML='• <strong style="color:var(--foreground);">Tokens Per Day：</strong>即時推算 <strong style="color:var(--foreground);">~'+ai.tokens_per_day_t+'T/日</strong>（<a href="https://tokensperday.com/" target="_blank" rel="noopener">tokensperday.com</a> 基準 '+ai.tokens_verified_baseline_t+'T'+((ai.tokens_model&&ai.tokens_model.anchor_date)?' @'+ai.tokens_model.anchor_date:'')+'，年增 2.2×），算力上限 ~'+ai.tokens_capacity_t+'T/日、稼動率約 <strong style="color:var(--foreground);">'+ai.tokens_utilization_pct+'%</strong>。';})();
+    badgeEl.textContent = "2024 Q1 (2T) → 最新 (~" + (ai.tokens_per_day_t != null ? ai.tokens_per_day_t : "—") + "T)";
     rows = ai.tokens_trajectory;
     s1 = { key: "total", label: "模型估算總量", color: getCssVar("--chart-2") };
     s2 = { key: "floor", label: "已揭露／實測下限", color: getCssVar("--chart-1") };

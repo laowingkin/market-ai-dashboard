@@ -2,10 +2,7 @@ name: Daily Market Dashboard Update & Deploy
 
 on:
   schedule:
-    # Off-peak UTC minutes avoid GitHub Actions :00 / :30 cron drops!
-    # Primary: 22:17 UTC (06:17 HKT after US market close)
-    - cron: "17 22 * * *"
-    # Backup:  23:43 UTC (07:43 HKT — auto-skips if 06:17 run already succeeded!)
+    # Backup safety net: 23:43 UTC (07:43 HKT) — auto-skips if Google Apps Script primary trigger already ran (<4h)!
     - cron: "43 23 * * *"
   workflow_dispatch:
     inputs:
@@ -13,6 +10,10 @@ on:
         description: "Comma-separated ETF tickers to analyze (e.g. QQQ,SPMO,USD,VOO). Leave blank to use saved portfolio_config.json."
         required: false
         default: ""
+      auto:
+        description: "Set true for external cron triggers (e.g. Google Apps Script) to respect the 4-hour dedup guard."
+        required: false
+        default: "false"
   push:
     branches:
       - main
@@ -41,13 +42,13 @@ jobs:
       - name: Check if scheduled update already ran recently
         id: freshness
         run: |
-          if [ "${{ github.event_name }}" = "schedule" ]; then
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ github.event.inputs.auto }}" = "true" ]; then
             LAST_TS=$(git log -1 --format=%ct -- data/dashboard_data.enc 2>/dev/null || echo 0)
             NOW_TS=$(date +%s)
             AGE=$((NOW_TS - LAST_TS))
             echo "Last data update age: ${AGE}s"
             if [ "$LAST_TS" -gt 0 ] && [ "$AGE" -lt 14400 ]; then
-              echo "Already updated ${AGE}s ago (<4h); skipping backup schedule run cleanly."
+              echo "Already updated ${AGE}s ago (<4h); skipping duplicate auto run cleanly."
               echo "skip=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
