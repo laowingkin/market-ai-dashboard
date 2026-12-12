@@ -519,7 +519,7 @@
           <div id="chart-ai-main" class="w-full overflow-x-auto"></div>
           <div class="p-2.5 rounded-lg border text-xs leading-relaxed" style="border-color:var(--card-border);background:var(--card);">
             <strong style="color:var(--warning);">算力信貸緊縮價差：</strong>
-            B200 24 個月長約相對 12 個月折價擴至 <strong class="tabular-nums">18.1%</strong>（高利率與 Neocloud 融資收緊推高現貨短約溢價），B200 達 <strong class="tabular-nums">$7.68/hr</strong>、H100 穩步爬升至 <strong class="tabular-nums">$3.19/hr</strong>。
+            <span id="gpu-credit-line">載入中…</span>
           </div>
         </div>
 
@@ -544,7 +544,7 @@
           <div class="pt-3 border-t space-y-1.5 text-xs" style="border-color:var(--card-border);">
             <h3 class="text-sm font-semibold m-0">算力需求核心脈絡</h3>
             <div class="space-y-1.5 leading-relaxed" style="color:var(--muted-foreground);">
-              <div>• <strong style="color:var(--foreground);">OpenRouter：</strong>年化 <strong style="color:var(--foreground);">3.13 京</strong> Tokens（25× YoY）、<strong style="color:var(--foreground);">79%</strong> 為 Agent 流量，均價年跌 <strong style="color:var(--foreground);">-84%</strong> 反激發總量。</div>
+              <div id="or-bullet">• OpenRouter：載入中…</div>
               <div id="tokens-bullet">• <strong style="color:var(--foreground);">Tokens Per Day：</strong>載入中…</div>
               <div>• <strong style="color:var(--foreground);">Epoch AI：</strong>前沿訓練算力年增 <strong style="color:var(--foreground);">4–5×</strong>，推理模型推出後 ECI 前沿每年加速推進 <strong style="color:var(--foreground);">+14 分</strong>。</div>
             </div>
@@ -2840,6 +2840,13 @@ function renderAiMainChart() {
   const plotH = H - pad.top - pad.bottom;
   const border = getCssVar("--border");
   const muted = getCssVar("--muted-foreground");
+    (function(){
+      var g=(ai.gpu_daily||[]).slice(-1)[0], el=document.getElementById("gpu-credit-line");
+      if(el&&g)el.innerHTML='B200 現貨 <strong class="tabular-nums">$'+Number(g.b200).toFixed(2)+'/hr</strong>、H100 <strong class="tabular-nums">$'+Number(g.h100).toFixed(2)+'/hr</strong>（Silicon Data / Vast.ai，'+g.d+'）。';
+      var o=ai.openrouter_live||{}, ob=document.getElementById("or-bullet");
+      if(ob){var y=ai.openrouter_price_yoy_pct;ob.innerHTML='• <strong style="color:var(--foreground);">OpenRouter：</strong>旗艦模型中位價 <strong style="color:var(--foreground);">$'+o.median_frontier_per_m+'/M</strong>、全市場中位 $'+o.median_all_per_m+'/M，共 '+o.total_models+' 個模型'+(y!=null?'，旗艦價年變 <strong style="color:var(--foreground);">'+(y>0?'+':'')+y+'%</strong>':'')+'（OpenRouter API，'+o.date+'）。';}
+    })();
+    (function(){var tb=document.getElementById("tokens-bullet");if(tb)tb.innerHTML='• <strong style="color:var(--foreground);">Tokens Per Day：</strong>即時推算 <strong style="color:var(--foreground);">~'+ai.tokens_per_day_t+'T/日</strong>（<a href="https://tokensperday.com/" target="_blank" rel="noopener">tokensperday.com</a> 基準 '+ai.tokens_verified_baseline_t+'T'+((ai.tokens_model&&ai.tokens_model.anchor_date)?' @'+ai.tokens_model.anchor_date:'')+'，年增 2.2×），算力上限 ~'+ai.tokens_capacity_t+'T/日、稼動率約 <strong style="color:var(--foreground);">'+ai.tokens_utilization_pct+'%</strong>。';})();
 
   let rows, s1, s2, unit, fmt;
   if (AI_MODE === "30d") {
@@ -2858,7 +2865,6 @@ function renderAiMainChart() {
     unit = "$"; fmt = v => "$" + v.toFixed(2);
   } else {
     titleEl.textContent = "全球每日 AI Token 消耗兩年指數爆發曲線（Trillion / Day）";
-    (function(){var tb=document.getElementById("tokens-bullet");if(tb)tb.innerHTML='• <strong style="color:var(--foreground);">Tokens Per Day：</strong>即時推算 <strong style="color:var(--foreground);">~'+ai.tokens_per_day_t+'T/日</strong>（<a href="https://tokensperday.com/" target="_blank" rel="noopener">tokensperday.com</a> 基準 '+ai.tokens_verified_baseline_t+'T'+((ai.tokens_model&&ai.tokens_model.anchor_date)?' @'+ai.tokens_model.anchor_date:'')+'，年增 2.2×），算力上限 ~'+ai.tokens_capacity_t+'T/日、稼動率約 <strong style="color:var(--foreground);">'+ai.tokens_utilization_pct+'%</strong>。';})();
     badgeEl.textContent = "2024 Q1 (2T) → 最新 (~" + (ai.tokens_per_day_t != null ? ai.tokens_per_day_t : "—") + "T)";
     rows = ai.tokens_trajectory;
     s1 = { key: "total", label: "模型估算總量", color: getCssVar("--chart-2") };

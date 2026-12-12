@@ -3367,6 +3367,14 @@ def update_openrouter_live(data: dict[str, Any], today_str: str) -> str:
     }
     ai["openrouter_cost_trend"] = [hist_by_d[k] for k in sorted(hist_by_d.keys())][-24:]
 
+    tr = ai["openrouter_cost_trend"]
+    ai.pop("openrouter_price_yoy_pct", None)
+    if tr:
+        cur = tr[-1]
+        y, m = int(cur["d"][:4]), cur["d"][5:7]
+        prev = next((x for x in tr if x["d"] == f"{y-1}-{m}"), None)
+        if prev and prev.get("frontier_pm") and cur.get("frontier_pm"):
+            ai["openrouter_price_yoy_pct"] = round((cur["frontier_pm"] / prev["frontier_pm"] - 1) * 100, 1)
     matched_cnt = sum(1 for r in ranked_models if r.get("blended_per_m") is not None)
     top1 = ranked_models[0]["name"] if ranked_models else "—"
     return f"ok ({total_models} models, Top1 {top1}, {matched_cnt}/8 priced, frontier ${med_frontier} / med ${med_all}/M, {perf_source})"
@@ -3558,7 +3566,8 @@ def refresh_executive_summary_live(data: dict[str, Any], active_etfs: list[str],
         bullets[2]["text"] = (
             f"B200 現貨租金 ${last_g['b200']:.2f}/hr（7D {b_chg:+.1f}%）、H100 ${last_g['h100']:.2f}/hr；"
             f"全球日耗 ~{ai.get('tokens_per_day_t')}T Tokens（實測基準 {ai.get('tokens_verified_baseline_t', 360.4)}T），"
-            f"OpenRouter 年化 {ai.get('openrouter_annual_q', 3.13)}Q、Agent 佔 {ai.get('openrouter_agent_share_pct', 79)}%。"
+            f"OpenRouter 旗艦模型中位價 ${(ai.get('openrouter_live') or {}).get('median_frontier_per_m')}/M"
+            + (f"（年變 {ai['openrouter_price_yoy_pct']:+.0f}%）。" if ai.get('openrouter_price_yoy_pct') is not None else "。")
         )
 
     # Bullet 4 (index 3): Live Latest News & Next Catalyst
@@ -3856,14 +3865,11 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
         # === SECTION 2 (AI COMPUTE + EPOCH ECI + OPENROUTER) ONLY ===
         "ai_gpu": {
             "gpu_latest": gpu_latest,
-            "b200_24m_vs_12m_discount_pct": 18.1,
             "tokens_per_day_t": ai_comp.get("tokens_per_day_t"),
             "tokens_est_realtime_t": ai_comp.get("tokens_per_day_t"),
             "tokens_capacity_t": ai_comp.get("tokens_capacity_t"),
             "utilization_pct": ai_comp.get("tokens_utilization_pct"),
-            "openrouter_annual_tokens": "3.13 京 (25x YoY)",
-            "openrouter_agent_share_pct": 79,
-            "openrouter_price_yoy_pct": -84,
+            "openrouter_frontier_price_yoy_pct": ai_comp.get("openrouter_price_yoy_pct"),
             "or_live": {
                 "total_models": or_live.get("total_models"),
                 "frontier_median_per_m": or_live.get("median_frontier_per_m"),
