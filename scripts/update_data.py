@@ -3406,30 +3406,46 @@ def update_openrouter_live(data: dict[str, Any], today_str: str) -> str:
         "median_pm": med_all,
         "note": f"{today_str} OpenRouter 實測（旗艦中位 ${med_frontier} / 全市場中位 ${med_all}/M）",
     }
-    ai["openrouter_cost_trend"] = [hist_by_d[k] for k in sorted(hist_by_d.keys())][-24:]
+    def _or_sort_key(d_key: str) -> tuple[int, int]:
+        try:
+            yy = int(d_key[:4])
+            tail = d_key[5:]
+            if tail.startswith("Q") and tail[1:].isdigit():
+                return (yy, int(tail[1:]) * 3)
+            if tail.isdigit():
+                return (yy, int(tail))
+        except Exception:
+            pass
+        return (0, 0)
+
+    ai["openrouter_cost_trend"] = [
+        hist_by_d[k] for k in sorted(hist_by_d.keys(), key=_or_sort_key)
+    ][-24:]
 
     tr = ai["openrouter_cost_trend"]
     ai.pop("openrouter_price_yoy_pct", None)
-    if tr:
-        cur = tr[-1]
-        y, m = int(cur["d"][:4]), int(cur["d"][5:7])
+    cur = hist_by_d.get(today_str[:7])
+    if tr and cur and cur.get("frontier_pm"):
+        y, m = int(today_str[:4]), int(today_str[5:7])
         target_ym = f"{y-1}-{m:02d}"
-        prev = next((x for x in tr if x["d"] == target_ym), None)
+        prev = next((x for x in tr if x.get("d") == target_ym), None)
         if prev is None:
             # Fallback to nearest YYYY-MM within ±2 months or matching YYYY-Q# quarter
             target_idx = (y - 1) * 12 + (m - 1)
             q_num = (m - 1) // 3 + 1
             best_diff = 99
-            for x in tr[:-1]:
+            for x in tr:
                 dk = str(x.get("d") or "")
+                if dk == cur.get("d"):
+                    continue
                 if len(dk) == 7 and dk[4] == "-" and dk[5:].isdigit():
                     diff = abs(_ym_to_int(dk) - target_idx)
                     if diff <= 2 and diff < best_diff:
                         best_diff = diff
                         prev = x
             if prev is None:
-                prev = next((x for x in tr[:-1] if x.get("d") == f"{y-1}-Q{q_num}"), None)
-        if prev and prev.get("frontier_pm") and cur.get("frontier_pm"):
+                prev = next((x for x in tr if x.get("d") == f"{y-1}-Q{q_num}"), None)
+        if prev and prev.get("frontier_pm"):
             ai["openrouter_price_yoy_pct"] = round((cur["frontier_pm"] / prev["frontier_pm"] - 1) * 100, 1)
     matched_cnt = sum(1 for r in ranked_models if r.get("blended_per_m") is not None)
     top1 = ranked_models[0]["name"] if ranked_models else "—"
