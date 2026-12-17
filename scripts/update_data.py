@@ -2956,7 +2956,7 @@ def update_tokens_per_day(data: dict[str, Any], today_str: str) -> str:
     ai["tokens_verified_baseline_t"] = anchor_t
     ai["tokens_per_day_t"] = live_t
     ai["tokens_capacity_t"] = round(cap_t, 1)
-    ai["tokens_utilization_pct"] = round((anchor_t / max(1.0, cap_t)) * 100)
+    ai.pop("tokens_utilization_pct", None)
     if anchor_date:
         ai["tokens_model"] = {
             "anchor_t": anchor_t,
@@ -3944,7 +3944,6 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
             "tokens_per_day_t": ai_comp.get("tokens_per_day_t"),
             "tokens_est_realtime_t": ai_comp.get("tokens_per_day_t"),
             "tokens_capacity_t": ai_comp.get("tokens_capacity_t"),
-            "utilization_pct": ai_comp.get("tokens_utilization_pct"),
             "openrouter_frontier_price_yoy_pct": ai_comp.get("openrouter_price_yoy_pct"),
             "or_live": {
                 "total_models": or_live.get("total_models"),
@@ -3983,7 +3982,7 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
         "- bullet_beta：只可用 portfolio_beta（Beta、目標達成率、% vs ATH、勝率、ETF 比例）；嚴禁提個股新聞、P/E、FactSet、AI 算力或市場情緒。\n"
         "- bullet_etf：只可用 etfs、top10_stocks（ETF 與前十大個股 P/E 對比 10 年均值、近 3 月走勢與持股集中度）；嚴禁提 FactSet（留給 bullet_factset）、單週財報新聞、AI GPU 租金或 VIX/CNN/AAII。\n"
         "- bullet_factset：只可用 factset（S&P 500 盈利預估上修／下修趨勢、正面指引比例、Forward P/E 與華爾街目標價、最新週報重點）；嚴禁提單一公司本週新聞、ETF 單日漲跌、GPU 租金或情緒指數。\n"
-        "- bullet_ai：只可用 ai_gpu（B200/H100 租金、長短約折價、Tokens/Day 與稼動率、Epoch ECI 模型效能榜首、OpenRouter 推理成本）；嚴禁提任何公司業績／月營收／新聞事件（如 TSMC、AVGO、NVDA 財報或醜聞一律只可放 bullet_news！）、嚴禁提個別 ETF 單日漲跌幅或聯儲局利率。\n"
+        "- bullet_ai：只可用 ai_gpu（B200/H100 租金、Tokens/Day 推算與算力上限、Epoch ECI 模型效能榜首、OpenRouter 推理成本）；嚴禁提任何公司業績／月營收／新聞事件（如 TSMC、AVGO、NVDA 財報或醜聞一律只可放 bullet_news！）、嚴禁提個別 ETF 單日漲跌幅或聯儲局利率。\n"
         "- bullet_news：只可用 rich_news、zh_news、upcoming（過去一週宏觀／聯儲局／科技與晶片業績數字如 TSMC、AVGO、NVDA 等，及未來一週 CPI/FOMC/財報催化）；嚴禁重複 GPU 租金、FactSet、Beta 達成率或 VIX/AAII/CNN 讀數。\n"
         "- bullet_sentiment：只可用 vix、cnn、aaii、social（最新讀數、歷史均值對比、週變化與持倉社群討論熱度，勿解釋指標定義）；嚴禁提個股新聞、FactSet、AI 算力或 Beta 達成率。\n"
         "【利好／利空標記規則】在 headline 與 6 個 bullet_* 欄位中，站在長線持有 active_etfs 的立場："
