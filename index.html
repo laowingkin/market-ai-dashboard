@@ -652,7 +652,7 @@
             <span class="w-2.5 h-2.5 rounded-full" style="background: var(--chart-4);"></span>
             <h2 class="text-base sm:text-lg font-bold">5. 市場情緒追蹤（Cboe VIX ＋ AAII 散戶 ＋ CNN 恐懼與貪婪 ＋ 持倉社群）</h2>
           </div>
-          <p class="text-xs mt-0.5" style="color:var(--muted-foreground);">純粹呈現最新讀數、歷史對比與連續走勢（每日自動更新）</p>
+          <p class="text-xs mt-0.5" style="color:var(--muted-foreground);">純粹呈現最新讀數、歷史對比與連續走勢（手動刷新即時同步並自動補齊缺漏交易日）</p>
         </div>
       </div>
 
@@ -749,7 +749,7 @@
             </div>
             <div id="chart-social-trend" class="w-full overflow-x-auto"></div>
             <div class="text-[10.5px] leading-snug" style="color:var(--muted-foreground);">
-              <strong>定義：</strong>僅彙總實盤 ETF 及前十大底層持股；折線＝社群看多比例（StockTwits ＋ Tradestie 權重彙總，≥58% 偏多／≤42% 偏空），柱狀＝當日討論則數（已均一補齊 1 年週一／三／五歷史，每日 06:17 HKT 持續累積）。
+              <strong>定義：</strong>僅彙總實盤 ETF 及前十大底層持股；折線＝社群看多比例（StockTwits ＋ Tradestie 權重彙總，≥58% 偏多／≤42% 偏空），柱狀＝當日討論則數（已均一補齊 1 年週一／三／五歷史；即使相隔多日或數週才手動刷新，仍會自動補齊期間缺漏交易日）。
             </div>
           </div>
         </div>
@@ -770,7 +770,7 @@
   <footer class="max-w-7xl mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-2 text-xs" style="color:var(--muted-foreground);">
     <div id="feed-status-bar" class="flex flex-wrap items-center gap-1.5"></div>
     <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t" style="border-color:var(--card-border);">
-      <span>獨立自動排程：每日美股盤後 06:17 HKT（備援 07:43 HKT）由 <strong>GitHub Actions × DeepSeek API</strong> 自主更新與 AES-256 加密（完全不依賴 Antigravity）。</span>
+      <span>手動即時刷新模式：點擊右上角 <strong>🔄 刷新整個儀表板</strong>，由 <strong>GitHub Actions × DeepSeek API</strong> 即時抓取全頁最新數據、自動補齊歷史並 AES-256 加密（已關閉每日自動排程）。</span>
       <span>本儀表板僅供個人市場數據追蹤與研究參考，不構成任何投資建議。</span>
     </div>
   </footer>
@@ -2801,16 +2801,29 @@ function renderOpenRouterPanel() {
 function renderAiSection() {
   const ai = DATA.ai_compute;
   if (!ai) return;
-  const lastGpu = ai.gpu_daily[ai.gpu_daily.length - 1];
-  const prev7Gpu = ai.gpu_daily[Math.max(0, ai.gpu_daily.length - 8)];
-  const bChg = (((lastGpu.b200 - prev7Gpu.b200) / prev7Gpu.b200) * 100).toFixed(1);
-  const hChg = (((lastGpu.h100 - prev7Gpu.h100) / prev7Gpu.h100) * 100).toFixed(1);
+  const gpuDaily = ai.gpu_daily || [];
+  const lastGpu = gpuDaily[gpuDaily.length - 1] || { d: "", b200: 0, h100: 0 };
+  const lastMs = lastGpu.d ? Date.parse(lastGpu.d) : NaN;
+  const cutoff7Ms = Number.isFinite(lastMs) ? (lastMs - 7 * 86400000) : NaN;
+  let prev7Gpu = gpuDaily[0] || lastGpu;
+  if (Number.isFinite(cutoff7Ms)) {
+    for (let i = gpuDaily.length - 2; i >= 0; i--) {
+      const ms = Date.parse(gpuDaily[i].d);
+      if (Number.isFinite(ms) && ms <= cutoff7Ms) { prev7Gpu = gpuDaily[i]; break; }
+    }
+  } else {
+    prev7Gpu = gpuDaily[Math.max(0, gpuDaily.length - 8)] || lastGpu;
+  }
+  const bChg = prev7Gpu.b200 ? (((lastGpu.b200 - prev7Gpu.b200) / prev7Gpu.b200) * 100).toFixed(1) : "0.0";
+  const hChg = prev7Gpu.h100 ? (((lastGpu.h100 - prev7Gpu.h100) / prev7Gpu.h100) * 100).toFixed(1) : "0.0";
+  const orLive = ai.openrouter_live || {};
+  const orYoy = ai.openrouter_price_yoy_pct;
 
   document.getElementById("ai-kpi-strip").innerHTML = [
     { k: "全球每日 Token（即時模型）", v: `~${ai.tokens_per_day_t}T`, sub: `實測基準 ${ai.tokens_verified_baseline_t}T｜稼動率 ${ai.tokens_utilization_pct}%`, col: "var(--chart-2)" },
-    { k: "B200 現貨均價（Silicon Data）", v: `$${lastGpu.b200.toFixed(2)}/hr`, sub: `近 7 日 ${Number(bChg) >= 0 ? "+" : ""}${bChg}%（創高）`, col: "var(--chart-5)" },
-    { k: "H100 SXM 現貨均價", v: `$${lastGpu.h100.toFixed(2)}/hr`, sub: `近 7 日 ${Number(hChg) >= 0 ? "+" : ""}${hChg}%（底部 $2.00）`, col: "var(--chart-1)" },
-    { k: "OpenRouter 年化流量", v: `${ai.openrouter_annual_q}Q`, sub: `Agent 佔比 ${ai.openrouter_agent_share_pct}%｜均價 ${ai.openrouter_price_drop_yoy_pct}% YoY`, col: "var(--chart-4)" }
+    { k: "B200 現貨均價（Silicon Data）", v: `$${Number(lastGpu.b200).toFixed(2)}/hr`, sub: `近 7 日 ${Number(bChg) >= 0 ? "+" : ""}${bChg}%（${lastGpu.d || "最新"}）`, col: "var(--chart-5)" },
+    { k: "H100 SXM 現貨均價", v: `$${Number(lastGpu.h100).toFixed(2)}/hr`, sub: `近 7 日 ${Number(hChg) >= 0 ? "+" : ""}${hChg}%（底部 $2.00）`, col: "var(--chart-1)" },
+    { k: "OpenRouter 旗艦模型中位價", v: orLive.median_frontier_per_m != null ? `$${orLive.median_frontier_per_m}/M` : "—", sub: `全市場 $${orLive.median_all_per_m ?? "—"}/M｜${orLive.total_models ?? "—"} 模型${orYoy != null ? `｜年變 ${orYoy > 0 ? "+" : ""}${orYoy}%` : ""}`, col: "var(--chart-4)" }
   ].map(c => `<div class="subcard p-3 space-y-0.5 border-t-2" style="border-top-color:${c.col};">
     <div class="text-[11px]" style="color:var(--muted-foreground);">${c.k}</div>
     <div class="text-lg font-extrabold" style="color:${c.col};">${c.v}</div>

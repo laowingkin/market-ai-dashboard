@@ -2203,81 +2203,82 @@ def update_social_sentiment(data: dict[str, Any], active_etfs: list[str], today_
         today_dt = dt.datetime.now(dt.timezone.utc)
         existing_span_days = 0
 
-    if not earliest_done or existing_span_days < 300:
-        try:
-            rate_limited = {"hits": 0}
+    need_deep_backfill = (not earliest_done) or (existing_span_days < 300)
+    try:
+        rate_limited = {"hits": 0}
 
-            def _fetch_trad_day(d_s: str) -> tuple[str, dict[str, Any] | None, str]:
-                """Returns (date_str, point_or_None, status: 'ok'|'empty'|'err')."""
-                if rate_limited["hits"] >= 4:
-                    return d_s, None, "err"
-                for attempt in range(2):
-                    try:
-                        time.sleep(0.05)
-                        rr = requests.get(
-                            f"https://tradestie.com/api/v1/apps/reddit?date={d_s}",
-                            headers={"User-Agent": HEADERS["User-Agent"], "Accept": "application/json"},
-                            timeout=8,
-                        )
-                        if rr.status_code == 429:
-                            if attempt == 0:
-                                time.sleep(1.0)
-                                continue
-                            rate_limited["hits"] += 1
-                            return d_s, None, "err"
-                        if rr.status_code != 200:
-                            return d_s, None, "err"
-                        arr = rr.json()
-                        if not isinstance(arr, list) or not arr:
-                            return d_s, None, "empty"
-                        c_sum = 0
-                        b_num = 0.0
-                        b_den = 0.0
-                        best_tk = ""
-                        best_c = -1
-                        for row in arr:
-                            tk = str(row.get("ticker") or "").upper().strip()
-                            if tk not in target_meta or tk == "USD":
-                                continue
-                            cm = int(row.get("no_of_comments") or 0)
-                            c_sum += cm
-                            if cm > best_c:
-                                best_c = cm
-                                best_tk = tk
-                            sc = row.get("sentiment_score")
-                            if isinstance(sc, (int, float)):
-                                bp = max(0.0, min(100.0, (float(sc) + 1.0) * 50.0))
-                                b_num += bp * max(1, cm)
-                                b_den += max(1, cm)
-                            elif row.get("sentiment"):
-                                bp = 68.0 if str(row["sentiment"]).lower() == "bullish" else 32.0
-                                b_num += bp * max(1, cm)
-                                b_den += max(1, cm)
-                        if c_sum <= 0 and b_den <= 0:
-                            return d_s, None, "empty"
-                        return d_s, {
-                            "d": d_s,
-                            "wsb_comments": c_sum,
-                            "mentions": c_sum,
-                            "bull_pct": round(b_num / b_den, 1) if b_den > 0 else None,
-                            "top_ticker": best_tk,
-                        }, "ok"
-                    except Exception:
-                        if attempt == 0:
-                            time.sleep(0.4)
-                            continue
-                        return d_s, None, "err"
+        def _fetch_trad_day(d_s: str) -> tuple[str, dict[str, Any] | None, str]:
+            """Returns (date_str, point_or_None, status: 'ok'|'empty'|'err')."""
+            if rate_limited["hits"] >= 4:
                 return d_s, None, "err"
+            for attempt in range(2):
+                try:
+                    time.sleep(0.05)
+                    rr = requests.get(
+                        f"https://tradestie.com/api/v1/apps/reddit?date={d_s}",
+                        headers={"User-Agent": HEADERS["User-Agent"], "Accept": "application/json"},
+                        timeout=8,
+                    )
+                    if rr.status_code == 429:
+                        if attempt == 0:
+                            time.sleep(1.0)
+                            continue
+                        rate_limited["hits"] += 1
+                        return d_s, None, "err"
+                    if rr.status_code != 200:
+                        return d_s, None, "err"
+                    arr = rr.json()
+                    if not isinstance(arr, list) or not arr:
+                        return d_s, None, "empty"
+                    c_sum = 0
+                    b_num = 0.0
+                    b_den = 0.0
+                    best_tk = ""
+                    best_c = -1
+                    for row in arr:
+                        tk = str(row.get("ticker") or "").upper().strip()
+                        if tk not in target_meta or tk == "USD":
+                            continue
+                        cm = int(row.get("no_of_comments") or 0)
+                        c_sum += cm
+                        if cm > best_c:
+                            best_c = cm
+                            best_tk = tk
+                        sc = row.get("sentiment_score")
+                        if isinstance(sc, (int, float)):
+                            bp = max(0.0, min(100.0, (float(sc) + 1.0) * 50.0))
+                            b_num += bp * max(1, cm)
+                            b_den += max(1, cm)
+                        elif row.get("sentiment"):
+                            bp = 68.0 if str(row["sentiment"]).lower() == "bullish" else 32.0
+                            b_num += bp * max(1, cm)
+                            b_den += max(1, cm)
+                    if c_sum <= 0 and b_den <= 0:
+                        return d_s, None, "empty"
+                    return d_s, {
+                        "d": d_s,
+                        "wsb_comments": c_sum,
+                        "mentions": c_sum,
+                        "bull_pct": round(b_num / b_den, 1) if b_den > 0 else None,
+                        "top_ticker": best_tk,
+                    }, "ok"
+                except Exception:
+                    if attempt == 0:
+                        time.sleep(0.4)
+                        continue
+                    return d_s, None, "err"
+            return d_s, None, "err"
 
-            def _snap_weekday(d_obj: dt.datetime) -> dt.datetime:
-                # Shift Sat->Fri, Sun->Fri so probes never hit empty weekend snapshots
-                wd = d_obj.weekday()
-                if wd == 5:
-                    return d_obj - dt.timedelta(days=1)
-                if wd == 6:
-                    return d_obj - dt.timedelta(days=2)
-                return d_obj
+        def _snap_weekday(d_obj: dt.datetime) -> dt.datetime:
+            # Shift Sat->Fri, Sun->Fri so probes never hit empty weekend snapshots
+            wd = d_obj.weekday()
+            if wd == 5:
+                return d_obj - dt.timedelta(days=1)
+            if wd == 6:
+                return d_obj - dt.timedelta(days=2)
+            return d_obj
 
+        if need_deep_backfill:
             # Step A: Probe boundary depths snapped to trading weekdays
             probe_offsets = [120, 240, 365, 540, 730]
             deepest_ok = max(existing_span_days, max_probe_days, 60)
@@ -2336,8 +2337,32 @@ def update_social_sentiment(data: dict[str, Any], active_etfs: list[str], today_
                             empty_dates.add(d_s)
             if remaining_cnt == 0 and rate_limited["hits"] < 4:
                 earliest_done = True
-        except Exception as exc:
-            print(f"[INFO] Tradestie deep backfill skipped: {exc}", flush=True)
+        else:
+            # Even after deep backfill is complete, always fill any recent gap (up to 90d)
+            # caused by infrequent manual refreshes (every few days or weeks)
+            recent_targets: list[str] = []
+            for off in range(90, 0, -1):
+                cand_dt = today_dt - dt.timedelta(days=off)
+                wd = cand_dt.weekday()
+                if wd >= 5:
+                    continue
+                keep = True if off <= 30 else (wd in (0, 2, 4))
+                if keep:
+                    d_s = cand_dt.strftime("%Y-%m-%d")
+                    if d_s not in hist_by_date and d_s not in empty_dates:
+                        recent_targets.append(d_s)
+            batch = recent_targets[:45]
+            remaining_cnt = max(0, len(recent_targets) - len(batch))
+            if batch and rate_limited["hits"] < 4:
+                with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
+                    for d_s, res_pt, st in ex.map(_fetch_trad_day, batch):
+                        if res_pt:
+                            hist_by_date[d_s] = res_pt
+                            backfilled_cnt += 1
+                        elif st == "empty":
+                            empty_dates.add(d_s)
+    except Exception as exc:
+        print(f"[INFO] Tradestie backfill skipped: {exc}", flush=True)
 
     # Seed yesterday from ApeWisdom if backfill returned nothing
     if not hist_by_date and prev_total_mentions > 0:
@@ -2942,11 +2967,27 @@ def update_tokens_per_day(data: dict[str, Any], today_str: str) -> str:
     traj = ai.get("tokens_trajectory") or []
     ym = today_str[:7]
     if traj:
-        if str(traj[-1].get("d", "")) == ym:
+        last_d = str(traj[-1].get("d", ""))
+        if last_d == ym:
             traj[-1]["total"] = live_t
             if "floor" in traj[-1]:
                 traj[-1]["floor"] = max(float(traj[-1].get("floor") or 0), anchor_t)
-        elif str(traj[-1].get("d", "")) < ym:
+        elif last_d < ym:
+            # Fill any skipped intermediate YYYY-MM months if user refreshed after >1 month gap
+            if len(last_d) == 7 and last_d[4] == "-" and last_d[5:].isdigit() and anchor_date:
+                try:
+                    anc_dt = dt.datetime.fromisoformat(anchor_date + "T00:00:00+00:00")
+                    cur_m = _ym_to_int(last_d) + 1
+                    end_m = _ym_to_int(ym)
+                    while cur_m < end_m:
+                        mid_ym = _int_to_ym(cur_m)
+                        mid_dt = dt.datetime.fromisoformat(f"{mid_ym}-15T00:00:00+00:00")
+                        el_d = max(0.0, (mid_dt - anc_dt).total_seconds() / 86400.0)
+                        mid_t = round(anchor_t * (annual_growth ** (el_d / 365.25)), 1)
+                        traj.append({"d": mid_ym, "total": mid_t, "floor": anchor_t})
+                        cur_m += 1
+                except Exception:
+                    pass
             traj.append({"d": ym, "total": live_t, "floor": anchor_t})
             ai["tokens_trajectory"] = traj[-24:]
     return f"ok (live ~{live_t}T / base {anchor_t}T, {today_str})"
@@ -3371,8 +3412,23 @@ def update_openrouter_live(data: dict[str, Any], today_str: str) -> str:
     ai.pop("openrouter_price_yoy_pct", None)
     if tr:
         cur = tr[-1]
-        y, m = int(cur["d"][:4]), cur["d"][5:7]
-        prev = next((x for x in tr if x["d"] == f"{y-1}-{m}"), None)
+        y, m = int(cur["d"][:4]), int(cur["d"][5:7])
+        target_ym = f"{y-1}-{m:02d}"
+        prev = next((x for x in tr if x["d"] == target_ym), None)
+        if prev is None:
+            # Fallback to nearest YYYY-MM within ±2 months or matching YYYY-Q# quarter
+            target_idx = (y - 1) * 12 + (m - 1)
+            q_num = (m - 1) // 3 + 1
+            best_diff = 99
+            for x in tr[:-1]:
+                dk = str(x.get("d") or "")
+                if len(dk) == 7 and dk[4] == "-" and dk[5:].isdigit():
+                    diff = abs(_ym_to_int(dk) - target_idx)
+                    if diff <= 2 and diff < best_diff:
+                        best_diff = diff
+                        prev = x
+            if prev is None:
+                prev = next((x for x in tr[:-1] if x.get("d") == f"{y-1}-Q{q_num}"), None)
         if prev and prev.get("frontier_pm") and cur.get("frontier_pm"):
             ai["openrouter_price_yoy_pct"] = round((cur["frontier_pm"] / prev["frontier_pm"] - 1) * 100, 1)
     matched_cnt = sum(1 for r in ranked_models if r.get("blended_per_m") is not None)
@@ -3561,10 +3617,14 @@ def refresh_executive_summary_live(data: dict[str, Any], active_etfs: list[str],
     gpu_d = ai.get("gpu_daily", [])
     if gpu_d:
         last_g = gpu_d[-1]
-        prev7 = gpu_d[max(0, len(gpu_d) - 8)]
-        b_chg = round(((last_g["b200"] - prev7["b200"]) / prev7["b200"]) * 100, 1) if prev7["b200"] else 0.0
+        try:
+            cutoff_7d = (dt.date.fromisoformat(str(last_g["d"])[:10]) - dt.timedelta(days=7)).isoformat()
+            prev7 = next((x for x in reversed(gpu_d[:-1]) if str(x.get("d", "")) <= cutoff_7d), gpu_d[0])
+        except Exception:
+            prev7 = gpu_d[max(0, len(gpu_d) - 8)]
+        b_chg = round(((last_g["b200"] - prev7["b200"]) / prev7["b200"]) * 100, 1) if prev7.get("b200") else 0.0
         bullets[2]["text"] = (
-            f"B200 現貨租金 ${last_g['b200']:.2f}/hr（7D {b_chg:+.1f}%）、H100 ${last_g['h100']:.2f}/hr；"
+            f"B200 現貨租金 ${last_g['b200']:.2f}/hr（近 7D {b_chg:+.1f}%）、H100 ${last_g['h100']:.2f}/hr；"
             f"全球日耗 ~{ai.get('tokens_per_day_t')}T Tokens（實測基準 {ai.get('tokens_verified_baseline_t', 360.4)}T），"
             f"OpenRouter 旗艦模型中位價 ${(ai.get('openrouter_live') or {}).get('median_frontier_per_m')}/M"
             + (f"（年變 {ai['openrouter_price_yoy_pct']:+.0f}%）。" if ai.get('openrouter_price_yoy_pct') is not None else "。")
@@ -3595,7 +3655,7 @@ def refresh_executive_summary_live(data: dict[str, Any], active_etfs: list[str],
 
     # Dynamic headline reflecting live VIX + FactSet + ETF valuation
     vix_tag = "高波動警戒" if vix_val >= 20 else "波動回穩"
-    ex["regime_badge"] = f"每日即時同步 × VIX {vix_val:.1f}（{vix_tag}）"
+    ex["regime_badge"] = f"手動即時同步 × VIX {vix_val:.1f}（{vix_tag}）"
     ex["bullets"] = bullets
 
 
