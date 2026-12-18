@@ -1389,12 +1389,8 @@ function renderBetaPortfolioBody() {
             <thead>
               <tr class="border-b text-[10.5px]" style="border-color:var(--card-border);color:var(--muted-foreground);">
                 <th class="text-left py-1.5 pr-2 font-semibold">ETF / 頻率</th>
-                <th class="text-left py-1.5 px-2 font-semibold">上次派息（日／實收）</th>
-                <th class="text-left py-1.5 px-2 font-semibold">下次派息日</th>
-                <th class="text-right py-1.5 px-2 font-semibold">下次實收（-30% 稅）</th>
-                <th class="text-right py-1.5 px-2 font-semibold">全年實收（-30% 稅）</th>
-                <th class="text-right py-1.5 px-2 font-semibold">稅後息率（稅前）</th>
-                <th class="text-right py-1.5 pl-2 font-semibold">股息 YoY</th>
+                <th class="text-right py-1.5 px-3 font-semibold">上次派息（實收／日）</th>
+                <th class="text-right py-1.5 pl-3 font-semibold">下次派息（實收／日）</th>
               </tr>
             </thead>
             <tbody>
@@ -1405,58 +1401,42 @@ function renderBetaPortfolioBody() {
                   : `<span class="px-1 py-0.2 rounded text-[9.5px] font-bold" style="background:color-mix(in srgb,var(--success) 16%,transparent);color:var(--success);">已公佈</span>`;
                 const nextPay = d.next_pay_date || d.next_ex_date || "—";
                 const lastPay = d.last_pay_date || d.last_ex_date || "—";
-                const taxSub = SHOW_DOLLARS && d.next_gross_usd > 0
-                  ? `<div class="text-[10px]" style="color:var(--muted-foreground);">稅前 ${fmtUsdExact(d.next_gross_usd)} · 稅 -${fmtUsdExact(d.next_tax_usd)}</div>`
-                  : `<div class="text-[10px]" style="color:var(--muted-foreground);">每股 $${Number(d.next_div_amt || 0).toFixed(2)}</div>`;
-                const lastSub = `<div class="text-[10px]" style="color:var(--muted-foreground);">${fmtUsdExact(d.last_net_usd)} · $${Number(d.last_div_amt || 0).toFixed(2)}/股</div>`;
+                const nextTitle = SHOW_DOLLARS && d.next_gross_usd > 0
+                  ? `稅前 ${fmtUsdExact(d.next_gross_usd)} · 扣 30% 稅 -${fmtUsdExact(d.next_tax_usd)} · 每股 $${Number(d.next_div_amt || 0).toFixed(2)}`
+                  : `每股 $${Number(d.next_div_amt || 0).toFixed(2)}`;
+                const lastTitle = SHOW_DOLLARS && d.last_gross_usd > 0
+                  ? `稅前 ${fmtUsdExact(d.last_gross_usd)} · 扣 30% 稅 -${fmtUsdExact(d.last_tax_usd)} · 每股 $${Number(d.last_div_amt || 0).toFixed(2)}`
+                  : `每股 $${Number(d.last_div_amt || 0).toFixed(2)}`;
                 return `<tr class="border-b" style="border-color:color-mix(in srgb,var(--card-border) 55%,transparent);">
-                  <td class="py-1.5 pr-2 whitespace-nowrap">
+                  <td class="py-2 pr-2 whitespace-nowrap">
                     <span class="inline-flex items-center gap-1.5">
                       <span class="w-2 h-2 rounded-full shrink-0" style="background:${m.color};"></span>
                       <strong>${h.ticker}</strong>
                       <span class="text-[10px] px-1 rounded" style="background:color-mix(in srgb,var(--foreground) 7%,transparent);color:var(--muted-foreground);">${d.freq || "季配"}</span>
                     </span>
                   </td>
-                  <td class="py-1.5 px-2 whitespace-nowrap">
-                    <div>${lastPay}</div>
-                    ${lastSub}
+                  <td class="py-2 px-3 text-right whitespace-nowrap" title="${lastTitle}">
+                    <div class="text-sm font-bold" style="color:var(--foreground);">${fmtUsdExact(d.last_net_usd)}</div>
+                    <div class="text-[10.5px]" style="color:var(--muted-foreground);">${lastPay}</div>
                   </td>
-                  <td class="py-1.5 px-2 whitespace-nowrap">
-                    <div class="flex items-center gap-1"><strong>${nextPay}</strong>${estBadge}</div>
+                  <td class="py-2 pl-3 text-right whitespace-nowrap" title="${nextTitle}">
+                    <div class="text-sm font-bold" style="color:var(--success);">${fmtUsdExact(d.next_net_usd)}</div>
+                    <div class="text-[10.5px] inline-flex items-center justify-end gap-1" style="color:var(--muted-foreground);"><span>${nextPay}</span>${estBadge}</div>
                   </td>
-                  <td class="py-1.5 px-2 text-right whitespace-nowrap">
-                    <strong style="color:var(--success);">${fmtUsdExact(d.next_net_usd)}</strong>
-                    ${taxSub}
-                  </td>
-                  <td class="py-1.5 px-2 text-right whitespace-nowrap font-semibold">
-                    <div>${fmtUsdExact(d.annual_net_usd)}</div>
-                    <div class="text-[10px] font-normal" style="color:var(--muted-foreground);">TTM $${Number(d.ttm_div || 0).toFixed(2)}/股</div>
-                  </td>
-                  <td class="py-1.5 px-2 text-right whitespace-nowrap">
-                    <strong style="color:var(--success);">${d.net_yield_pct != null ? d.net_yield_pct.toFixed(2) + "%" : "—"}</strong>
-                    <span class="text-[10.5px]" style="color:var(--muted-foreground);"> (${d.yield_pct != null ? d.yield_pct.toFixed(2) + "%" : "—"})</span>
-                  </td>
-                  <td class="py-1.5 pl-2 text-right whitespace-nowrap">${fmtYoy(d.yoy_pct)}</td>
                 </tr>`;
               }).join("")}
             </tbody>
             <tfoot>
               <tr class="border-t-2 font-bold" style="border-color:var(--border);background:color-mix(in srgb,var(--foreground) 4%,transparent);">
                 <td class="py-2 pr-2 whitespace-nowrap">合計（組合）</td>
-                <td class="py-2 px-2 whitespace-nowrap">
-                  <span>${fmtUsdExact(ds.last_total_net_usd)}</span>
+                <td class="py-2 px-3 text-right whitespace-nowrap">
+                  <div class="text-sm font-extrabold" style="color:var(--foreground);">${fmtUsdExact(ds.last_total_net_usd)}</div>
                   <div class="text-[10px] font-normal" style="color:var(--muted-foreground);">上期各檔實收合計</div>
                 </td>
-                <td class="py-2 px-2 whitespace-nowrap text-[10.5px] font-normal" style="color:var(--muted-foreground);">
-                  ${ds.next_upcoming ? `最近 ${ds.next_upcoming.ticker} ${ds.next_upcoming.pay_date}` : "—"}
+                <td class="py-2 pl-3 text-right whitespace-nowrap">
+                  <div class="text-sm font-extrabold" style="color:var(--success);">${fmtUsdExact(ds.next_total_net_usd)}</div>
+                  <div class="text-[10px] font-normal" style="color:var(--muted-foreground);">${ds.next_upcoming ? `最近 ${ds.next_upcoming.ticker} ${ds.next_upcoming.pay_date}` : "下期各檔實收合計"}</div>
                 </td>
-                <td class="py-2 px-2 text-right whitespace-nowrap" style="color:var(--success);">${fmtUsdExact(ds.next_total_net_usd)}</td>
-                <td class="py-2 px-2 text-right whitespace-nowrap">${fmtUsdExact(ds.annual_total_net_usd)}</td>
-                <td class="py-2 px-2 text-right whitespace-nowrap">
-                  <span style="color:var(--success);">${ds.weighted_net_yield_pct != null ? ds.weighted_net_yield_pct.toFixed(2) + "%" : "—"}</span>
-                  <span class="text-[10.5px] font-normal" style="color:var(--muted-foreground);"> (${ds.weighted_gross_yield_pct != null ? ds.weighted_gross_yield_pct.toFixed(2) + "%" : "—"})</span>
-                </td>
-                <td class="py-2 pl-2 text-right whitespace-nowrap">${fmtYoy(ds.portfolio_yoy_pct)}</td>
               </tr>
             </tfoot>
           </table>
