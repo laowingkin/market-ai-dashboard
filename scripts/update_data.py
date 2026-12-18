@@ -631,7 +631,7 @@ def fetch_yfinance_etf_details(sym: str) -> dict[str, Any]:
             if isinstance(v, (int, float)) and 2 < v < 150:
                 res[k_pe] = round(float(v), 1)
 
-        # Extract dividend history, TTM yield %, YoY trend, 5Y annual trend & upcoming ex-dividend date/amount
+        # Extract dividend history, Pay Dates (派息日), TTM yield %, YoY trend & 5Y annual after-tax trend
         try:
             today_d = dt.datetime.now(dt.timezone.utc).date()
             div_events: list[tuple[dt.date, float]] = []
@@ -644,15 +644,23 @@ def fetch_yfinance_etf_details(sym: str) -> dict[str, Any]:
                         div_events.append((d_obj, fdv))
             div_events.sort(key=lambda x: x[0])
 
-            # Optional StockAnalysis /dividend/ enrichment for officially announced upcoming ex-date & pay-date
+            def _snap_weekday_fwd(d_obj: dt.date) -> dt.date:
+                if d_obj.weekday() == 5:
+                    return d_obj + dt.timedelta(days=2)
+                if d_obj.weekday() == 6:
+                    return d_obj + dt.timedelta(days=1)
+                return d_obj
+
+            # StockAnalysis /dividend/ enrichment: parse both historical & upcoming (Ex-Date, Amount, Pay Date)
             sa_next_ex: dt.date | None = None
-            sa_next_pay: str | None = None
+            sa_next_pay: dt.date | None = None
             sa_next_amt: float | None = None
+            sa_ex_to_pay: dict[dt.date, dt.date] = {}
+            sa_lags: list[int] = []
             try:
                 sa_resp = safe_get(f"https://stockanalysis.com/etf/{sym.lower()}/dividend/", timeout=10)
                 if sa_resp and sa_resp.text:
                     stxt = sa_resp.text
-                    # Match table rows: Ex-Dividend Date | Cash Amount | Record Date | Pay Date
                     row_pat = re.compile(
                         r"([A-Z][a-z]{2}\s+\d{1,2},\s+20\d{2})\s*</td>\s*<td[^>]*>\s*\$?(\d+\.\d{2,5})"
                         r"(?:\s*</td>\s*<td[^>]*>[^<]*</td>\s*<td[^>]*>\s*([A-Z][a-z]{2}\s+\d{1,2},\s+20\d{2}))?",
@@ -662,18 +670,26 @@ def fetch_yfinance_etf_details(sym: str) -> dict[str, Any]:
                         try:
                             ex_d = dt.datetime.strptime(m_r.group(1), "%b %d, %Y").date()
                             amt_v = float(m_r.group(2))
-                            pay_s = None
-                            if m_r.group(3):
-                                pay_s = dt.datetime.strptime(m_r.group(3), "%b %d, %Y").strftime("%Y-%m-%d")
-                            if ex_d >= today_d and amt_v > 0:
-                                if sa_next_ex is None or ex_d < sa_next_ex:
+                            pay_d = dt.datetime.strptime(m_r.group(3), "%b %d, %Y").date() if m_r.group(3) else None
+                            if pay_d is not None:
+                                sa_ex_to_pay[ex_d] = pay_d
+                                lag = (pay_d - ex_d).days
+                                if 1 <= lag <= 45:
+                                    sa_lags.append(lag)
+                            # Announced upcoming payout: either pay_date >= today or ex_date >= today
+                            if amt_v > 0 and ((pay_d and pay_d >= today_d) or ex_d >= today_d):
+                                ref_d = pay_d or ex_d
+                                cur_ref = sa_next_pay or sa_next_ex
+                                if cur_ref is None or ref_d < cur_ref:
                                     sa_next_ex = ex_d
                                     sa_next_amt = amt_v
-                                    sa_next_pay = pay_s
+                                    sa_next_pay = pay_d
                         except Exception:
                             continue
             except Exception:
                 pass
+
+            pay_lag_days = sorted(sa_lags[:8])[len(sa_lags[:8]) // 2] if sa_lags else 7
 
             # Check yfinance info.exDividendDate for announced upcoming ex-date
             yf_next_ex: dt.date | None = None
@@ -686,27 +702,56 @@ def fetch_yfinance_etf_details(sym: str) -> dict[str, Any]:
                 except Exception:
                     pass
 
+            tax_rate_pct = 15.0 if sym.endswith(".L") else 30.0
+            keep_mult = 1.0 - (tax_rate_pct / 100.0)
+
             cutoff_1y = today_d - dt.timedelta(days=365)
             cutoff_2y = today_d - dt.timedelta(days=730)
             ttm_div = sum(a for d, a in div_events if cutoff_1y < d <= today_d)
             prev_ttm_div = sum(a for d, a in div_events if cutoff_2y < d <= cutoff_1y)
             yoy_pct = round(((ttm_div / prev_ttm_div) - 1.0) * 100.0, 1) if (ttm_div > 0 and prev_ttm_div > 0) else None
 
-            # Annualized 5-year dividend trend (total $/share per calendar year)
+            # Annualized 5-year dividend trend (total $/share, after-tax $/share & after-tax yield % per calendar year)
             by_yr: dict[int, float] = {}
             for d, a in div_events:
                 by_yr[d.year] = by_yr.get(d.year, 0.0) + a
+            yr_px: dict[int, list[float]] = {}
+            for ym_k, pv in monthly_prices.items():
+                try:
+                    y_int = int(ym_k[:4])
+                    yr_px.setdefault(y_int, []).append(float(pv))
+                except Exception:
+                    pass
             cur_yr = today_d.year
-            annual_trend = [
-                {"y": str(yr), "amt": round(by_yr.get(yr, 0.0), 4)}
-                for yr in range(cur_yr - 4, cur_yr + 1)
-                if yr in by_yr
-            ]
+            annual_trend = []
+            for yr in range(cur_yr - 4, cur_yr + 1):
+                if yr not in by_yr:
+                    continue
+                g_amt = round(by_yr[yr], 4)
+                n_amt = round(g_amt * keep_mult, 4)
+                px_list = yr_px.get(yr) or []
+                ref_px = (sum(px_list) / len(px_list)) if px_list else (live_px or 0.0)
+                n_yld = round((n_amt / ref_px) * 100.0, 2) if ref_px > 0 else None
+                annual_trend.append({
+                    "y": str(yr),
+                    "amt": g_amt,
+                    "net_amt": n_amt,
+                    "net_yield_pct": n_yld,
+                })
 
             # Infer payout frequency & median interval from last 8 payouts
             past_divs = [(d, a) for d, a in div_events if d <= today_d]
-            last_ex_date = past_divs[-1][0].isoformat() if past_divs else None
+            last_ex_d = past_divs[-1][0] if past_divs else None
+            last_ex_date = last_ex_d.isoformat() if last_ex_d else None
             last_div_amt = round(past_divs[-1][1], 4) if past_divs else 0.0
+            last_pay_d = None
+            if last_ex_d is not None:
+                if last_ex_d in sa_ex_to_pay:
+                    last_pay_d = sa_ex_to_pay[last_ex_d]
+                else:
+                    last_pay_d = _snap_weekday_fwd(last_ex_d + dt.timedelta(days=pay_lag_days))
+            last_pay_date = last_pay_d.isoformat() if last_pay_d else None
+
             gaps = [
                 (past_divs[i][0] - past_divs[i - 1][0]).days
                 for i in range(max(1, len(past_divs) - 8), len(past_divs))
@@ -722,30 +767,35 @@ def fetch_yfinance_etf_details(sym: str) -> dict[str, Any]:
             else:
                 freq_zh, cadence_days, per_yr = "年配", 365, 1
 
-            # Determine upcoming ex-date & amount (announced vs estimated)
+            # Determine upcoming Pay Date (派息日) & amount (announced vs estimated)
             next_ex_date: str | None = None
-            next_pay_date: str | None = sa_next_pay
+            next_pay_date: str | None = None
             next_div_amt: float = 0.0
             is_estimated = True
 
-            if sa_next_ex is not None:
+            if sa_next_pay is not None:
+                next_ex_date = sa_next_ex.isoformat() if sa_next_ex else None
+                next_pay_date = sa_next_pay.isoformat()
+                next_div_amt = round(sa_next_amt or last_div_amt, 4)
+                is_estimated = False
+            elif sa_next_ex is not None:
                 next_ex_date = sa_next_ex.isoformat()
+                next_pay_date = _snap_weekday_fwd(sa_next_ex + dt.timedelta(days=pay_lag_days)).isoformat()
                 next_div_amt = round(sa_next_amt or last_div_amt, 4)
                 is_estimated = False
             elif yf_next_ex is not None:
                 next_ex_date = yf_next_ex.isoformat()
+                next_pay_date = _snap_weekday_fwd(yf_next_ex + dt.timedelta(days=pay_lag_days)).isoformat()
                 next_div_amt = round(last_div_amt or (ttm_div / per_yr if ttm_div > 0 else 0.0), 4)
                 is_estimated = True
             elif past_divs:
-                est_d = past_divs[-1][0] + dt.timedelta(days=cadence_days)
-                while est_d < today_d:
-                    est_d = est_d + dt.timedelta(days=cadence_days)
-                # Snap weekend to Monday
-                if est_d.weekday() == 5:
-                    est_d += dt.timedelta(days=2)
-                elif est_d.weekday() == 6:
-                    est_d += dt.timedelta(days=1)
-                next_ex_date = est_d.isoformat()
+                est_ex = past_divs[-1][0] + dt.timedelta(days=cadence_days)
+                est_pay = _snap_weekday_fwd(est_ex + dt.timedelta(days=pay_lag_days))
+                while est_pay < today_d:
+                    est_ex = est_ex + dt.timedelta(days=cadence_days)
+                    est_pay = _snap_weekday_fwd(est_ex + dt.timedelta(days=pay_lag_days))
+                next_ex_date = _snap_weekday_fwd(est_ex).isoformat()
+                next_pay_date = est_pay.isoformat()
                 next_div_amt = round(last_div_amt or (ttm_div / per_yr if ttm_div > 0 else 0.0), 4)
                 is_estimated = True
 
@@ -757,18 +807,20 @@ def fetch_yfinance_etf_details(sym: str) -> dict[str, Any]:
                 if isinstance(raw_y, (int, float)) and raw_y > 0:
                     yield_pct = round(float(raw_y) * (100.0 if raw_y < 0.5 else 1.0), 2)
 
-            tax_rate_pct = 15.0 if sym.endswith(".L") else 30.0
-            net_yield_pct = round(yield_pct * (1.0 - tax_rate_pct / 100.0), 2) if yield_pct is not None else None
+            net_yield_pct = round(yield_pct * keep_mult, 2) if yield_pct is not None else None
 
             if past_divs or yield_pct is not None:
                 res["dividend"] = {
                     "freq": freq_zh,
                     "tax_rate_pct": tax_rate_pct,
+                    "pay_lag_days": pay_lag_days,
                     "ttm_div": round(ttm_div, 4),
+                    "prev_ttm_div": round(prev_ttm_div, 4),
                     "yield_pct": yield_pct,
                     "net_yield_pct": net_yield_pct,
                     "yoy_pct": yoy_pct,
                     "last_ex_date": last_ex_date,
+                    "last_pay_date": last_pay_date,
                     "last_div_amt": last_div_amt,
                     "next_ex_date": next_ex_date,
                     "next_pay_date": next_pay_date,
@@ -4887,15 +4939,19 @@ def enrich_portfolio_sheet_live(data: dict[str, Any]) -> None:
         if weighted_p10y > 0:
             ps["live_beta_p10y"] = round(weighted_p10y, 2)
 
-        # Compute per-holding & portfolio-wide upcoming/annual dividends after US withholding tax (30% for HK)
+        # Compute per-holding & portfolio-wide last/upcoming/annual dividends after US withholding tax (30% for HK)
+        tot_last_gross = 0.0
+        tot_last_net = 0.0
         tot_next_gross = 0.0
         tot_next_net = 0.0
         tot_ann_gross = 0.0
         tot_ann_net = 0.0
+        tot_prev_ann_net = 0.0
         w_gross_yield = 0.0
         w_net_yield = 0.0
         div_diag: list[str] = []
         next_upcoming = None
+        yr_acc: dict[str, dict[str, Any]] = {}
 
         for h in ps["holdings"]:
             tk = h["ticker"]
@@ -4905,56 +4961,104 @@ def enrich_portfolio_sheet_live(data: dict[str, Any]) -> None:
             if isinstance(d_meta, dict):
                 tax_pct = float(d_meta.get("tax_rate_pct") or 30.0)
                 keep_mult = 1.0 - (tax_pct / 100.0)
+                last_ps = float(d_meta.get("last_div_amt") or 0.0)
                 next_ps = float(d_meta.get("next_div_amt") or 0.0)
                 ttm_ps = float(d_meta.get("ttm_div") or 0.0)
+                prev_ttm_ps = float(d_meta.get("prev_ttm_div") or 0.0)
+
+                last_g = round(sh * last_ps, 2) if sh > 0 else 0.0
+                last_t = round(last_g * (tax_pct / 100.0), 2)
+                last_n = round(last_g - last_t, 2)
                 next_g = round(sh * next_ps, 2) if sh > 0 else 0.0
                 next_t = round(next_g * (tax_pct / 100.0), 2)
                 next_n = round(next_g - next_t, 2)
                 ann_g = round(sh * ttm_ps, 2) if sh > 0 else 0.0
                 ann_n = round(ann_g * keep_mult, 2)
+                prev_ann_n = round(sh * prev_ttm_ps * keep_mult, 2) if sh > 0 else 0.0
 
                 h["dividend"] = {
                     **d_meta,
+                    "last_gross_usd": last_g,
+                    "last_tax_usd": last_t,
+                    "last_net_usd": last_n,
                     "next_gross_usd": next_g,
                     "next_tax_usd": next_t,
                     "next_net_usd": next_n,
                     "annual_gross_usd": ann_g,
                     "annual_net_usd": ann_n,
                 }
+                tot_last_gross += last_g
+                tot_last_net += last_n
                 tot_next_gross += next_g
                 tot_next_net += next_n
                 tot_ann_gross += ann_g
                 tot_ann_net += ann_n
+                tot_prev_ann_net += prev_ann_n
                 if isinstance(d_meta.get("yield_pct"), (int, float)):
                     w_gross_yield += w_frac * float(d_meta["yield_pct"])
                 if isinstance(d_meta.get("net_yield_pct"), (int, float)):
                     w_net_yield += w_frac * float(d_meta["net_yield_pct"])
-                ex_s = d_meta.get("next_ex_date")
-                if ex_s:
-                    if next_upcoming is None or ex_s < next_upcoming["ex_date"]:
+
+                # Accumulate 5Y annual after-tax portfolio & per-ETF trend
+                for pt in (d_meta.get("annual_trend") or []):
+                    yk = str(pt.get("y") or "")
+                    if not yk:
+                        continue
+                    n_amt_ps = float(pt.get("net_amt") if pt.get("net_amt") is not None else float(pt.get("amt") or 0.0) * keep_mult)
+                    etf_net_usd = round(sh * n_amt_ps, 2) if sh > 0 else 0.0
+                    etf_net_yld = pt.get("net_yield_pct")
+                    row_y = yr_acc.setdefault(yk, {"y": yk, "total_net_usd": 0.0, "w_net_yield_num": 0.0, "w_net_yield_den": 0.0, "by_etf": {}})
+                    row_y["total_net_usd"] = round(row_y["total_net_usd"] + etf_net_usd, 2)
+                    if isinstance(etf_net_yld, (int, float)):
+                        row_y["w_net_yield_num"] += w_frac * float(etf_net_yld)
+                        row_y["w_net_yield_den"] += w_frac
+                    row_y["by_etf"][tk] = {
+                        "net_usd": etf_net_usd,
+                        "net_yield_pct": round(float(etf_net_yld), 2) if isinstance(etf_net_yld, (int, float)) else None,
+                    }
+
+                pay_s = d_meta.get("next_pay_date") or d_meta.get("next_ex_date")
+                if pay_s:
+                    if next_upcoming is None or pay_s < next_upcoming["pay_date"]:
                         next_upcoming = {
                             "ticker": tk,
-                            "ex_date": ex_s,
+                            "pay_date": pay_s,
                             "is_estimated": bool(d_meta.get("is_estimated", True)),
                             "net_usd": next_n,
                         }
                 div_diag.append(
-                    f"{tk}:{d_meta.get('yield_pct')}%/ex={ex_s or '—'}{'(est)' if d_meta.get('is_estimated') else ''}"
+                    f"{tk}:{d_meta.get('net_yield_pct')}%net/last={d_meta.get('last_pay_date') or '—'}/next={pay_s or '—'}{'(est)' if d_meta.get('is_estimated') else ''}"
                 )
 
+        annual_portfolio_trend = []
+        for yk in sorted(yr_acc.keys()):
+            r = yr_acc[yk]
+            tot_yld = round(r["w_net_yield_num"] / r["w_net_yield_den"], 2) if r["w_net_yield_den"] > 0 else None
+            annual_portfolio_trend.append({
+                "y": yk,
+                "total_net_usd": r["total_net_usd"],
+                "total_net_yield_pct": tot_yld,
+                "by_etf": r["by_etf"],
+            })
+
+        port_yoy = round(((tot_ann_net / tot_prev_ann_net) - 1.0) * 100.0, 1) if (tot_ann_net > 0 and tot_prev_ann_net > 0) else None
         ps["dividend_summary"] = {
             "tax_rate_pct": 30,
+            "last_total_gross_usd": round(tot_last_gross, 2),
+            "last_total_net_usd": round(tot_last_net, 2),
             "next_total_gross_usd": round(tot_next_gross, 2),
             "next_total_net_usd": round(tot_next_net, 2),
             "annual_total_gross_usd": round(tot_ann_gross, 2),
             "annual_total_net_usd": round(tot_ann_net, 2),
             "weighted_gross_yield_pct": round(w_gross_yield, 2),
             "weighted_net_yield_pct": round(w_net_yield, 2),
+            "portfolio_yoy_pct": port_yoy,
             "next_upcoming": next_upcoming,
+            "annual_portfolio_trend": annual_portfolio_trend,
         }
         if div_diag:
             # Privacy: log yields & dates only, NEVER personal dollar amounts or share counts!
-            print(f"[INFO] Portfolio ETF dividends: {' | '.join(div_diag)} | port_yield={w_gross_yield:.2f}% (net {w_net_yield:.2f}%)", flush=True)
+            print(f"[INFO] Portfolio ETF dividends: {' | '.join(div_diag)} | port_yield={w_gross_yield:.2f}% (net {w_net_yield:.2f}%, YoY {port_yoy}%)", flush=True)
 
 
 def main() -> None:

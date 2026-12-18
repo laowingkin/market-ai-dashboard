@@ -1333,29 +1333,20 @@ function renderBetaPortfolioBody() {
       const divRows = ps.holdings
         .map(h => ({ h, d: h.dividend || (DATA.etf_catalog && DATA.etf_catalog[h.ticker] && DATA.etf_catalog[h.ticker].dividend) || null }))
         .filter(x => x.d)
-        .sort((a, b) => String(a.d.next_ex_date || "9999").localeCompare(String(b.d.next_ex_date || "9999")));
+        .sort((a, b) => String(a.d.next_pay_date || a.d.next_ex_date || "9999").localeCompare(String(b.d.next_pay_date || b.d.next_ex_date || "9999")));
       if (!divRows.length) return "";
       const ds = ps.dividend_summary || {};
-      const renderMiniBars = (trend, color) => {
-        if (!Array.isArray(trend) || trend.length < 2) return `<span style="color:var(--muted-foreground);">—</span>`;
-        const maxV = Math.max(...trend.map(t => Number(t.amt) || 0), 0.0001);
-        const bw = 11, gap = 3, W = trend.length * (bw + gap) - gap, H = 22;
-        const bars = trend.map((t, i) => {
-          const v = Number(t.amt) || 0;
-          const bh = Math.max(2, Math.round((v / maxV) * (H - 3)));
-          const x = i * (bw + gap), y = H - bh;
-          const op = i === trend.length - 1 ? 1 : (0.45 + 0.12 * i);
-          return `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="2" fill="${color}" fill-opacity="${op.toFixed(2)}"><title>${t.y}年：$${v.toFixed(2)}/股</title></rect>`;
-        }).join("");
-        return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" class="inline-block align-middle">${bars}</svg>`;
-      };
+      const fmtYoy = (v) => (v !== null && v !== undefined && !isNaN(v))
+        ? `<span class="font-bold" style="color:${Number(v) >= 0 ? "var(--success)" : "var(--error)"};">${Number(v) >= 0 ? "+" : ""}${Number(v).toFixed(1)}%</span>`
+        : `<span style="color:var(--muted-foreground);">—</span>`;
+      const trendPts = ds.annual_portfolio_trend || [];
       return `
-      <div class="subcard p-3.5 space-y-2.5">
+      <div class="subcard p-3.5 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2 flex-wrap">
-            <span class="text-xs font-bold">💰 持倉 ETF 預估股息日曆與息率趨勢（已扣 ${ds.tax_rate_pct || 30}% 美股股息稅）</span>
-            <span class="text-[10.5px] px-2 py-0.5 rounded-full tabular-nums" style="background:color-mix(in srgb,var(--success) 14%,transparent);color:var(--success);">
-              組合加權息率 ${ds.weighted_gross_yield_pct != null ? ds.weighted_gross_yield_pct.toFixed(2) : "—"}%（稅後 ${ds.weighted_net_yield_pct != null ? ds.weighted_net_yield_pct.toFixed(2) : "—"}%）
+            <span class="text-xs font-bold">💰 持倉 ETF 派息日曆與稅後息率（已扣 ${ds.tax_rate_pct || 30}% 美股股息稅）</span>
+            <span class="text-[10.5px] px-2 py-0.5 rounded-full tabular-nums font-semibold" style="background:color-mix(in srgb,var(--success) 14%,transparent);color:var(--success);">
+              組合稅後息率 ${ds.weighted_net_yield_pct != null ? ds.weighted_net_yield_pct.toFixed(2) : "—"}%（稅前 ${ds.weighted_gross_yield_pct != null ? ds.weighted_gross_yield_pct.toFixed(2) : "—"}%）
             </span>
           </div>
           <div class="flex items-center gap-3 text-[11px] tabular-nums flex-wrap">
@@ -1368,12 +1359,12 @@ function renderBetaPortfolioBody() {
             <thead>
               <tr class="border-b text-[10.5px]" style="border-color:var(--card-border);color:var(--muted-foreground);">
                 <th class="text-left py-1.5 pr-2 font-semibold">ETF / 頻率</th>
-                <th class="text-left py-1.5 px-2 font-semibold">下次除息日</th>
-                <th class="text-right py-1.5 px-2 font-semibold">每股股息</th>
-                <th class="text-right py-1.5 px-2 font-semibold">TTM 息率（稅前／稅後）</th>
+                <th class="text-left py-1.5 px-2 font-semibold">上次派息（日／實收）</th>
+                <th class="text-left py-1.5 px-2 font-semibold">下次派息日</th>
                 <th class="text-right py-1.5 px-2 font-semibold">下次實收（-30% 稅）</th>
-                <th class="text-right py-1.5 px-2 font-semibold">全年實收</th>
-                <th class="text-right py-1.5 pl-2 font-semibold">5 年每股趨勢 ＆ YoY</th>
+                <th class="text-right py-1.5 px-2 font-semibold">全年實收（-30% 稅）</th>
+                <th class="text-right py-1.5 px-2 font-semibold">稅後息率（稅前）</th>
+                <th class="text-right py-1.5 pl-2 font-semibold">股息 YoY</th>
               </tr>
             </thead>
             <tbody>
@@ -1382,14 +1373,13 @@ function renderBetaPortfolioBody() {
                 const estBadge = d.is_estimated
                   ? `<span class="px-1 py-0.2 rounded text-[9.5px]" style="background:color-mix(in srgb,var(--foreground) 8%,transparent);color:var(--muted-foreground);">預估</span>`
                   : `<span class="px-1 py-0.2 rounded text-[9.5px] font-bold" style="background:color-mix(in srgb,var(--success) 16%,transparent);color:var(--success);">已公佈</span>`;
-                const payTag = d.next_pay_date ? `<div class="text-[10px]" style="color:var(--muted-foreground);">派息 ${d.next_pay_date}</div>` : "";
-                const yoyTxt = (d.yoy_pct !== null && d.yoy_pct !== undefined)
-                  ? `<span class="text-[10.5px] font-bold ml-1.5" style="color:${d.yoy_pct >= 0 ? "var(--success)" : "var(--error)"};">${d.yoy_pct >= 0 ? "+" : ""}${d.yoy_pct.toFixed(1)}%</span>`
-                  : `<span class="text-[10.5px] ml-1.5" style="color:var(--muted-foreground);">—</span>`;
+                const nextPay = d.next_pay_date || d.next_ex_date || "—";
+                const lastPay = d.last_pay_date || d.last_ex_date || "—";
                 const taxSub = SHOW_DOLLARS && d.next_gross_usd > 0
                   ? `<div class="text-[10px]" style="color:var(--muted-foreground);">稅前 ${fmtUsdExact(d.next_gross_usd)} · 稅 -${fmtUsdExact(d.next_tax_usd)}</div>`
-                  : "";
-                return `<tr class="border-b last:border-b-0" style="border-color:color-mix(in srgb,var(--card-border) 60%,transparent);">
+                  : `<div class="text-[10px]" style="color:var(--muted-foreground);">每股 $${Number(d.next_div_amt || 0).toFixed(2)}</div>`;
+                const lastSub = `<div class="text-[10px]" style="color:var(--muted-foreground);">${fmtUsdExact(d.last_net_usd)} · $${Number(d.last_div_amt || 0).toFixed(2)}/股</div>`;
+                return `<tr class="border-b" style="border-color:color-mix(in srgb,var(--card-border) 55%,transparent);">
                   <td class="py-1.5 pr-2 whitespace-nowrap">
                     <span class="inline-flex items-center gap-1.5">
                       <span class="w-2 h-2 rounded-full shrink-0" style="background:${m.color};"></span>
@@ -1398,38 +1388,248 @@ function renderBetaPortfolioBody() {
                     </span>
                   </td>
                   <td class="py-1.5 px-2 whitespace-nowrap">
-                    <div class="flex items-center gap-1"><span>${d.next_ex_date || "—"}</span>${estBadge}</div>
-                    ${payTag}
+                    <div>${lastPay}</div>
+                    ${lastSub}
                   </td>
-                  <td class="py-1.5 px-2 text-right whitespace-nowrap">
-                    <span>${d.next_div_amt > 0 ? `$${Number(d.next_div_amt).toFixed(2)}` : "—"}</span>
-                    <div class="text-[10px]" style="color:var(--muted-foreground);">TTM $${Number(d.ttm_div || 0).toFixed(2)}</div>
-                  </td>
-                  <td class="py-1.5 px-2 text-right whitespace-nowrap">
-                    <strong>${d.yield_pct != null ? d.yield_pct.toFixed(2) + "%" : "—"}</strong>
-                    <span style="color:var(--muted-foreground);"> / ${d.net_yield_pct != null ? d.net_yield_pct.toFixed(2) + "%" : "—"}</span>
+                  <td class="py-1.5 px-2 whitespace-nowrap">
+                    <div class="flex items-center gap-1"><strong>${nextPay}</strong>${estBadge}</div>
                   </td>
                   <td class="py-1.5 px-2 text-right whitespace-nowrap">
                     <strong style="color:var(--success);">${fmtUsdExact(d.next_net_usd)}</strong>
                     ${taxSub}
                   </td>
-                  <td class="py-1.5 px-2 text-right whitespace-nowrap font-semibold">${fmtUsdExact(d.annual_net_usd)}</td>
-                  <td class="py-1.5 pl-2 text-right whitespace-nowrap">
-                    ${renderMiniBars(d.annual_trend, m.color)}${yoyTxt}
+                  <td class="py-1.5 px-2 text-right whitespace-nowrap font-semibold">
+                    <div>${fmtUsdExact(d.annual_net_usd)}</div>
+                    <div class="text-[10px] font-normal" style="color:var(--muted-foreground);">TTM $${Number(d.ttm_div || 0).toFixed(2)}/股</div>
                   </td>
+                  <td class="py-1.5 px-2 text-right whitespace-nowrap">
+                    <strong style="color:var(--success);">${d.net_yield_pct != null ? d.net_yield_pct.toFixed(2) + "%" : "—"}</strong>
+                    <span class="text-[10.5px]" style="color:var(--muted-foreground);"> (${d.yield_pct != null ? d.yield_pct.toFixed(2) + "%" : "—"})</span>
+                  </td>
+                  <td class="py-1.5 pl-2 text-right whitespace-nowrap">${fmtYoy(d.yoy_pct)}</td>
                 </tr>`;
               }).join("")}
             </tbody>
+            <tfoot>
+              <tr class="border-t-2 font-bold" style="border-color:var(--border);background:color-mix(in srgb,var(--foreground) 4%,transparent);">
+                <td class="py-2 pr-2 whitespace-nowrap">合計（組合）</td>
+                <td class="py-2 px-2 whitespace-nowrap">
+                  <span>${fmtUsdExact(ds.last_total_net_usd)}</span>
+                  <div class="text-[10px] font-normal" style="color:var(--muted-foreground);">上期各檔實收合計</div>
+                </td>
+                <td class="py-2 px-2 whitespace-nowrap text-[10.5px] font-normal" style="color:var(--muted-foreground);">
+                  ${ds.next_upcoming ? `最近 ${ds.next_upcoming.ticker} ${ds.next_upcoming.pay_date}` : "—"}
+                </td>
+                <td class="py-2 px-2 text-right whitespace-nowrap" style="color:var(--success);">${fmtUsdExact(ds.next_total_net_usd)}</td>
+                <td class="py-2 px-2 text-right whitespace-nowrap">${fmtUsdExact(ds.annual_total_net_usd)}</td>
+                <td class="py-2 px-2 text-right whitespace-nowrap">
+                  <span style="color:var(--success);">${ds.weighted_net_yield_pct != null ? ds.weighted_net_yield_pct.toFixed(2) + "%" : "—"}</span>
+                  <span class="text-[10.5px] font-normal" style="color:var(--muted-foreground);"> (${ds.weighted_gross_yield_pct != null ? ds.weighted_gross_yield_pct.toFixed(2) + "%" : "—"})</span>
+                </td>
+                <td class="py-2 pl-2 text-right whitespace-nowrap">${fmtYoy(ds.portfolio_yoy_pct)}</td>
+              </tr>
+            </tfoot>
           </table>
         </div>
+
+        ${trendPts.length >= 2 ? `
+        <div class="pt-2.5 border-t space-y-2" style="border-color:var(--card-border);">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-bold">📈 5 年稅後股息趨勢（組合合計 ＋ 各 ETF）</span>
+            <div class="flex items-center gap-1">
+              <button type="button" data-div-mode="yield" class="div-mode-btn pill-btn px-2 py-0.5 rounded-md text-[11px] cursor-pointer">稅後息率 %</button>
+              <button type="button" data-div-mode="amount" class="div-mode-btn pill-btn px-2 py-0.5 rounded-md text-[11px] cursor-pointer">稅後金額 USD</button>
+            </div>
+          </div>
+          <div id="div-trend-legend" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px]"></div>
+          <div id="chart-div-trend" class="w-full overflow-x-auto"></div>
+        </div>` : ""}
+
         <div class="text-[10.5px] leading-snug" style="color:var(--muted-foreground);">
-          <strong>備註：</strong>香港投資者持有美國註冊 ETF 預設扣除 <strong>30% 美國股息預扣稅（US WHT）</strong>；未公佈下期除息日前依歷史配息週期與最近一期派息金額推估（標註「預估」），槓桿 ETF（如 QLD、USD）派息受期貨／互換利率影響波動較大。實收金額欄位與頂部「👁️ 顯示／隱藏金額」同步。
+          <strong>備註：</strong>香港投資者持有美國註冊 ETF 預設扣除 <strong>30% 美國股息預扣稅（US WHT）</strong>；派息日若尚未公佈則依該 ETF 歷史配息週期與除息至派息間隔推估（標註「預估」），上次實收以現有持股數同口徑估算。所有個人金額欄位與頂部「👁️ 顯示／隱藏金額」同步。
         </div>
       </div>`;
     })()}
   `;
 
   renderBetaCurveSvg(ps);
+  renderDividendTrendChart(ps);
+}
+
+let DIV_CHART_MODE = "yield";
+
+function renderDividendTrendChart(ps) {
+  const container = document.getElementById("chart-div-trend");
+  const legendEl = document.getElementById("div-trend-legend");
+  if (!container || !ps || !ps.dividend_summary) return;
+  const pts = ps.dividend_summary.annual_portfolio_trend || [];
+  if (pts.length < 2) return;
+
+  // Wire toggle buttons
+  document.querySelectorAll(".div-mode-btn").forEach(btn => {
+    const isAct = btn.getAttribute("data-div-mode") === DIV_CHART_MODE;
+    btn.classList.toggle("active", isAct);
+    btn.onclick = () => {
+      DIV_CHART_MODE = btn.getAttribute("data-div-mode") || "yield";
+      renderDividendTrendChart(ps);
+    };
+  });
+
+  const etfOrder = (ps.holdings || []).map(h => h.ticker);
+  const border = getCssVar("--border");
+  const muted = getCssVar("--muted-foreground");
+  const fg = getCssVar("--foreground");
+  const W = 720, H = 195;
+  const pad = { top: 22, right: 64, bottom: 26, left: 46 };
+  const plotW = W - pad.left - pad.right;
+  const plotH = H - pad.top - pad.bottom;
+
+  if (legendEl) {
+    const totalLbl = DIV_CHART_MODE === "yield"
+      ? `<span class="inline-flex items-center gap-1 font-bold" style="color:var(--foreground);"><span class="inline-block w-3.5 h-0.5 rounded" style="background:var(--foreground);"></span>組合加權合計</span>`
+      : `<span class="inline-flex items-center gap-1 font-bold" style="color:var(--foreground);">柱頂＝組合合計稅後 USD${SHOW_DOLLARS ? "" : "（已隱藏金額）"}</span>`;
+    const etfLeg = etfOrder.map(tk => {
+      const m = getEtfMeta(tk);
+      return `<span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full" style="background:${m.color};"></span>${tk}</span>`;
+    }).join("");
+    legendEl.innerHTML = `${totalLbl}<span style="color:var(--border);">|</span>${etfLeg}`;
+  }
+
+  let svg = "";
+  if (DIV_CHART_MODE === "yield") {
+    // Multi-line chart: Portfolio Weighted After-Tax Yield % (bold) + Individual ETFs After-Tax Yield %
+    const allVals = [];
+    pts.forEach(p => {
+      if (typeof p.total_net_yield_pct === "number") allVals.push(p.total_net_yield_pct);
+      etfOrder.forEach(tk => {
+        const v = p.by_etf && p.by_etf[tk] ? p.by_etf[tk].net_yield_pct : null;
+        if (typeof v === "number") allVals.push(v);
+      });
+    });
+    const maxY = Math.max(...allVals, 0.5) * 1.18;
+    const xPos = i => pad.left + (pts.length === 1 ? plotW / 2 : (i / (pts.length - 1)) * plotW);
+    const yPos = v => pad.top + plotH - (Math.max(0, v) / maxY) * plotH;
+
+    let grid = "";
+    for (let g = 0; g <= 3; g++) {
+      const val = (maxY / 3) * g;
+      const y = yPos(val);
+      grid += `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="${border}" stroke-dasharray="2,3" stroke-width="0.8"/>`;
+      grid += `<text x="${pad.left - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-size="9.5" fill="${muted}">${val.toFixed(2)}%</text>`;
+    }
+
+    let lines = "";
+    // Individual ETF lines
+    etfOrder.forEach(tk => {
+      const m = getEtfMeta(tk);
+      const coords = [];
+      pts.forEach((p, i) => {
+        const v = p.by_etf && p.by_etf[tk] ? p.by_etf[tk].net_yield_pct : null;
+        if (typeof v === "number") coords.push({ x: xPos(i), y: yPos(v), v, yr: p.y });
+      });
+      if (coords.length >= 2) {
+        const dPath = coords.map((c, idx) => `${idx === 0 ? "M" : "L"}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
+        lines += `<path d="${dPath}" fill="none" stroke="${m.color}" stroke-width="1.8" stroke-opacity="0.85"/>`;
+      }
+      coords.forEach(c => {
+        lines += `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="2.8" fill="${m.color}"/>`;
+      });
+      if (coords.length) {
+        const last = coords[coords.length - 1];
+        lines += `<text x="${(last.x + 6).toFixed(1)}" y="${(last.y + 3).toFixed(1)}" font-size="9.5" font-weight="600" fill="${m.color}">${tk} ${last.v.toFixed(2)}%</text>`;
+      }
+    });
+
+    // Portfolio Weighted Total line (bold solid foreground)
+    const totCoords = [];
+    pts.forEach((p, i) => {
+      if (typeof p.total_net_yield_pct === "number") {
+        totCoords.push({ x: xPos(i), y: yPos(p.total_net_yield_pct), v: p.total_net_yield_pct, yr: p.y });
+      }
+    });
+    if (totCoords.length >= 2) {
+      const dPath = totCoords.map((c, idx) => `${idx === 0 ? "M" : "L"}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
+      lines += `<path d="${dPath}" fill="none" stroke="${fg}" stroke-width="2.8" stroke-dasharray="5,2"/>`;
+    }
+    totCoords.forEach(c => {
+      lines += `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3.8" fill="${fg}"/>`;
+      lines += `<text x="${c.x.toFixed(1)}" y="${(c.y - 7).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="${fg}">${c.v.toFixed(2)}%</text>`;
+    });
+
+    const xLabs = pts.map((p, i) => `<text x="${xPos(i).toFixed(1)}" y="${H - 7}" text-anchor="middle" font-size="10" fill="${muted}">${p.y}</text>`).join("");
+    const hitCols = pts.map((p, i) => {
+      const cw = plotW / Math.max(1, pts.length);
+      return `<rect class="div-hit" data-idx="${i}" x="${(xPos(i) - cw / 2).toFixed(1)}" y="${pad.top}" width="${cw.toFixed(1)}" height="${plotH}" fill="transparent" style="cursor:crosshair;"/>`;
+    }).join("");
+    svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto" style="min-width:440px;">${grid}${lines}${xLabs}${hitCols}</svg>`;
+  } else {
+    // Stacked Bar Chart: Individual ETFs stacked + Total After-Tax USD at top
+    const maxTot = Math.max(...pts.map(p => Number(p.total_net_usd) || 0), 1) * 1.22;
+    const slotW = plotW / pts.length;
+    const barW = Math.min(54, slotW * 0.52);
+    const yPos = v => pad.top + plotH - (Math.max(0, v) / maxTot) * plotH;
+
+    let grid = "";
+    for (let g = 0; g <= 3; g++) {
+      const val = (maxTot / 3) * g;
+      const y = yPos(val);
+      grid += `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="${border}" stroke-dasharray="2,3" stroke-width="0.8"/>`;
+      const yLbl = SHOW_DOLLARS ? `$${Math.round(val).toLocaleString("en-US")}` : (g === 0 ? "0" : "••••");
+      grid += `<text x="${pad.left - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-size="9.5" fill="${muted}">${yLbl}</text>`;
+    }
+
+    let bars = "";
+    pts.forEach((p, i) => {
+      const cx = pad.left + slotW * (i + 0.5);
+      const bx = cx - barW / 2;
+      let acc = 0;
+      etfOrder.forEach(tk => {
+        const v = (p.by_etf && p.by_etf[tk]) ? Number(p.by_etf[tk].net_usd || 0) : 0;
+        if (v <= 0) return;
+        const yTop = yPos(acc + v);
+        const yBot = yPos(acc);
+        const h = Math.max(1.5, yBot - yTop);
+        const m = getEtfMeta(tk);
+        bars += `<rect x="${bx.toFixed(1)}" y="${yTop.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="1.5" fill="${m.color}" fill-opacity="0.88"/>`;
+        acc += v;
+      });
+      const prevTot = i > 0 ? Number(pts[i - 1].total_net_usd || 0) : 0;
+      const yoy = (prevTot > 0 && acc > 0) ? ((acc / prevTot - 1) * 100) : null;
+      const yoyStr = yoy !== null ? ` (${yoy >= 0 ? "+" : ""}${yoy.toFixed(0)}%)` : "";
+      const topLbl = SHOW_DOLLARS ? `$${Math.round(acc).toLocaleString("en-US")}${yoyStr}` : (yoy !== null ? `${yoy >= 0 ? "+" : ""}${yoy.toFixed(0)}%` : "••••");
+      const topCol = (!SHOW_DOLLARS && yoy !== null) ? (yoy >= 0 ? getCssVar("--success") : getCssVar("--error")) : fg;
+      bars += `<text x="${cx.toFixed(1)}" y="${(yPos(acc) - 6).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="${topCol}">${topLbl}</text>`;
+      bars += `<text x="${cx.toFixed(1)}" y="${H - 7}" text-anchor="middle" font-size="10" fill="${muted}">${p.y}</text>`;
+      bars += `<rect class="div-hit" data-idx="${i}" x="${(cx - slotW / 2).toFixed(1)}" y="${pad.top}" width="${slotW.toFixed(1)}" height="${plotH}" fill="transparent" style="cursor:crosshair;"/>`;
+    });
+    svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto" style="min-width:440px;">${grid}${bars}</svg>`;
+  }
+
+  container.innerHTML = svg;
+  container.querySelectorAll(".div-hit").forEach(rect => {
+    rect.addEventListener("mousemove", e => {
+      const p = pts[Number(rect.getAttribute("data-idx"))];
+      if (!p) return;
+      const rowsHtml = etfOrder.map(tk => {
+        const d = p.by_etf && p.by_etf[tk];
+        if (!d) return "";
+        const m = getEtfMeta(tk);
+        const valTxt = DIV_CHART_MODE === "yield"
+          ? `${d.net_yield_pct != null ? d.net_yield_pct.toFixed(2) + "%" : "—"}`
+          : `${fmtUsdExact(d.net_usd)}${p.total_net_usd > 0 ? ` (${Math.round((d.net_usd / p.total_net_usd) * 100)}%)` : ""}`;
+        return `<div class="flex items-center justify-between gap-3"><span style="color:${m.color};">● ${tk}</span><strong class="tabular-nums">${valTxt}</strong></div>`;
+      }).join("");
+      const totVal = DIV_CHART_MODE === "yield"
+        ? `${p.total_net_yield_pct != null ? p.total_net_yield_pct.toFixed(2) + "%" : "—"}`
+        : fmtUsdExact(p.total_net_usd);
+      showTip(e, `<div class="space-y-1">
+        <div class="font-bold border-b pb-0.5" style="border-color:var(--border);">${p.y} 年（稅後 -30% 美股股息稅）</div>
+        <div class="flex items-center justify-between gap-3 font-bold"><span>組合合計</span><span class="tabular-nums" style="color:var(--success);">${totVal}</span></div>
+        ${rowsHtml}
+      </div>`);
+    });
+    rect.addEventListener("mouseleave", hideTip);
+  });
 }
 
 function renderTopPortfolioBar() {
