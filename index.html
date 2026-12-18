@@ -1511,7 +1511,7 @@ function renderDividendTrendChart(ps) {
   const fg = getCssVar("--foreground");
   const cardBg = getCssVar("--card");
   const W = 720, H = 200;
-  const pad = { top: 24, right: 72, bottom: 28, left: 52 };
+  const pad = { top: 24, right: 26, bottom: 28, left: 52 };
   const plotW = W - pad.left - pad.right;
   const plotH = H - pad.top - pad.bottom;
 
@@ -1557,7 +1557,7 @@ function renderDividendTrendChart(ps) {
     }
 
     let lines = "";
-    // Dimmed Individual ETF lines so Total stands out clearly
+    // Dimmed Individual ETF lines so Total stands out clearly (no right-end labels to avoid overlap)
     etfOrder.forEach(tk => {
       const m = getEtfMeta(tk);
       const coords = [];
@@ -1573,10 +1573,6 @@ function renderDividendTrendChart(ps) {
       coords.forEach(c => {
         lines += `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="2" fill="${m.color}" fill-opacity="0.42"/>`;
       });
-      if (coords.length) {
-        const last = coords[coords.length - 1];
-        lines += `<text x="${(last.x + 6).toFixed(1)}" y="${(last.y + 3).toFixed(1)}" font-size="9" font-weight="500" fill="${m.color}" fill-opacity="0.72">${tk} ${last.v.toFixed(2)}%</text>`;
-      }
     });
 
     // Portfolio Weighted Total line (bold solid, dashed only into partial year)
