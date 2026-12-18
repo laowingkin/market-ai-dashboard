@@ -1511,7 +1511,7 @@ function renderDividendTrendChart(ps) {
   const fg = getCssVar("--foreground");
   const cardBg = getCssVar("--card");
   const W = 720, H = 200;
-  const pad = { top: 24, right: 26, bottom: 28, left: 52 };
+  const pad = { top: 24, right: 24, bottom: 28, left: 20 };
   const plotW = W - pad.left - pad.right;
   const plotH = H - pad.top - pad.bottom;
 
@@ -1553,7 +1553,6 @@ function renderDividendTrendChart(ps) {
       const val = (maxY / 3) * g;
       const y = yPos(val);
       grid += `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="${border}" stroke-dasharray="2,3" stroke-width="0.8"/>`;
-      grid += `<text x="${pad.left - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-size="9.5" fill="${muted}">${val.toFixed(2)}%</text>`;
     }
 
     let lines = "";
@@ -1619,8 +1618,6 @@ function renderDividendTrendChart(ps) {
       const val = (maxTot / 3) * g;
       const y = yPos(val);
       grid += `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="${border}" stroke-dasharray="2,3" stroke-width="0.8"/>`;
-      const yLbl = SHOW_DOLLARS ? `${prefix}${Math.round(val * mult).toLocaleString("en-US")}` : (g === 0 ? "0" : "••••");
-      grid += `<text x="${pad.left - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-size="9.5" fill="${muted}">${yLbl}</text>`;
     }
 
     let bars = "";
