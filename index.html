@@ -247,7 +247,7 @@
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
-            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold tracking-wide" style="background:var(--primary);color:var(--primary-foreground);">DAILY AUTO-UPDATE</span>
+            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold tracking-wide" style="background:var(--primary);color:var(--primary-foreground);">MANUAL SYNC</span>
             <span id="enc-badge" class="hidden inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-semibold" style="background:color-mix(in srgb,var(--success) 16%,transparent);color:var(--success);">🔒 AES-256 加密保護</span>
             <span id="last-updated-badge" class="text-xs tabular-nums" style="color:var(--muted-foreground);">載入最新數據中…</span>
             <span id="ai-cost-badge" class="hidden inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-semibold tabular-nums" style="background:color-mix(in srgb,var(--chart-2) 15%,transparent);color:var(--chart-2);border:1px solid color-mix(in srgb,var(--chart-2) 30%,transparent);"></span>
@@ -257,6 +257,10 @@
         <div class="flex items-center gap-1.5 text-xs tabular-nums flex-wrap">
           <div id="header-quotes" class="flex items-center gap-1.5 flex-wrap"></div>
           <button id="toggle-dollar-btn" class="pill-btn px-2.5 py-1 rounded-md text-xs cursor-pointer" title="預設隱藏金額，點擊顯示／隱藏">👁️ 顯示金額</button>
+          <span id="ccy-toggle-wrap" class="hidden inline-flex items-center rounded-md border overflow-hidden text-[11px]" style="border-color:var(--border);" title="切換金額顯示幣別（股價維持美元）">
+            <button type="button" data-ccy="USD" class="ccy-btn pill-btn active px-2 py-1 cursor-pointer rounded-none border-0">USD</button>
+            <button type="button" data-ccy="HKD" class="ccy-btn pill-btn px-2 py-1 cursor-pointer rounded-none border-0">HKD</button>
+          </span>
           <button id="refresh-whole-btn" class="pill-btn active px-3 py-1 rounded-md text-xs cursor-pointer flex items-center gap-1 shadow-sm" title="即時同步 Google Sheet 並全頁重算所有數據與 AI 總結">
             <span id="refresh-icon">🔄</span>
             <span id="refresh-btn-label">刷新整個儀表板</span>
@@ -781,7 +785,15 @@ const GH_REPO = "market-ai-dashboard";
 const GH_WORKFLOW = "daily-update.yml";
 const LS_ETFS_KEY = "market_dashboard_active_etfs_v3";
 const LS_TOKEN_KEY = "market_dashboard_gh_pat_v1";
-const CUSTOM_COLORS = ["#f97316", "#14b8a6", "#eab308", "#8b5cf6", "#ec4899", "#84cc16", "#06b6d4"];
+const CUSTOM_COLORS = ["#4a78a8", "#3d8b85", "#73829e", "#a88b5a", "#828d9c", "#8c6d7e", "#5f8575", "#947a63"];
+const PRO_ETF_COLORS = {
+  QQQ: "#4a78a8",
+  SPMO: "#3d8b85",
+  QLD: "#73829e",
+  USD: "#a88b5a",
+  VOO: "#828d9c",
+};
+const USD_TO_HKD = 7.78;
 
 let DATA = null;
 let ACTIVE_ETFS = [];
@@ -795,6 +807,7 @@ let CNN_RANGE = "6M";
 let SOCIAL_RANGE = "1M";
 let REGION_MODE = "rev";
 let SHOW_DOLLARS = false;
+let DISPLAY_CCY = (function(){ try { return localStorage.getItem("dash_display_ccy") === "HKD" ? "HKD" : "USD"; } catch(_) { return "USD"; } })();
 let SHOW_MEANS = true;
 let FACTSET_MODE = "revtrend";
 let AI_MODE = "30d";
@@ -869,7 +882,10 @@ function setSavedToken(tok) {
 }
 
 function getEtfMeta(sym) {
-  if (DATA && DATA.etf_catalog && DATA.etf_catalog[sym]) return DATA.etf_catalog[sym];
+  if (DATA && DATA.etf_catalog && DATA.etf_catalog[sym]) {
+    const base = DATA.etf_catalog[sym];
+    return PRO_ETF_COLORS[sym] ? { ...base, color: PRO_ETF_COLORS[sym] } : base;
+  }
   const idx = Math.abs(sym.split("").reduce((a, c) => a + c.charCodeAt(0), 0)) % CUSTOM_COLORS.length;
   return {
     symbol: sym,
@@ -877,7 +893,7 @@ function getEtfMeta(sym) {
     zh_name: "新加入標的（待刷新抓取）",
     role: "待刷新",
     is_benchmark: ["VOO", "SPY", "IVV", "VTI"].includes(sym),
-    color: CUSTOM_COLORS[idx],
+    color: PRO_ETF_COLORS[sym] || CUSTOM_COLORS[idx],
     series_key: null,
     expense_ratio: "—",
     leverage: "—",
@@ -1129,13 +1145,25 @@ function renderHeader() {
 function fmtUsd(v) {
   if (v === null || v === undefined || isNaN(v)) return "—";
   if (!SHOW_DOLLARS) return "••••••";
-  return "$" + Math.round(Number(v)).toLocaleString("en-US");
+  const mult = DISPLAY_CCY === "HKD" ? USD_TO_HKD : 1;
+  const prefix = DISPLAY_CCY === "HKD" ? "HK$" : "$";
+  return prefix + Math.round(Number(v) * mult).toLocaleString("en-US");
 }
 
 function fmtUsdExact(v) {
   if (v === null || v === undefined || isNaN(v)) return "—";
   if (!SHOW_DOLLARS) return "••••";
-  return "$" + Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const mult = DISPLAY_CCY === "HKD" ? USD_TO_HKD : 1;
+  const prefix = DISPLAY_CCY === "HKD" ? "HK$" : "$";
+  return prefix + Math.round(Number(v) * mult).toLocaleString("en-US");
+}
+
+function fmtSignedAmount(v) {
+  if (v === null || v === undefined || isNaN(v) || !SHOW_DOLLARS) return "";
+  const mult = DISPLAY_CCY === "HKD" ? USD_TO_HKD : 1;
+  const prefix = DISPLAY_CCY === "HKD" ? "HK$" : "$";
+  const sign = Number(v) >= 0 ? "+" : "-";
+  return `${sign}${prefix}${Math.abs(Math.round(Number(v) * mult)).toLocaleString("en-US")} `;
 }
 
 function renderBetaCurveSvg(ps) {
@@ -1228,8 +1256,7 @@ function renderBetaPortfolioBody() {
   const dayUsd = ps.day_pnl_usd;
   const dayPct = ps.day_pnl_pct;
   const dayCol = (dayUsd || 0) >= 0 ? "var(--success)" : "var(--error)";
-  const daySign = (dayUsd || 0) >= 0 ? "+" : "-";
-  const dayDollarStr = SHOW_DOLLARS ? `${daySign}$${Math.abs(Math.round(dayUsd || 0)).toLocaleString("en-US")} ` : "";
+  const dayDollarStr = fmtSignedAmount(dayUsd);
   const dayTxt = (dayPct !== undefined && dayPct !== null)
     ? `<span style="color:${dayCol};">日漲跌 ${dayDollarStr}(${dayPct >= 0 ? "+" : ""}${Number(dayPct).toFixed(2)}%)</span>`
     : `同步 ${ps.synced_date || ""}`;
@@ -1246,7 +1273,7 @@ function renderBetaPortfolioBody() {
 
   const kpiCards = [
     {
-      label: "總持倉市值 (USD)",
+      label: `總持倉市值 (${SHOW_DOLLARS ? DISPLAY_CCY : "USD/HKD"})`,
       val: fmtUsd(totalVal),
       sub: dayTxt,
       col: "var(--foreground)"
@@ -1438,7 +1465,7 @@ function renderBetaPortfolioBody() {
             <span class="text-xs font-bold">📈 5 年稅後股息趨勢（組合合計 ＋ 各 ETF）</span>
             <div class="flex items-center gap-1">
               <button type="button" data-div-mode="yield" class="div-mode-btn pill-btn px-2 py-0.5 rounded-md text-[11px] cursor-pointer">稅後息率 %</button>
-              <button type="button" data-div-mode="amount" class="div-mode-btn pill-btn px-2 py-0.5 rounded-md text-[11px] cursor-pointer">稅後金額 USD</button>
+              <button type="button" data-div-mode="amount" class="div-mode-btn pill-btn px-2 py-0.5 rounded-md text-[11px] cursor-pointer">稅後金額 ${DISPLAY_CCY}</button>
             </div>
           </div>
           <div id="div-trend-legend" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px]"></div>
@@ -1446,7 +1473,7 @@ function renderBetaPortfolioBody() {
         </div>` : ""}
 
         <div class="text-[10.5px] leading-snug" style="color:var(--muted-foreground);">
-          <strong>備註：</strong>香港投資者持有美國註冊 ETF 預設扣除 <strong>30% 美國股息預扣稅（US WHT）</strong>；派息日若尚未公佈則依該 ETF 歷史配息週期與除息至派息間隔推估（標註「預估」），上次實收以現有持股數同口徑估算。所有個人金額欄位與頂部「👁️ 顯示／隱藏金額」同步。
+          <strong>備註：</strong>香港投資者持有美國註冊 ETF 預設扣除 <strong>30% 美國股息預扣稅（US WHT）</strong>；派息日若尚未公佈則依該 ETF 歷史配息週期與除息至派息間隔推估（標註「預估」），上次實收以現有持股數同口徑估算。所有個人金額欄位與頂部「👁️ 顯示／隱藏金額」及 USD／HKD 切換同步（匯率 1 USD = 7.78 HKD，四捨五入至整數）。
         </div>
       </div>`;
     })()}
@@ -1479,25 +1506,33 @@ function renderDividendTrendChart(ps) {
   const border = getCssVar("--border");
   const muted = getCssVar("--muted-foreground");
   const fg = getCssVar("--foreground");
-  const W = 720, H = 195;
-  const pad = { top: 22, right: 64, bottom: 26, left: 46 };
+  const cardBg = getCssVar("--card");
+  const W = 720, H = 200;
+  const pad = { top: 24, right: 72, bottom: 28, left: 52 };
   const plotW = W - pad.left - pad.right;
   const plotH = H - pad.top - pad.bottom;
 
+  const nowYear = new Date().getFullYear();
+  const isPartialPt = (p) => Boolean(p && (p.is_partial === true || (p.is_partial === undefined && Number(p.y) >= nowYear)));
+  const hasPartial = pts.some(isPartialPt);
+
   if (legendEl) {
     const totalLbl = DIV_CHART_MODE === "yield"
-      ? `<span class="inline-flex items-center gap-1 font-bold" style="color:var(--foreground);"><span class="inline-block w-3.5 h-0.5 rounded" style="background:var(--foreground);"></span>組合加權合計</span>`
-      : `<span class="inline-flex items-center gap-1 font-bold" style="color:var(--foreground);">柱頂＝組合合計稅後 USD${SHOW_DOLLARS ? "" : "（已隱藏金額）"}</span>`;
+      ? `<span class="inline-flex items-center gap-1 font-bold" style="color:var(--foreground);"><span class="inline-block w-4 h-0.5 rounded" style="background:var(--foreground);"></span>組合加權合計（主線）</span>`
+      : `<span class="inline-flex items-center gap-1 font-bold" style="color:var(--foreground);">柱頂＝組合合計稅後 ${DISPLAY_CCY}${SHOW_DOLLARS ? "" : "（已隱藏金額）"}</span>`;
     const etfLeg = etfOrder.map(tk => {
       const m = getEtfMeta(tk);
-      return `<span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full" style="background:${m.color};"></span>${tk}</span>`;
+      return `<span class="inline-flex items-center gap-1 opacity-70"><span class="w-2 h-2 rounded-full" style="background:${m.color};"></span>${tk}</span>`;
     }).join("");
-    legendEl.innerHTML = `${totalLbl}<span style="color:var(--border);">|</span>${etfLeg}`;
+    const partialNote = hasPartial
+      ? `<span class="text-[10px] px-1.5 py-0.2 rounded" style="background:color-mix(in srgb,var(--warning) 14%,transparent);color:var(--warning);">* 未滿全年（僅計已派息）</span>`
+      : "";
+    legendEl.innerHTML = `${totalLbl}<span style="color:var(--border);">|</span>${etfLeg}${partialNote}`;
   }
 
   let svg = "";
   if (DIV_CHART_MODE === "yield") {
-    // Multi-line chart: Portfolio Weighted After-Tax Yield % (bold) + Individual ETFs After-Tax Yield %
+    // Multi-line chart: dimmed individual ETFs + bold solid Portfolio Total line
     const allVals = [];
     pts.forEach(p => {
       if (typeof p.total_net_yield_pct === "number") allVals.push(p.total_net_yield_pct);
@@ -1519,54 +1554,65 @@ function renderDividendTrendChart(ps) {
     }
 
     let lines = "";
-    // Individual ETF lines
+    // Dimmed Individual ETF lines so Total stands out clearly
     etfOrder.forEach(tk => {
       const m = getEtfMeta(tk);
       const coords = [];
       pts.forEach((p, i) => {
         const v = p.by_etf && p.by_etf[tk] ? p.by_etf[tk].net_yield_pct : null;
-        if (typeof v === "number") coords.push({ x: xPos(i), y: yPos(v), v, yr: p.y });
+        if (typeof v === "number") coords.push({ x: xPos(i), y: yPos(v), v, yr: p.y, partial: isPartialPt(p) });
       });
-      if (coords.length >= 2) {
-        const dPath = coords.map((c, idx) => `${idx === 0 ? "M" : "L"}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
-        lines += `<path d="${dPath}" fill="none" stroke="${m.color}" stroke-width="1.8" stroke-opacity="0.85"/>`;
+      for (let idx = 1; idx < coords.length; idx++) {
+        const a = coords[idx - 1], b = coords[idx];
+        const dash = b.partial ? ' stroke-dasharray="3,3"' : "";
+        lines += `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="${m.color}" stroke-width="1.25" stroke-opacity="0.35"${dash}/>`;
       }
       coords.forEach(c => {
-        lines += `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="2.8" fill="${m.color}"/>`;
+        lines += `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="2" fill="${m.color}" fill-opacity="0.42"/>`;
       });
       if (coords.length) {
         const last = coords[coords.length - 1];
-        lines += `<text x="${(last.x + 6).toFixed(1)}" y="${(last.y + 3).toFixed(1)}" font-size="9.5" font-weight="600" fill="${m.color}">${tk} ${last.v.toFixed(2)}%</text>`;
+        lines += `<text x="${(last.x + 6).toFixed(1)}" y="${(last.y + 3).toFixed(1)}" font-size="9" font-weight="500" fill="${m.color}" fill-opacity="0.72">${tk} ${last.v.toFixed(2)}%</text>`;
       }
     });
 
-    // Portfolio Weighted Total line (bold solid foreground)
+    // Portfolio Weighted Total line (bold solid, dashed only into partial year)
     const totCoords = [];
     pts.forEach((p, i) => {
       if (typeof p.total_net_yield_pct === "number") {
-        totCoords.push({ x: xPos(i), y: yPos(p.total_net_yield_pct), v: p.total_net_yield_pct, yr: p.y });
+        totCoords.push({ x: xPos(i), y: yPos(p.total_net_yield_pct), v: p.total_net_yield_pct, yr: p.y, partial: isPartialPt(p) });
       }
     });
-    if (totCoords.length >= 2) {
-      const dPath = totCoords.map((c, idx) => `${idx === 0 ? "M" : "L"}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
-      lines += `<path d="${dPath}" fill="none" stroke="${fg}" stroke-width="2.8" stroke-dasharray="5,2"/>`;
+    for (let idx = 1; idx < totCoords.length; idx++) {
+      const a = totCoords[idx - 1], b = totCoords[idx];
+      const dash = b.partial ? ' stroke-dasharray="5,3"' : "";
+      lines += `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="${fg}" stroke-width="3" stroke-opacity="0.95"${dash}/>`;
     }
     totCoords.forEach(c => {
-      lines += `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3.8" fill="${fg}"/>`;
-      lines += `<text x="${c.x.toFixed(1)}" y="${(c.y - 7).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="${fg}">${c.v.toFixed(2)}%</text>`;
+      if (c.partial) {
+        lines += `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="4.2" fill="${cardBg}" stroke="${fg}" stroke-width="2.2"/>`;
+      } else {
+        lines += `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="4.2" fill="${fg}"/>`;
+      }
+      lines += `<text x="${c.x.toFixed(1)}" y="${(c.y - 8).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="800" fill="${fg}">${c.v.toFixed(2)}%${c.partial ? "*" : ""}</text>`;
     });
 
-    const xLabs = pts.map((p, i) => `<text x="${xPos(i).toFixed(1)}" y="${H - 7}" text-anchor="middle" font-size="10" fill="${muted}">${p.y}</text>`).join("");
+    const xLabs = pts.map((p, i) => {
+      const partial = isPartialPt(p);
+      return `<text x="${xPos(i).toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="10" font-weight="${partial ? "700" : "400"}" fill="${partial ? getCssVar("--warning") : muted}">${p.y}${partial ? "*" : ""}</text>`;
+    }).join("");
     const hitCols = pts.map((p, i) => {
       const cw = plotW / Math.max(1, pts.length);
       return `<rect class="div-hit" data-idx="${i}" x="${(xPos(i) - cw / 2).toFixed(1)}" y="${pad.top}" width="${cw.toFixed(1)}" height="${plotH}" fill="transparent" style="cursor:crosshair;"/>`;
     }).join("");
     svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto" style="min-width:440px;">${grid}${lines}${xLabs}${hitCols}</svg>`;
   } else {
-    // Stacked Bar Chart: Individual ETFs stacked + Total After-Tax USD at top
-    const maxTot = Math.max(...pts.map(p => Number(p.total_net_usd) || 0), 1) * 1.22;
+    // Stacked Bar Chart: dimmed individual ETF segments + crisp Total outline & bold Total label (HKD/USD, 0 decimals)
+    const mult = DISPLAY_CCY === "HKD" ? USD_TO_HKD : 1;
+    const prefix = DISPLAY_CCY === "HKD" ? "HK$" : "$";
+    const maxTot = Math.max(...pts.map(p => Number(p.total_net_usd) || 0), 1) * 1.24;
     const slotW = plotW / pts.length;
-    const barW = Math.min(54, slotW * 0.52);
+    const barW = Math.min(56, slotW * 0.52);
     const yPos = v => pad.top + plotH - (Math.max(0, v) / maxTot) * plotH;
 
     let grid = "";
@@ -1574,7 +1620,7 @@ function renderDividendTrendChart(ps) {
       const val = (maxTot / 3) * g;
       const y = yPos(val);
       grid += `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="${border}" stroke-dasharray="2,3" stroke-width="0.8"/>`;
-      const yLbl = SHOW_DOLLARS ? `$${Math.round(val).toLocaleString("en-US")}` : (g === 0 ? "0" : "••••");
+      const yLbl = SHOW_DOLLARS ? `${prefix}${Math.round(val * mult).toLocaleString("en-US")}` : (g === 0 ? "0" : "••••");
       grid += `<text x="${pad.left - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-size="9.5" fill="${muted}">${yLbl}</text>`;
     }
 
@@ -1582,6 +1628,7 @@ function renderDividendTrendChart(ps) {
     pts.forEach((p, i) => {
       const cx = pad.left + slotW * (i + 0.5);
       const bx = cx - barW / 2;
+      const partial = isPartialPt(p);
       let acc = 0;
       etfOrder.forEach(tk => {
         const v = (p.by_etf && p.by_etf[tk]) ? Number(p.by_etf[tk].net_usd || 0) : 0;
@@ -1590,16 +1637,25 @@ function renderDividendTrendChart(ps) {
         const yBot = yPos(acc);
         const h = Math.max(1.5, yBot - yTop);
         const m = getEtfMeta(tk);
-        bars += `<rect x="${bx.toFixed(1)}" y="${yTop.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="1.5" fill="${m.color}" fill-opacity="0.88"/>`;
+        const segOp = partial ? "0.32" : "0.48";
+        bars += `<rect x="${bx.toFixed(1)}" y="${yTop.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" fill="${m.color}" fill-opacity="${segOp}" stroke="${cardBg}" stroke-width="0.8"/>`;
         acc += v;
       });
+      // Crisp outer Total frame (dashed if incomplete year) so Total bar height is crystal clear
+      if (acc > 0) {
+        const yFullTop = yPos(acc);
+        const fullH = Math.max(2, yPos(0) - yFullTop);
+        bars += `<rect x="${bx.toFixed(1)}" y="${yFullTop.toFixed(1)}" width="${barW.toFixed(1)}" height="${fullH.toFixed(1)}" rx="2" fill="none" stroke="${partial ? getCssVar("--warning") : fg}" stroke-width="1.4" stroke-opacity="${partial ? "0.9" : "0.65"}"${partial ? ' stroke-dasharray="4,2"' : ""}/>`;
+      }
       const prevTot = i > 0 ? Number(pts[i - 1].total_net_usd || 0) : 0;
-      const yoy = (prevTot > 0 && acc > 0) ? ((acc / prevTot - 1) * 100) : null;
-      const yoyStr = yoy !== null ? ` (${yoy >= 0 ? "+" : ""}${yoy.toFixed(0)}%)` : "";
-      const topLbl = SHOW_DOLLARS ? `$${Math.round(acc).toLocaleString("en-US")}${yoyStr}` : (yoy !== null ? `${yoy >= 0 ? "+" : ""}${yoy.toFixed(0)}%` : "••••");
-      const topCol = (!SHOW_DOLLARS && yoy !== null) ? (yoy >= 0 ? getCssVar("--success") : getCssVar("--error")) : fg;
-      bars += `<text x="${cx.toFixed(1)}" y="${(yPos(acc) - 6).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="${topCol}">${topLbl}</text>`;
-      bars += `<text x="${cx.toFixed(1)}" y="${H - 7}" text-anchor="middle" font-size="10" fill="${muted}">${p.y}</text>`;
+      const yoy = (!partial && prevTot > 0 && acc > 0) ? ((acc / prevTot - 1) * 100) : null;
+      const yoyStr = yoy !== null ? ` (${yoy >= 0 ? "+" : ""}${yoy.toFixed(0)}%)` : (partial ? "*" : "");
+      const topLbl = SHOW_DOLLARS
+        ? `${prefix}${Math.round(acc * mult).toLocaleString("en-US")}${yoyStr}`
+        : (yoy !== null ? `${yoy >= 0 ? "+" : ""}${yoy.toFixed(0)}%` : (partial ? "未完*" : "••••"));
+      const topCol = partial ? getCssVar("--warning") : ((!SHOW_DOLLARS && yoy !== null) ? (yoy >= 0 ? getCssVar("--success") : getCssVar("--error")) : fg);
+      bars += `<text x="${cx.toFixed(1)}" y="${(yPos(acc) - 7).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="800" fill="${topCol}">${topLbl}</text>`;
+      bars += `<text x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="10" font-weight="${partial ? "700" : "400"}" fill="${partial ? getCssVar("--warning") : muted}">${p.y}${partial ? "*" : ""}</text>`;
       bars += `<rect class="div-hit" data-idx="${i}" x="${(cx - slotW / 2).toFixed(1)}" y="${pad.top}" width="${slotW.toFixed(1)}" height="${plotH}" fill="transparent" style="cursor:crosshair;"/>`;
     });
     svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto" style="min-width:440px;">${grid}${bars}</svg>`;
@@ -1610,6 +1666,7 @@ function renderDividendTrendChart(ps) {
     rect.addEventListener("mousemove", e => {
       const p = pts[Number(rect.getAttribute("data-idx"))];
       if (!p) return;
+      const partial = isPartialPt(p);
       const rowsHtml = etfOrder.map(tk => {
         const d = p.by_etf && p.by_etf[tk];
         if (!d) return "";
@@ -1623,7 +1680,7 @@ function renderDividendTrendChart(ps) {
         ? `${p.total_net_yield_pct != null ? p.total_net_yield_pct.toFixed(2) + "%" : "—"}`
         : fmtUsdExact(p.total_net_usd);
       showTip(e, `<div class="space-y-1">
-        <div class="font-bold border-b pb-0.5" style="border-color:var(--border);">${p.y} 年（稅後 -30% 美股股息稅）</div>
+        <div class="font-bold border-b pb-0.5" style="border-color:var(--border);">${p.y} 年${partial ? "（未滿全年*）" : ""} · 稅後 (-30%)</div>
         <div class="flex items-center justify-between gap-3 font-bold"><span>組合合計</span><span class="tabular-nums" style="color:var(--success);">${totVal}</span></div>
         ${rowsHtml}
       </div>`);
@@ -4565,12 +4622,31 @@ document.querySelectorAll(".ev-filter").forEach(btn => {
   });
 });
 
+function syncCcyToggleUi() {
+  const wrap = document.getElementById("ccy-toggle-wrap");
+  if (wrap) wrap.classList.toggle("hidden", !SHOW_DOLLARS);
+  document.querySelectorAll(".ccy-btn").forEach(b => {
+    b.classList.toggle("active", b.dataset.ccy === DISPLAY_CCY);
+  });
+}
+syncCcyToggleUi();
+
 document.getElementById("toggle-dollar-btn").addEventListener("click", () => {
   SHOW_DOLLARS = !SHOW_DOLLARS;
   const btn = document.getElementById("toggle-dollar-btn");
   btn.textContent = SHOW_DOLLARS ? "🙈 隱藏金額" : "👁️ 顯示金額";
   btn.classList.toggle("active", SHOW_DOLLARS);
+  syncCcyToggleUi();
   if (DATA) renderBetaPortfolioBody();
+});
+
+document.querySelectorAll(".ccy-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    DISPLAY_CCY = btn.dataset.ccy === "HKD" ? "HKD" : "USD";
+    try { localStorage.setItem("dash_display_ccy", DISPLAY_CCY); } catch (_) {}
+    syncCcyToggleUi();
+    if (DATA) renderBetaPortfolioBody();
+  });
 });
 
 document.querySelectorAll(".vix-range-btn").forEach(btn => {

@@ -54,9 +54,9 @@ HEADERS = {
 }
 
 PALETTE = [
-    "#3b82f6", "#10b981", "#f43f5e", "#94a3b8",
-    "#f59e0b", "#a855f7", "#06b6d4", "#ec4899",
-    "#84cc16", "#f97316", "#14b8a6", "#eab308",
+    "#4a78a8", "#3d8b85", "#73829e", "#a88b5a",
+    "#828d9c", "#8c6d7e", "#5f8575", "#947a63",
+    "#637b8e", "#7d8c75", "#8a7f96", "#9a8a78",
 ]
 
 BENCHMARK_SET = {"VOO", "SPY", "IVV", "VTI"}
@@ -89,7 +89,7 @@ CORE_DEFAULTS: dict[str, dict[str, Any]] = {
         "name": "Invesco QQQ Trust",
         "zh_name": "納斯達克 100",
         "role": "持倉核心",
-        "color": "#3b82f6",
+        "color": "#4a78a8",
         "expense_ratio": "0.20%",
         "leverage": "1×",
         "mean_10y": 24.0,
@@ -131,7 +131,7 @@ CORE_DEFAULTS: dict[str, dict[str, Any]] = {
         "name": "Invesco S&P 500 Momentum",
         "zh_name": "標普 500 動能",
         "role": "持倉動能",
-        "color": "#10b981",
+        "color": "#3d8b85",
         "expense_ratio": "0.13%",
         "leverage": "1×",
         "mean_10y": 20.5,
@@ -172,7 +172,7 @@ CORE_DEFAULTS: dict[str, dict[str, Any]] = {
         "name": "ProShares Ultra Semiconductors",
         "zh_name": "2× 槓桿美股半導體",
         "role": "持倉槓桿",
-        "color": "#f43f5e",
+        "color": "#a88b5a",
         "expense_ratio": "0.95%",
         "leverage": "2× 每日槓桿",
         "mean_10y": 17.5,
@@ -209,7 +209,7 @@ CORE_DEFAULTS: dict[str, dict[str, Any]] = {
         "name": "ProShares Ultra QQQ (2× Nasdaq-100)",
         "zh_name": "2× 槓桿納斯達克 100",
         "role": "持倉 2× 納指",
-        "color": "#a855f7",
+        "color": "#73829e",
         "expense_ratio": "0.95%",
         "leverage": "2× 每日槓桿",
         "mean_10y": 24.0,
@@ -251,7 +251,7 @@ CORE_DEFAULTS: dict[str, dict[str, Any]] = {
         "name": "Vanguard S&P 500 ETF",
         "zh_name": "標普 500 市場基準",
         "role": "市場基準",
-        "color": "#94a3b8",
+        "color": "#828d9c",
         "expense_ratio": "0.03%",
         "leverage": "1×",
         "mean_10y": 19.1,
@@ -737,6 +737,7 @@ def fetch_yfinance_etf_details(sym: str) -> dict[str, Any]:
                     "amt": g_amt,
                     "net_amt": n_amt,
                     "net_yield_pct": n_yld,
+                    "is_partial": (yr == cur_yr and (today_d.month < 12 or today_d.day < 31)),
                 })
 
             # Infer payout frequency & median interval from last 8 payouts
@@ -5007,8 +5008,10 @@ def enrich_portfolio_sheet_live(data: dict[str, Any]) -> None:
                     n_amt_ps = float(pt.get("net_amt") if pt.get("net_amt") is not None else float(pt.get("amt") or 0.0) * keep_mult)
                     etf_net_usd = round(sh * n_amt_ps, 2) if sh > 0 else 0.0
                     etf_net_yld = pt.get("net_yield_pct")
-                    row_y = yr_acc.setdefault(yk, {"y": yk, "total_net_usd": 0.0, "w_net_yield_num": 0.0, "w_net_yield_den": 0.0, "by_etf": {}})
+                    row_y = yr_acc.setdefault(yk, {"y": yk, "total_net_usd": 0.0, "w_net_yield_num": 0.0, "w_net_yield_den": 0.0, "is_partial": False, "by_etf": {}})
                     row_y["total_net_usd"] = round(row_y["total_net_usd"] + etf_net_usd, 2)
+                    if pt.get("is_partial"):
+                        row_y["is_partial"] = True
                     if isinstance(etf_net_yld, (int, float)):
                         row_y["w_net_yield_num"] += w_frac * float(etf_net_yld)
                         row_y["w_net_yield_den"] += w_frac
@@ -5038,6 +5041,7 @@ def enrich_portfolio_sheet_live(data: dict[str, Any]) -> None:
                 "y": yk,
                 "total_net_usd": r["total_net_usd"],
                 "total_net_yield_pct": tot_yld,
+                "is_partial": bool(r.get("is_partial")),
                 "by_etf": r["by_etf"],
             })
 
