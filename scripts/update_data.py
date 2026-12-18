@@ -992,7 +992,25 @@ def update_indices_and_vix(data: dict[str, Any], today_str: str) -> tuple[str, s
                     vix_status = f"ok ({round(close, 2)}, {len(full_hist)} pts 5Y, {vix_date})"
         except Exception as exc:
             print(f"[WARN] index {sym}: {exc}")
-    return f"ok ({ok_idx}/4 indices)", vix_status
+
+    # Fetch that day's spot USD/HKD FX rate via yfinance (HKD=X)
+    fx_tag = ""
+    try:
+        fx_hist = yf.Ticker("HKD=X").history(period="5d")
+        if fx_hist is not None and len(fx_hist) >= 1:
+            fx_closes = fx_hist["Close"].dropna()
+            if len(fx_closes) >= 1:
+                fx_val = float(fx_closes.iloc[-1])
+                if 7.5 < fx_val < 8.1:
+                    fx_idx = fx_closes.index[-1]
+                    fx_date = fx_idx.strftime("%Y-%m-%d") if hasattr(fx_idx, "strftime") else today_str
+                    data.setdefault("meta", {})["usd_hkd"] = round(fx_val, 4)
+                    data["meta"]["usd_hkd_date"] = fx_date
+                    fx_tag = f", USD/HKD {fx_val:.4f}"
+    except Exception as exc:
+        print(f"[WARN] FX HKD=X: {exc}")
+
+    return f"ok ({ok_idx}/4 indices{fx_tag})", vix_status
 
 
 HISTORICAL_MARKET_EVENTS: dict[str, dict[str, Any]] = {
@@ -5135,7 +5153,7 @@ def main() -> None:
         print(
             f"[INFO] Last run AI cost: DeepSeek ({models_used[0] if models_used else 'deepseek-flash'}, "
             f"{'peak' if any_peak else 'off-peak'}) | {tot_in:,} in (hit {tot_hit:,}) + {tot_out:,} out = "
-            f"{tot_in + tot_out:,} tok | ${tot_cost:.4f} (~HK${tot_cost * 7.78:.2f})",
+            f"{tot_in + tot_out:,} tok | ${tot_cost:.4f} (~HK${tot_cost * float(data['meta'].get('usd_hkd') or 7.78):.2f})",
             flush=True,
         )
 
