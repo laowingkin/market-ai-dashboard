@@ -1132,6 +1132,12 @@ function fmtUsd(v) {
   return "$" + Math.round(Number(v)).toLocaleString("en-US");
 }
 
+function fmtUsdExact(v) {
+  if (v === null || v === undefined || isNaN(v)) return "—";
+  if (!SHOW_DOLLARS) return "••••";
+  return "$" + Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
 function renderBetaCurveSvg(ps) {
   const curve = ps.beta_curve || [];
   const container = document.getElementById("chart-beta-curve");
@@ -1322,6 +1328,105 @@ function renderBetaPortfolioBody() {
         <div id="chart-beta-curve" class="w-full"></div>
       </div>` : ""}
     </div>
+
+    ${(() => {
+      const divRows = ps.holdings
+        .map(h => ({ h, d: h.dividend || (DATA.etf_catalog && DATA.etf_catalog[h.ticker] && DATA.etf_catalog[h.ticker].dividend) || null }))
+        .filter(x => x.d)
+        .sort((a, b) => String(a.d.next_ex_date || "9999").localeCompare(String(b.d.next_ex_date || "9999")));
+      if (!divRows.length) return "";
+      const ds = ps.dividend_summary || {};
+      const renderMiniBars = (trend, color) => {
+        if (!Array.isArray(trend) || trend.length < 2) return `<span style="color:var(--muted-foreground);">—</span>`;
+        const maxV = Math.max(...trend.map(t => Number(t.amt) || 0), 0.0001);
+        const bw = 11, gap = 3, W = trend.length * (bw + gap) - gap, H = 22;
+        const bars = trend.map((t, i) => {
+          const v = Number(t.amt) || 0;
+          const bh = Math.max(2, Math.round((v / maxV) * (H - 3)));
+          const x = i * (bw + gap), y = H - bh;
+          const op = i === trend.length - 1 ? 1 : (0.45 + 0.12 * i);
+          return `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="2" fill="${color}" fill-opacity="${op.toFixed(2)}"><title>${t.y}年：$${v.toFixed(2)}/股</title></rect>`;
+        }).join("");
+        return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" class="inline-block align-middle">${bars}</svg>`;
+      };
+      return `
+      <div class="subcard p-3.5 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="text-xs font-bold">💰 持倉 ETF 預估股息日曆與息率趨勢（已扣 ${ds.tax_rate_pct || 30}% 美股股息稅）</span>
+            <span class="text-[10.5px] px-2 py-0.5 rounded-full tabular-nums" style="background:color-mix(in srgb,var(--success) 14%,transparent);color:var(--success);">
+              組合加權息率 ${ds.weighted_gross_yield_pct != null ? ds.weighted_gross_yield_pct.toFixed(2) : "—"}%（稅後 ${ds.weighted_net_yield_pct != null ? ds.weighted_net_yield_pct.toFixed(2) : "—"}%）
+            </span>
+          </div>
+          <div class="flex items-center gap-3 text-[11px] tabular-nums flex-wrap">
+            <span>下次合計實收：<strong style="color:var(--success);">${fmtUsdExact(ds.next_total_net_usd)}</strong></span>
+            <span>全年預估實收：<strong style="color:var(--foreground);">${fmtUsdExact(ds.annual_total_net_usd)}</strong></span>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs tabular-nums border-collapse">
+            <thead>
+              <tr class="border-b text-[10.5px]" style="border-color:var(--card-border);color:var(--muted-foreground);">
+                <th class="text-left py-1.5 pr-2 font-semibold">ETF / 頻率</th>
+                <th class="text-left py-1.5 px-2 font-semibold">下次除息日</th>
+                <th class="text-right py-1.5 px-2 font-semibold">每股股息</th>
+                <th class="text-right py-1.5 px-2 font-semibold">TTM 息率（稅前／稅後）</th>
+                <th class="text-right py-1.5 px-2 font-semibold">下次實收（-30% 稅）</th>
+                <th class="text-right py-1.5 px-2 font-semibold">全年實收</th>
+                <th class="text-right py-1.5 pl-2 font-semibold">5 年每股趨勢 ＆ YoY</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${divRows.map(({ h, d }) => {
+                const m = getEtfMeta(h.ticker);
+                const estBadge = d.is_estimated
+                  ? `<span class="px-1 py-0.2 rounded text-[9.5px]" style="background:color-mix(in srgb,var(--foreground) 8%,transparent);color:var(--muted-foreground);">預估</span>`
+                  : `<span class="px-1 py-0.2 rounded text-[9.5px] font-bold" style="background:color-mix(in srgb,var(--success) 16%,transparent);color:var(--success);">已公佈</span>`;
+                const payTag = d.next_pay_date ? `<div class="text-[10px]" style="color:var(--muted-foreground);">派息 ${d.next_pay_date}</div>` : "";
+                const yoyTxt = (d.yoy_pct !== null && d.yoy_pct !== undefined)
+                  ? `<span class="text-[10.5px] font-bold ml-1.5" style="color:${d.yoy_pct >= 0 ? "var(--success)" : "var(--error)"};">${d.yoy_pct >= 0 ? "+" : ""}${d.yoy_pct.toFixed(1)}%</span>`
+                  : `<span class="text-[10.5px] ml-1.5" style="color:var(--muted-foreground);">—</span>`;
+                const taxSub = SHOW_DOLLARS && d.next_gross_usd > 0
+                  ? `<div class="text-[10px]" style="color:var(--muted-foreground);">稅前 ${fmtUsdExact(d.next_gross_usd)} · 稅 -${fmtUsdExact(d.next_tax_usd)}</div>`
+                  : "";
+                return `<tr class="border-b last:border-b-0" style="border-color:color-mix(in srgb,var(--card-border) 60%,transparent);">
+                  <td class="py-1.5 pr-2 whitespace-nowrap">
+                    <span class="inline-flex items-center gap-1.5">
+                      <span class="w-2 h-2 rounded-full shrink-0" style="background:${m.color};"></span>
+                      <strong>${h.ticker}</strong>
+                      <span class="text-[10px] px-1 rounded" style="background:color-mix(in srgb,var(--foreground) 7%,transparent);color:var(--muted-foreground);">${d.freq || "季配"}</span>
+                    </span>
+                  </td>
+                  <td class="py-1.5 px-2 whitespace-nowrap">
+                    <div class="flex items-center gap-1"><span>${d.next_ex_date || "—"}</span>${estBadge}</div>
+                    ${payTag}
+                  </td>
+                  <td class="py-1.5 px-2 text-right whitespace-nowrap">
+                    <span>${d.next_div_amt > 0 ? `$${Number(d.next_div_amt).toFixed(2)}` : "—"}</span>
+                    <div class="text-[10px]" style="color:var(--muted-foreground);">TTM $${Number(d.ttm_div || 0).toFixed(2)}</div>
+                  </td>
+                  <td class="py-1.5 px-2 text-right whitespace-nowrap">
+                    <strong>${d.yield_pct != null ? d.yield_pct.toFixed(2) + "%" : "—"}</strong>
+                    <span style="color:var(--muted-foreground);"> / ${d.net_yield_pct != null ? d.net_yield_pct.toFixed(2) + "%" : "—"}</span>
+                  </td>
+                  <td class="py-1.5 px-2 text-right whitespace-nowrap">
+                    <strong style="color:var(--success);">${fmtUsdExact(d.next_net_usd)}</strong>
+                    ${taxSub}
+                  </td>
+                  <td class="py-1.5 px-2 text-right whitespace-nowrap font-semibold">${fmtUsdExact(d.annual_net_usd)}</td>
+                  <td class="py-1.5 pl-2 text-right whitespace-nowrap">
+                    ${renderMiniBars(d.annual_trend, m.color)}${yoyTxt}
+                  </td>
+                </tr>`;
+              }).join("")}
+            </tbody>
+          </table>
+        </div>
+        <div class="text-[10.5px] leading-snug" style="color:var(--muted-foreground);">
+          <strong>備註：</strong>香港投資者持有美國註冊 ETF 預設扣除 <strong>30% 美國股息預扣稅（US WHT）</strong>；未公佈下期除息日前依歷史配息週期與最近一期派息金額推估（標註「預估」），槓桿 ETF（如 QLD、USD）派息受期貨／互換利率影響波動較大。實收金額欄位與頂部「👁️ 顯示／隱藏金額」同步。
+        </div>
+      </div>`;
+    })()}
   `;
 
   renderBetaCurveSvg(ps);
@@ -2969,7 +3074,12 @@ function renderEvents() {
     neutral: { icon: "⚖️", label: "中性", color: "var(--muted-foreground)" }
   };
   const renderList = (items, elId, isFuture = false, countId = "") => {
-    const indexed = (items || []).slice(0, 10).map((ev, origIdx) => ({ ev, origIdx }));
+    const validItems = (items || []).filter(ev => {
+      if (!ev || typeof ev !== "object") return false;
+      const t = String(ev.title || "").trim();
+      return t.length >= 4 && !["undefined", "null", "none", "n/a"].includes(t.toLowerCase());
+    });
+    const indexed = validItems.slice(0, 10).map((ev, origIdx) => ({ ev, origIdx }));
     const filtered = EVENT_FILTER === "all" ? indexed : indexed.filter(x => x.ev.cat === EVENT_FILTER);
     const cntEl = countId ? document.getElementById(countId) : null;
     if (cntEl) {
@@ -3031,18 +3141,24 @@ function renderEvents() {
           }).join("") + `</div>`
         : "";
 
-      const titleHtml = ev.url
-        ? `<a href="${ev.url}" target="_blank" rel="noopener noreferrer" class="hover:underline no-underline" style="color:var(--foreground);">${ev.title} <span style="color:var(--primary);font-size:11px;">↗</span></a>`
-        : ev.title;
+      const safeTitle = String(ev.title || "").trim();
+      const safeUrl = (typeof ev.url === "string" && /^https?:\/\//i.test(ev.url.trim())) ? ev.url.trim() : "";
+      const safeDate = ev.date || "";
+      const safeTag = ev.tag || (isFuture ? "未來催化" : "市場焦點");
+      const safeDesc = (ev.desc && String(ev.desc).toLowerCase() !== "undefined") ? ev.desc : "";
+
+      const titleHtml = safeUrl
+        ? `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="hover:underline no-underline" style="color:var(--foreground);">${safeTitle} <span style="color:var(--primary);font-size:11px;">↗</span></a>`
+        : safeTitle;
 
       const rankNum = origIdx + 1;
       const leadMetaHtml = isFuture
-        ? `<span class="text-[11px] font-bold tabular-nums">📅 ${ev.date}</span>
-           <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold" style="background:color-mix(in srgb,${c} 16%,transparent);color:${c};">${ev.tag}</span>
+        ? `<span class="text-[11px] font-bold tabular-nums">📅 ${safeDate}</span>
+           <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold" style="background:color-mix(in srgb,${c} 16%,transparent);color:${c};">${safeTag}</span>
            ${isHighVolFuture ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold" style="background:color-mix(in srgb,var(--warning) 18%,transparent);color:var(--warning);">⚡ 高波動焦點</span>` : ""}`
         : `<span class="text-[10.5px] font-extrabold tabular-nums px-1.5 py-0.2 rounded" style="${rankNum <= 3 ? "background:color-mix(in srgb,var(--warning) 20%,transparent);color:var(--warning);" : "background:color-mix(in srgb,var(--foreground) 8%,transparent);color:var(--muted-foreground);"}" title="過去 7 日對持倉實質市場衝擊力排名第 ${rankNum} 位">${rankNum <= 3 ? `🔥 #${rankNum}` : `#${rankNum}`}</span>
-           <span class="text-[11px] font-bold tabular-nums">${ev.date}</span>
-           <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold" style="background:color-mix(in srgb,${c} 16%,transparent);color:${c};">${ev.tag}</span>`;
+           <span class="text-[11px] font-bold tabular-nums">${safeDate}</span>
+           <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold" style="background:color-mix(in srgb,${c} 16%,transparent);color:${c};">${safeTag}</span>`;
 
       return `<div class="p-3 rounded-lg border-l-4" style="background:var(--card);border-left-color:${c};">
         <div class="flex items-center justify-between gap-2 flex-wrap mb-1.5">
@@ -3053,7 +3169,7 @@ function renderEvents() {
         </div>
         <div class="text-xs sm:text-sm font-bold leading-snug mb-1.5">${titleHtml}</div>
         ${keyFiguresHtml}
-        <p class="text-xs m-0 leading-relaxed" style="color:var(--muted-foreground);">${ev.desc}</p>
+        ${safeDesc ? `<p class="text-xs m-0 leading-relaxed" style="color:var(--muted-foreground);">${safeDesc}</p>` : ""}
         ${rationaleHtml}
       </div>`;
     }).join("") || `<div class="text-xs p-3" style="color:var(--muted-foreground);">此篩選條件下無項目</div>`;

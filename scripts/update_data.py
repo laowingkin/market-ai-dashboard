@@ -631,6 +631,154 @@ def fetch_yfinance_etf_details(sym: str) -> dict[str, Any]:
             if isinstance(v, (int, float)) and 2 < v < 150:
                 res[k_pe] = round(float(v), 1)
 
+        # Extract dividend history, TTM yield %, YoY trend, 5Y annual trend & upcoming ex-dividend date/amount
+        try:
+            today_d = dt.datetime.now(dt.timezone.utc).date()
+            div_events: list[tuple[dt.date, float]] = []
+            if hist_max_d is not None and "Dividends" in hist_max_d:
+                divs = hist_max_d["Dividends"].dropna()
+                for ts, dv in divs.items():
+                    fdv = float(dv)
+                    if not math.isnan(fdv) and fdv > 0:
+                        d_obj = ts.date() if hasattr(ts, "date") else dt.date.fromisoformat(str(ts)[:10])
+                        div_events.append((d_obj, fdv))
+            div_events.sort(key=lambda x: x[0])
+
+            # Optional StockAnalysis /dividend/ enrichment for officially announced upcoming ex-date & pay-date
+            sa_next_ex: dt.date | None = None
+            sa_next_pay: str | None = None
+            sa_next_amt: float | None = None
+            try:
+                sa_resp = safe_get(f"https://stockanalysis.com/etf/{sym.lower()}/dividend/", timeout=10)
+                if sa_resp and sa_resp.text:
+                    stxt = sa_resp.text
+                    # Match table rows: Ex-Dividend Date | Cash Amount | Record Date | Pay Date
+                    row_pat = re.compile(
+                        r"([A-Z][a-z]{2}\s+\d{1,2},\s+20\d{2})\s*</td>\s*<td[^>]*>\s*\$?(\d+\.\d{2,5})"
+                        r"(?:\s*</td>\s*<td[^>]*>[^<]*</td>\s*<td[^>]*>\s*([A-Z][a-z]{2}\s+\d{1,2},\s+20\d{2}))?",
+                        re.I,
+                    )
+                    for m_r in row_pat.finditer(stxt):
+                        try:
+                            ex_d = dt.datetime.strptime(m_r.group(1), "%b %d, %Y").date()
+                            amt_v = float(m_r.group(2))
+                            pay_s = None
+                            if m_r.group(3):
+                                pay_s = dt.datetime.strptime(m_r.group(3), "%b %d, %Y").strftime("%Y-%m-%d")
+                            if ex_d >= today_d and amt_v > 0:
+                                if sa_next_ex is None or ex_d < sa_next_ex:
+                                    sa_next_ex = ex_d
+                                    sa_next_amt = amt_v
+                                    sa_next_pay = pay_s
+                        except Exception:
+                            continue
+            except Exception:
+                pass
+
+            # Check yfinance info.exDividendDate for announced upcoming ex-date
+            yf_next_ex: dt.date | None = None
+            raw_ex = info.get("exDividendDate")
+            if isinstance(raw_ex, (int, float)) and raw_ex > 0:
+                try:
+                    cand_ex = dt.datetime.fromtimestamp(float(raw_ex), tz=dt.timezone.utc).date()
+                    if cand_ex >= today_d:
+                        yf_next_ex = cand_ex
+                except Exception:
+                    pass
+
+            cutoff_1y = today_d - dt.timedelta(days=365)
+            cutoff_2y = today_d - dt.timedelta(days=730)
+            ttm_div = sum(a for d, a in div_events if cutoff_1y < d <= today_d)
+            prev_ttm_div = sum(a for d, a in div_events if cutoff_2y < d <= cutoff_1y)
+            yoy_pct = round(((ttm_div / prev_ttm_div) - 1.0) * 100.0, 1) if (ttm_div > 0 and prev_ttm_div > 0) else None
+
+            # Annualized 5-year dividend trend (total $/share per calendar year)
+            by_yr: dict[int, float] = {}
+            for d, a in div_events:
+                by_yr[d.year] = by_yr.get(d.year, 0.0) + a
+            cur_yr = today_d.year
+            annual_trend = [
+                {"y": str(yr), "amt": round(by_yr.get(yr, 0.0), 4)}
+                for yr in range(cur_yr - 4, cur_yr + 1)
+                if yr in by_yr
+            ]
+
+            # Infer payout frequency & median interval from last 8 payouts
+            past_divs = [(d, a) for d, a in div_events if d <= today_d]
+            last_ex_date = past_divs[-1][0].isoformat() if past_divs else None
+            last_div_amt = round(past_divs[-1][1], 4) if past_divs else 0.0
+            gaps = [
+                (past_divs[i][0] - past_divs[i - 1][0]).days
+                for i in range(max(1, len(past_divs) - 8), len(past_divs))
+                if (past_divs[i][0] - past_divs[i - 1][0]).days > 10
+            ]
+            med_gap = sorted(gaps)[len(gaps) // 2] if gaps else 91
+            if med_gap <= 45:
+                freq_zh, cadence_days, per_yr = "月配", 30, 12
+            elif med_gap <= 125:
+                freq_zh, cadence_days, per_yr = "季配", 91, 4
+            elif med_gap <= 220:
+                freq_zh, cadence_days, per_yr = "半年配", 182, 2
+            else:
+                freq_zh, cadence_days, per_yr = "年配", 365, 1
+
+            # Determine upcoming ex-date & amount (announced vs estimated)
+            next_ex_date: str | None = None
+            next_pay_date: str | None = sa_next_pay
+            next_div_amt: float = 0.0
+            is_estimated = True
+
+            if sa_next_ex is not None:
+                next_ex_date = sa_next_ex.isoformat()
+                next_div_amt = round(sa_next_amt or last_div_amt, 4)
+                is_estimated = False
+            elif yf_next_ex is not None:
+                next_ex_date = yf_next_ex.isoformat()
+                next_div_amt = round(last_div_amt or (ttm_div / per_yr if ttm_div > 0 else 0.0), 4)
+                is_estimated = True
+            elif past_divs:
+                est_d = past_divs[-1][0] + dt.timedelta(days=cadence_days)
+                while est_d < today_d:
+                    est_d = est_d + dt.timedelta(days=cadence_days)
+                # Snap weekend to Monday
+                if est_d.weekday() == 5:
+                    est_d += dt.timedelta(days=2)
+                elif est_d.weekday() == 6:
+                    est_d += dt.timedelta(days=1)
+                next_ex_date = est_d.isoformat()
+                next_div_amt = round(last_div_amt or (ttm_div / per_yr if ttm_div > 0 else 0.0), 4)
+                is_estimated = True
+
+            yield_pct = None
+            if ttm_div > 0 and live_px and live_px > 0:
+                yield_pct = round((ttm_div / live_px) * 100.0, 2)
+            else:
+                raw_y = info.get("yield") or info.get("trailingAnnualDividendYield")
+                if isinstance(raw_y, (int, float)) and raw_y > 0:
+                    yield_pct = round(float(raw_y) * (100.0 if raw_y < 0.5 else 1.0), 2)
+
+            tax_rate_pct = 15.0 if sym.endswith(".L") else 30.0
+            net_yield_pct = round(yield_pct * (1.0 - tax_rate_pct / 100.0), 2) if yield_pct is not None else None
+
+            if past_divs or yield_pct is not None:
+                res["dividend"] = {
+                    "freq": freq_zh,
+                    "tax_rate_pct": tax_rate_pct,
+                    "ttm_div": round(ttm_div, 4),
+                    "yield_pct": yield_pct,
+                    "net_yield_pct": net_yield_pct,
+                    "yoy_pct": yoy_pct,
+                    "last_ex_date": last_ex_date,
+                    "last_div_amt": last_div_amt,
+                    "next_ex_date": next_ex_date,
+                    "next_pay_date": next_pay_date,
+                    "next_div_amt": next_div_amt,
+                    "is_estimated": is_estimated,
+                    "annual_trend": annual_trend,
+                }
+        except Exception as exc:
+            print(f"[WARN] dividend parse {sym}: {exc}")
+
         # Fetch holdings & sector weights from yfinance funds_data
         try:
             fd = getattr(t, "funds_data", None)
@@ -1186,6 +1334,7 @@ def update_portfolio(data: dict[str, Any], active_etfs: list[str], benchmark: st
             "regions_dom": regions_dom,
             "top_holdings": top_h_str,
             "sector_focus": sec_str,
+            "dividend": yf_d.get("dividend") or prev_meta.get("dividend"),
         }
         data["market_quotes"][sym] = q
 
@@ -4331,26 +4480,70 @@ def optional_gemini_daily_synthesis(data: dict[str, Any], active_etfs: list[str]
                     for old_k in sorted(ai_evs.keys())[:-60]:
                         ai_evs.pop(old_k, None)
 
-        if isinstance(parsed.get("past_events"), list) and len(parsed["past_events"]) >= 3:
-            data["events"]["past"] = parsed["past_events"][:10]
+        # Build live URL lookup pool so past_events never lose clickable source links
+        url_pool: list[tuple[set[str], str]] = []
+        for src_ev in (prompt_ctx.get("rich_news") or []) + (prompt_ctx.get("zh_news") or []):
+            if not isinstance(src_ev, dict):
+                continue
+            u_s = str(src_ev.get("u") or "").strip()
+            t_s = str(src_ev.get("t") or "").strip()
+            if u_s.startswith("http") and t_s:
+                toks = set(re.findall(r"[A-Za-z0-9]{2,}|[\u4e00-\u9fff]{2}", t_s.lower()))
+                if toks:
+                    url_pool.append((toks, u_s))
 
-        if isinstance(parsed.get("next_events"), list) and len(parsed["next_events"]) >= 3:
-            clean_next = []
-            for ev in parsed["next_events"][:10]:
+        def _sanitize_ai_events(raw_list: Any, is_future: bool) -> list[dict[str, Any]]:
+            if not isinstance(raw_list, list):
+                return []
+            cleaned: list[dict[str, Any]] = []
+            for ev in raw_list[:10]:
                 if not isinstance(ev, dict):
                     continue
+                title_s = str(ev.get("title") or "").strip()
+                if len(title_s) < 4 or title_s.lower() in ("undefined", "null", "none", "n/a"):
+                    continue
                 ev_c = dict(ev)
-                if ev_c.get("tone") not in ("warning", "primary", "muted"):
-                    ev_c["tone"] = "warning" if ev_c.get("tone") == "error" else "primary"
-                if isinstance(ev_c.get("impact"), str):
-                    ev_c["impact"] = re.sub(r"利好|利空", "關注", ev_c["impact"])
-                if isinstance(ev_c.get("etf_impacts"), list):
-                    ev_c["etf_impacts"] = [
-                        {**imp, "dir": "watch"} for imp in ev_c["etf_impacts"] if isinstance(imp, dict)
-                    ]
-                clean_next.append(ev_c)
-            if clean_next:
-                data["events"]["next"] = clean_next
+                ev_c["title"] = title_s
+                ev_c["date"] = str(ev_c.get("date") or (today_str[5:].replace("-", "/"))).strip()
+                ev_c["tag"] = str(ev_c.get("tag") or ("未來催化" if is_future else "市場焦點")).strip()
+                desc_s = str(ev_c.get("desc") or "").strip()
+                ev_c["desc"] = "" if desc_s.lower() in ("undefined", "null", "none") else desc_s
+                if ev_c.get("cat") not in ("macro", "tech", "earnings"):
+                    ev_c["cat"] = "macro"
+                if is_future:
+                    if ev_c.get("tone") not in ("warning", "primary", "muted"):
+                        ev_c["tone"] = "warning" if ev_c.get("tone") == "error" else "primary"
+                    if isinstance(ev_c.get("impact"), str):
+                        ev_c["impact"] = re.sub(r"利好|利空", "關注", ev_c["impact"])
+                    if isinstance(ev_c.get("etf_impacts"), list):
+                        ev_c["etf_impacts"] = [
+                            {**imp, "dir": "watch"} for imp in ev_c["etf_impacts"] if isinstance(imp, dict)
+                        ]
+                else:
+                    if ev_c.get("tone") not in ("error", "success", "warning", "primary", "muted"):
+                        ev_c["tone"] = "warning"
+                    u_cur = str(ev_c.get("url") or "").strip()
+                    if not u_cur.startswith("http"):
+                        # Try matching best source URL from live news pool
+                        q_toks = set(re.findall(r"[A-Za-z0-9]{2,}|[\u4e00-\u9fff]{2}", (title_s + " " + ev_c["desc"]).lower()))
+                        best_u = ""
+                        best_ov = 0
+                        for p_toks, p_u in url_pool:
+                            ov = len(q_toks & p_toks)
+                            if ov > best_ov:
+                                best_ov = ov
+                                best_u = p_u
+                        ev_c["url"] = best_u if best_ov >= 2 else ""
+                cleaned.append(ev_c)
+            return cleaned
+
+        clean_past = _sanitize_ai_events(parsed.get("past_events"), is_future=False)
+        if len(clean_past) >= 3:
+            data["events"]["past"] = clean_past
+
+        clean_next = _sanitize_ai_events(parsed.get("next_events"), is_future=True)
+        if len(clean_next) >= 3:
+            data["events"]["next"] = clean_next
 
         if isinstance(parsed.get("etf_insights"), list) and parsed["etf_insights"]:
             data.setdefault("sector_research", {})["etf_insights"] = parsed["etf_insights"]
@@ -4693,6 +4886,75 @@ def enrich_portfolio_sheet_live(data: dict[str, Any]) -> None:
             ps["live_beta_p5y"] = round(weighted_p5y, 2)
         if weighted_p10y > 0:
             ps["live_beta_p10y"] = round(weighted_p10y, 2)
+
+        # Compute per-holding & portfolio-wide upcoming/annual dividends after US withholding tax (30% for HK)
+        tot_next_gross = 0.0
+        tot_next_net = 0.0
+        tot_ann_gross = 0.0
+        tot_ann_net = 0.0
+        w_gross_yield = 0.0
+        w_net_yield = 0.0
+        div_diag: list[str] = []
+        next_upcoming = None
+
+        for h in ps["holdings"]:
+            tk = h["ticker"]
+            sh = float(h.get("existing_shares") or 0.0)
+            w_frac = (h.get("live_value") or 0.0) / live_total
+            d_meta = (catalog.get(tk) or {}).get("dividend")
+            if isinstance(d_meta, dict):
+                tax_pct = float(d_meta.get("tax_rate_pct") or 30.0)
+                keep_mult = 1.0 - (tax_pct / 100.0)
+                next_ps = float(d_meta.get("next_div_amt") or 0.0)
+                ttm_ps = float(d_meta.get("ttm_div") or 0.0)
+                next_g = round(sh * next_ps, 2) if sh > 0 else 0.0
+                next_t = round(next_g * (tax_pct / 100.0), 2)
+                next_n = round(next_g - next_t, 2)
+                ann_g = round(sh * ttm_ps, 2) if sh > 0 else 0.0
+                ann_n = round(ann_g * keep_mult, 2)
+
+                h["dividend"] = {
+                    **d_meta,
+                    "next_gross_usd": next_g,
+                    "next_tax_usd": next_t,
+                    "next_net_usd": next_n,
+                    "annual_gross_usd": ann_g,
+                    "annual_net_usd": ann_n,
+                }
+                tot_next_gross += next_g
+                tot_next_net += next_n
+                tot_ann_gross += ann_g
+                tot_ann_net += ann_n
+                if isinstance(d_meta.get("yield_pct"), (int, float)):
+                    w_gross_yield += w_frac * float(d_meta["yield_pct"])
+                if isinstance(d_meta.get("net_yield_pct"), (int, float)):
+                    w_net_yield += w_frac * float(d_meta["net_yield_pct"])
+                ex_s = d_meta.get("next_ex_date")
+                if ex_s:
+                    if next_upcoming is None or ex_s < next_upcoming["ex_date"]:
+                        next_upcoming = {
+                            "ticker": tk,
+                            "ex_date": ex_s,
+                            "is_estimated": bool(d_meta.get("is_estimated", True)),
+                            "net_usd": next_n,
+                        }
+                div_diag.append(
+                    f"{tk}:{d_meta.get('yield_pct')}%/ex={ex_s or '—'}{'(est)' if d_meta.get('is_estimated') else ''}"
+                )
+
+        ps["dividend_summary"] = {
+            "tax_rate_pct": 30,
+            "next_total_gross_usd": round(tot_next_gross, 2),
+            "next_total_net_usd": round(tot_next_net, 2),
+            "annual_total_gross_usd": round(tot_ann_gross, 2),
+            "annual_total_net_usd": round(tot_ann_net, 2),
+            "weighted_gross_yield_pct": round(w_gross_yield, 2),
+            "weighted_net_yield_pct": round(w_net_yield, 2),
+            "next_upcoming": next_upcoming,
+        }
+        if div_diag:
+            # Privacy: log yields & dates only, NEVER personal dollar amounts or share counts!
+            print(f"[INFO] Portfolio ETF dividends: {' | '.join(div_diag)} | port_yield={w_gross_yield:.2f}% (net {w_net_yield:.2f}%)", flush=True)
 
 
 def main() -> None:
