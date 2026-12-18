@@ -711,7 +711,7 @@ def fetch_yfinance_etf_details(sym: str) -> dict[str, Any]:
             prev_ttm_div = sum(a for d, a in div_events if cutoff_2y < d <= cutoff_1y)
             yoy_pct = round(((ttm_div / prev_ttm_div) - 1.0) * 100.0, 1) if (ttm_div > 0 and prev_ttm_div > 0) else None
 
-            # Annualized 5-year dividend trend (total $/share, after-tax $/share & after-tax yield % per calendar year)
+            # Annualized 10-year dividend trend (total $/share, after-tax $/share & after-tax yield % per calendar year)
             by_yr: dict[int, float] = {}
             for d, a in div_events:
                 by_yr[d.year] = by_yr.get(d.year, 0.0) + a
@@ -724,7 +724,7 @@ def fetch_yfinance_etf_details(sym: str) -> dict[str, Any]:
                     pass
             cur_yr = today_d.year
             annual_trend = []
-            for yr in range(cur_yr - 4, cur_yr + 1):
+            for yr in range(cur_yr - 9, cur_yr + 1):
                 if yr not in by_yr:
                     continue
                 g_amt = round(by_yr[yr], 4)

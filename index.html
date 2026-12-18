@@ -1465,7 +1465,7 @@ function renderBetaPortfolioBody() {
         ${trendPts.length >= 2 ? `
         <div class="pt-2.5 border-t space-y-2" style="border-color:var(--card-border);">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="text-xs font-bold">📈 5 年稅後股息趨勢（組合合計 ＋ 各 ETF）</span>
+            <span class="text-xs font-bold">📈 近 10 年稅後股息趨勢（組合合計 ＋ 各 ETF）</span>
             <div class="flex items-center gap-1">
               <button type="button" data-div-mode="yield" class="div-mode-btn pill-btn px-2 py-0.5 rounded-md text-[11px] cursor-pointer">稅後息率 %</button>
               <button type="button" data-div-mode="amount" class="div-mode-btn pill-btn px-2 py-0.5 rounded-md text-[11px] cursor-pointer">稅後金額 ${DISPLAY_CCY}</button>
@@ -1648,13 +1648,12 @@ function renderDividendTrendChart(ps) {
       }
       const prevTot = i > 0 ? Number(pts[i - 1].total_net_usd || 0) : 0;
       const yoy = (!partial && prevTot > 0 && acc > 0) ? ((acc / prevTot - 1) * 100) : null;
-      const yoyStr = yoy !== null ? ` (${yoy >= 0 ? "+" : ""}${yoy.toFixed(0)}%)` : (partial ? "*" : "");
       const topLbl = SHOW_DOLLARS
-        ? `${prefix}${Math.round(acc * mult).toLocaleString("en-US")}${yoyStr}`
+        ? `${prefix}${Math.round(acc * mult).toLocaleString("en-US")}${partial ? "*" : ""}`
         : (yoy !== null ? `${yoy >= 0 ? "+" : ""}${yoy.toFixed(0)}%` : (partial ? "未完*" : "••••"));
       const topCol = partial ? getCssVar("--warning") : ((!SHOW_DOLLARS && yoy !== null) ? (yoy >= 0 ? getCssVar("--success") : getCssVar("--error")) : fg);
-      bars += `<text x="${cx.toFixed(1)}" y="${(yPos(acc) - 7).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="800" fill="${topCol}">${topLbl}</text>`;
-      bars += `<text x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="10" font-weight="${partial ? "700" : "400"}" fill="${partial ? getCssVar("--warning") : muted}">${p.y}${partial ? "*" : ""}</text>`;
+      bars += `<text x="${cx.toFixed(1)}" y="${(yPos(acc) - 6).toFixed(1)}" text-anchor="middle" font-size="9" font-weight="700" fill="${topCol}">${topLbl}</text>`;
+      bars += `<text x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="9.5" font-weight="${partial ? "700" : "400"}" fill="${partial ? getCssVar("--warning") : muted}">${p.y}${partial ? "*" : ""}</text>`;
       bars += `<rect class="div-hit" data-idx="${i}" x="${(cx - slotW / 2).toFixed(1)}" y="${pad.top}" width="${slotW.toFixed(1)}" height="${plotH}" fill="transparent" style="cursor:crosshair;"/>`;
     });
     svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto" style="min-width:440px;">${grid}${bars}</svg>`;
