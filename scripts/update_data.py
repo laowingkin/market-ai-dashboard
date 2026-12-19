@@ -665,14 +665,12 @@ def fetch_yfinance_etf_details(sym: str) -> dict[str, Any]:
 
                     # 1) Primary: StockAnalysis SvelteKit embedded JS objects:
                     # {dt:"2026-09-21",amt:"$0.75143",record:"2026-09-21",pay:"2026-10-08"}
-                    js_pat = re.compile(
-                        r'\{[^}]*dt:"(20\d{2}-\d{2}-\d{2})"[^}]*amt:"\$?(\d+\.\d+)"[^}]*(?:pay:"(20\d{2}-\d{2}-\d{2})")?[^}]*\}'
-                    )
-                    for m_js in js_pat.finditer(stxt):
+                    for m_blk in re.finditer(r'\{[^{}]*dt:"(20\d{2}-\d{2}-\d{2})"[^{}]*amt:"\$?(\d+\.\d+)"[^{}]*\}', stxt):
                         try:
-                            ex_d = dt.date.fromisoformat(m_js.group(1))
-                            amt_v = float(m_js.group(2))
-                            pay_d = dt.date.fromisoformat(m_js.group(3)) if m_js.group(3) else None
+                            ex_d = dt.date.fromisoformat(m_blk.group(1))
+                            amt_v = float(m_blk.group(2))
+                            m_pay = re.search(r'pay:"(20\d{2}-\d{2}-\d{2})"', m_blk.group(0))
+                            pay_d = dt.date.fromisoformat(m_pay.group(1)) if m_pay else None
                             sa_parsed_rows.append((ex_d, amt_v, pay_d))
                         except Exception:
                             continue
