@@ -651,41 +651,65 @@ def fetch_yfinance_etf_details(sym: str) -> dict[str, Any]:
                     return d_obj + dt.timedelta(days=1)
                 return d_obj
 
-            # StockAnalysis /dividend/ enrichment: parse both historical & upcoming (Ex-Date, Amount, Pay Date)
+            # StockAnalysis /dividend/ enrichment: parse embedded JS history array + BeautifulSoup table fallback
             sa_next_ex: dt.date | None = None
             sa_next_pay: dt.date | None = None
             sa_next_amt: float | None = None
             sa_ex_to_pay: dict[dt.date, dt.date] = {}
             sa_lags: list[int] = []
             try:
-                sa_resp = safe_get(f"https://stockanalysis.com/etf/{sym.lower()}/dividend/", timeout=10)
+                sa_resp = safe_get(f"https://stockanalysis.com/etf/{sym.lower()}/dividend/", timeout=12)
                 if sa_resp and sa_resp.text:
                     stxt = sa_resp.text
-                    row_pat = re.compile(
-                        r"([A-Z][a-z]{2}\s+\d{1,2},\s+20\d{2})\s*</td>\s*<td[^>]*>\s*\$?(\d+\.\d{2,5})"
-                        r"(?:\s*</td>\s*<td[^>]*>[^<]*</td>\s*<td[^>]*>\s*([A-Z][a-z]{2}\s+\d{1,2},\s+20\d{2}))?",
-                        re.I,
+                    sa_parsed_rows: list[tuple[dt.date, float, dt.date | None]] = []
+
+                    # 1) Primary: StockAnalysis SvelteKit embedded JS objects:
+                    # {dt:"2026-09-21",amt:"$0.75143",record:"2026-09-21",pay:"2026-10-08"}
+                    js_pat = re.compile(
+                        r'\{[^}]*dt:"(20\d{2}-\d{2}-\d{2})"[^}]*amt:"\$?(\d+\.\d+)"[^}]*(?:pay:"(20\d{2}-\d{2}-\d{2})")?[^}]*\}'
                     )
-                    for m_r in row_pat.finditer(stxt):
+                    for m_js in js_pat.finditer(stxt):
                         try:
-                            ex_d = dt.datetime.strptime(m_r.group(1), "%b %d, %Y").date()
-                            amt_v = float(m_r.group(2))
-                            pay_d = dt.datetime.strptime(m_r.group(3), "%b %d, %Y").date() if m_r.group(3) else None
-                            if pay_d is not None:
-                                sa_ex_to_pay[ex_d] = pay_d
-                                lag = (pay_d - ex_d).days
-                                if 1 <= lag <= 45:
-                                    sa_lags.append(lag)
-                            # Announced upcoming payout: either pay_date >= today or ex_date >= today
-                            if amt_v > 0 and ((pay_d and pay_d >= today_d) or ex_d >= today_d):
-                                ref_d = pay_d or ex_d
-                                cur_ref = sa_next_pay or sa_next_ex
-                                if cur_ref is None or ref_d < cur_ref:
-                                    sa_next_ex = ex_d
-                                    sa_next_amt = amt_v
-                                    sa_next_pay = pay_d
+                            ex_d = dt.date.fromisoformat(m_js.group(1))
+                            amt_v = float(m_js.group(2))
+                            pay_d = dt.date.fromisoformat(m_js.group(3)) if m_js.group(3) else None
+                            sa_parsed_rows.append((ex_d, amt_v, pay_d))
                         except Exception:
                             continue
+
+                    # 2) Fallback: BeautifulSoup HTML table rows (Ex-Date | Cash Amount | Record Date | Pay Date)
+                    if not sa_parsed_rows:
+                        sa_soup = BeautifulSoup(stxt, "html.parser")
+                        for tr in sa_soup.select("table tbody tr")[:24]:
+                            cols = [c.get_text(" ", strip=True) for c in tr.find_all("td")]
+                            if len(cols) >= 2:
+                                try:
+                                    ex_d = dt.datetime.strptime(cols[0], "%b %d, %Y").date()
+                                    amt_m = re.search(r"(\d+\.\d+)", cols[1])
+                                    if not amt_m:
+                                        continue
+                                    amt_v = float(amt_m.group(1))
+                                    pay_d = None
+                                    if len(cols) >= 4 and re.match(r"^[A-Z][a-z]{2}\s+\d{1,2},\s+20\d{2}$", cols[3]):
+                                        pay_d = dt.datetime.strptime(cols[3], "%b %d, %Y").date()
+                                    sa_parsed_rows.append((ex_d, amt_v, pay_d))
+                                except Exception:
+                                    continue
+
+                    for ex_d, amt_v, pay_d in sa_parsed_rows:
+                        if pay_d is not None:
+                            sa_ex_to_pay[ex_d] = pay_d
+                            lag = (pay_d - ex_d).days
+                            if 1 <= lag <= 45:
+                                sa_lags.append(lag)
+                        # Officially announced upcoming payout: pay_date >= today or ex_date >= today
+                        if amt_v > 0 and ((pay_d and pay_d >= today_d) or ex_d >= today_d):
+                            ref_d = pay_d or ex_d
+                            cur_ref = sa_next_pay or sa_next_ex
+                            if cur_ref is None or ref_d < cur_ref:
+                                sa_next_ex = ex_d
+                                sa_next_amt = amt_v
+                                sa_next_pay = pay_d
             except Exception:
                 pass
 
