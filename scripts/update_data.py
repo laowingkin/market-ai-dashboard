@@ -652,16 +652,12 @@ def fetch_yfinance_etf_details(sym: str) -> dict[str, Any]:
                 return d_obj
 
             # StockAnalysis /dividend/ enrichment: parse embedded JS history array + BeautifulSoup table fallback
-            sa_next_ex: dt.date | None = None
-            sa_next_pay: dt.date | None = None
-            sa_next_amt: float | None = None
-            sa_ex_to_pay: dict[dt.date, dt.date] = {}
+            sa_parsed_rows: list[tuple[dt.date, float, dt.date | None]] = []
             sa_lags: list[int] = []
             try:
                 sa_resp = safe_get(f"https://stockanalysis.com/etf/{sym.lower()}/dividend/", timeout=12)
                 if sa_resp and sa_resp.text:
                     stxt = sa_resp.text
-                    sa_parsed_rows: list[tuple[dt.date, float, dt.date | None]] = []
 
                     # 1) Primary: StockAnalysis SvelteKit embedded JS objects:
                     # {dt:"2026-09-21",amt:"$0.75143",record:"2026-09-21",pay:"2026-10-08"}
@@ -696,22 +692,47 @@ def fetch_yfinance_etf_details(sym: str) -> dict[str, Any]:
 
                     for ex_d, amt_v, pay_d in sa_parsed_rows:
                         if pay_d is not None:
-                            sa_ex_to_pay[ex_d] = pay_d
                             lag = (pay_d - ex_d).days
                             if 1 <= lag <= 45:
                                 sa_lags.append(lag)
-                        # Officially announced upcoming payout: pay_date >= today or ex_date >= today
-                        if amt_v > 0 and ((pay_d and pay_d >= today_d) or ex_d >= today_d):
-                            ref_d = pay_d or ex_d
-                            cur_ref = sa_next_pay or sa_next_ex
-                            if cur_ref is None or ref_d < cur_ref:
-                                sa_next_ex = ex_d
-                                sa_next_amt = amt_v
-                                sa_next_pay = pay_d
             except Exception:
                 pass
 
             pay_lag_days = sorted(sa_lags[:8])[len(sa_lags[:8]) // 2] if sa_lags else 7
+
+            # Merge yfinance (split-adjusted history) and StockAnalysis (confirmed pay dates & upcoming announcements)
+            merged_divs: list[dict[str, Any]] = [
+                {"ex_d": ex_d, "amt": float(amt), "pay_d": None, "pay_confirmed": False}
+                for ex_d, amt in div_events
+            ]
+            for sa_ex, sa_amt, sa_pay in sa_parsed_rows:
+                candidates = [e for e in merged_divs if abs((e["ex_d"] - sa_ex).days) <= 3]
+                best = min(candidates, key=lambda e: abs((e["ex_d"] - sa_ex).days)) if candidates else None
+                if best is not None:
+                    if sa_pay is not None:
+                        best["pay_d"] = sa_pay
+                        best["pay_confirmed"] = True
+                    if sa_amt > 0 and ((sa_pay is not None and sa_pay >= today_d) or sa_ex >= today_d - dt.timedelta(days=14)):
+                        best["amt"] = sa_amt
+                elif sa_amt > 0:
+                    merged_divs.append({
+                        "ex_d": sa_ex,
+                        "amt": sa_amt,
+                        "pay_d": sa_pay,
+                        "pay_confirmed": sa_pay is not None,
+                    })
+
+            for e in merged_divs:
+                if e["pay_d"] is None:
+                    e["pay_d"] = _snap_weekday_fwd(e["ex_d"] + dt.timedelta(days=pay_lag_days))
+
+            by_pay: dict[dt.date, dict[str, Any]] = {}
+            for e in merged_divs:
+                pd = e["pay_d"]
+                prev = by_pay.get(pd)
+                if prev is None or (e["pay_confirmed"], e["ex_d"]) >= (prev["pay_confirmed"], prev["ex_d"]):
+                    by_pay[pd] = e
+            merged_divs = sorted(by_pay.values(), key=lambda e: (e["pay_d"], e["ex_d"]))
 
             # Check yfinance info.exDividendDate for announced upcoming ex-date
             yf_next_ex: dt.date | None = None
@@ -763,22 +784,11 @@ def fetch_yfinance_etf_details(sym: str) -> dict[str, Any]:
                 })
 
             # Infer payout frequency & median interval from last 8 payouts
-            past_divs = [(d, a) for d, a in div_events if d <= today_d]
-            last_ex_d = past_divs[-1][0] if past_divs else None
-            last_ex_date = last_ex_d.isoformat() if last_ex_d else None
-            last_div_amt = round(past_divs[-1][1], 4) if past_divs else 0.0
-            last_pay_d = None
-            if last_ex_d is not None:
-                if last_ex_d in sa_ex_to_pay:
-                    last_pay_d = sa_ex_to_pay[last_ex_d]
-                else:
-                    last_pay_d = _snap_weekday_fwd(last_ex_d + dt.timedelta(days=pay_lag_days))
-            last_pay_date = last_pay_d.isoformat() if last_pay_d else None
-
+            ex_sorted = sorted(merged_divs, key=lambda e: e["ex_d"])
             gaps = [
-                (past_divs[i][0] - past_divs[i - 1][0]).days
-                for i in range(max(1, len(past_divs) - 8), len(past_divs))
-                if (past_divs[i][0] - past_divs[i - 1][0]).days > 10
+                (ex_sorted[i]["ex_d"] - ex_sorted[i - 1]["ex_d"]).days
+                for i in range(max(1, len(ex_sorted) - 8), len(ex_sorted))
+                if (ex_sorted[i]["ex_d"] - ex_sorted[i - 1]["ex_d"]).days > 10
             ]
             med_gap = sorted(gaps)[len(gaps) // 2] if gaps else 91
             if med_gap <= 45:
@@ -790,29 +800,33 @@ def fetch_yfinance_etf_details(sym: str) -> dict[str, Any]:
             else:
                 freq_zh, cadence_days, per_yr = "年配", 365, 1
 
-            # Determine upcoming Pay Date (派息日) & amount (announced vs estimated)
+            # Partition strictly by Pay Date around today_d so unpaid post-ex-date dividends never appear as last paid
+            paid_divs = [e for e in merged_divs if e["pay_d"] < today_d]
+            upcoming_divs = [e for e in merged_divs if e["pay_d"] >= today_d]
+
+            last_ex_date = paid_divs[-1]["ex_d"].isoformat() if paid_divs else None
+            last_pay_date = paid_divs[-1]["pay_d"].isoformat() if paid_divs else None
+            last_div_amt = round(paid_divs[-1]["amt"], 4) if paid_divs else 0.0
+
+            # Determine upcoming Pay Date (派息日) & amount (confirmed vs estimated)
             next_ex_date: str | None = None
             next_pay_date: str | None = None
             next_div_amt: float = 0.0
             is_estimated = True
 
-            if sa_next_pay is not None:
-                next_ex_date = sa_next_ex.isoformat() if sa_next_ex else None
-                next_pay_date = sa_next_pay.isoformat()
-                next_div_amt = round(sa_next_amt or last_div_amt, 4)
-                is_estimated = False
-            elif sa_next_ex is not None:
-                next_ex_date = sa_next_ex.isoformat()
-                next_pay_date = _snap_weekday_fwd(sa_next_ex + dt.timedelta(days=pay_lag_days)).isoformat()
-                next_div_amt = round(sa_next_amt or last_div_amt, 4)
-                is_estimated = False
+            if upcoming_divs:
+                nxt = upcoming_divs[0]
+                next_ex_date = nxt["ex_d"].isoformat()
+                next_pay_date = nxt["pay_d"].isoformat()
+                next_div_amt = round(nxt["amt"], 4)
+                is_estimated = not nxt["pay_confirmed"]
             elif yf_next_ex is not None:
                 next_ex_date = yf_next_ex.isoformat()
                 next_pay_date = _snap_weekday_fwd(yf_next_ex + dt.timedelta(days=pay_lag_days)).isoformat()
                 next_div_amt = round(last_div_amt or (ttm_div / per_yr if ttm_div > 0 else 0.0), 4)
                 is_estimated = True
-            elif past_divs:
-                est_ex = past_divs[-1][0] + dt.timedelta(days=cadence_days)
+            elif paid_divs:
+                est_ex = paid_divs[-1]["ex_d"] + dt.timedelta(days=cadence_days)
                 est_pay = _snap_weekday_fwd(est_ex + dt.timedelta(days=pay_lag_days))
                 while est_pay < today_d:
                     est_ex = est_ex + dt.timedelta(days=cadence_days)
@@ -832,7 +846,7 @@ def fetch_yfinance_etf_details(sym: str) -> dict[str, Any]:
 
             net_yield_pct = round(yield_pct * keep_mult, 2) if yield_pct is not None else None
 
-            if past_divs or yield_pct is not None:
+            if merged_divs or yield_pct is not None:
                 res["dividend"] = {
                     "freq": freq_zh,
                     "tax_rate_pct": tax_rate_pct,

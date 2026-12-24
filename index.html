@@ -791,6 +791,7 @@ const PRO_ETF_COLORS = {
   SPMO: "#3d8b85",
   QLD: "#73829e",
   USD: "#a88b5a",
+  SCHD: "#5f8575",
   VOO: "#828d9c",
 };
 function getUsdToHkd() {
@@ -1127,7 +1128,7 @@ function renderHeader() {
 
   const q = DATA.market_quotes || {};
   const chips = [
-    ...ACTIVE_ETFS.slice(0, 4).map(sym => ({ label: sym, q: q[sym], isVix: false })),
+    ...ACTIVE_ETFS.map(sym => ({ label: sym, q: q[sym], isVix: false })),
     { label: "VIX", q: q.VIX, isVix: true }
   ];
   document.getElementById("header-quotes").innerHTML = chips.map(item => {
